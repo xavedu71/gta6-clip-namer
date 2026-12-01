@@ -1,0 +1,7 @@
+bin/
+obj/
+out/
+Programme/
+journal.txt
+*.user
+.vs/

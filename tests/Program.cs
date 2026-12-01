@@ -1,0 +1,33 @@
+using GtaClipNamer;
+var db = VehicleDb.Parse(File.ReadAllText("../data/vehicules.csv"));
+var m = new Matcher(db);
+int fails = 0;
+void T(string label, string[] lines, string? expect){
+  var hits = m.MatchFrame(lines);
+  string got = hits.Count==0 ? "(rien)" : string.Join(" / ", hits.Select(h=>$"{h.Vehicle.Display} [{h.Similarity:0.00}]"));
+  bool ok = expect==null ? hits.Count==0 : hits.Count==1 && hits[0].Vehicle.Name==expect;
+  if(!ok) fails++;
+  Console.WriteLine($"{(ok?"OK  ":"FAIL")} {label,-38} -> {got}");
+}
+Console.WriteLine($"Base: {db.Count} vehicules");
+T("exact court", new[]{"Dirt Rocket Zombie Bobber"}, "Dirt Rocket Zombie Bobber");
+T("avec marque + HUD", new[]{"$12,450","WESTERN DIRT ROCKET ZOMBIE BOBBER","Vice City"}, "Dirt Rocket Zombie Bobber");
+T("emerus variante", new[]{"Royal Ruby Emerus"}, "Royal Ruby Emerus");
+T("sur 2 lignes", new[]{"Purple Drank","Emerus"}, "Purple Drank Emerus");
+T("OCR 0/O et l/I", new[]{"R0YAL RUBY EMERUS"}, "Royal Ruby Emerus");
+T("OCR faute", new[]{"Tactica1 Cadfy"}, "Tactical Caddy");
+T("faute + marque", new[]{"Maibatsu Tactlcal Caddv"}, "Tactical Caddy");
+T("& vs and", new[]{"Shrimp & Save Shifter"}, "Shrimp and Save Shifter");
+T("apostrophe", new[]{"Andrew Nodes Thrax"}, "Andrew Node's Thrax");
+T("standout notif", new[]{"STANDOUT VEHICLE FOUND","Gold Rope Infernus","All-Terrain 3/17"}, "Gold Rope Infernus");
+T("texte sans voiture", new[]{"Press X to enter","Vice City","Leonida Keys"}, null);
+T("base seule", new[]{"Emerus"}, null);
+T("nom proche", new[]{"Gold Rush Tempesta"}, "Gold Rush Tempesta");
+T("bruit", new[]{"Hold L1 for vehicle controls","Speed 120 mph"}, null);
+var sw = System.Diagnostics.Stopwatch.StartNew();
+for(int i=0;i<20;i++) m.MatchFrame(new[]{"Press X to enter vehicle","Hold L1 for quick options","Vice City Beach","Leonida Keys","$12,450","Mission complete", "Lucia", "Jason","Some random long text appearing on screen here"});
+Console.WriteLine($"Temps moyen/image (pire cas sans nom): {sw.ElapsedMilliseconds/20.0} ms");
+var v = new ClipVote(); 
+v.Add(m.MatchFrame(new[]{"x"})); v.Add(m.MatchFrame(new[]{"Royal Ruby Emerus"})); v.Add(m.MatchFrame(new[]{"Royal Ruby Emerus"}));
+var r=v.Result(); Console.WriteLine($"Vote clip: {r.vehicle?.Display} sur={r.sure} ({r.detail})");
+Console.WriteLine(fails==0?"TOUS LES TESTS OK":$"{fails} ECHEC(S)");

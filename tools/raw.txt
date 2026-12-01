@@ -1,0 +1,281 @@
+Purple Drank Emerus|Ultra-Luxe
+Royal Ruby Emerus|Ultra-Luxe
+Honeycomb Emerus|Ultra-Luxe
+Andrew Node's Thrax|Ultra-Luxe
+Dante's Vitello|Ultra-Luxe
+Fatstaks Dubsta|Ultra-Luxe
+Dolce Vita RSX|Ultra-Luxe
+Atlantic Volatus|Ultra-Luxe
+Dragonfly Volatus|Ultra-Luxe
+Cellerica Shamal|Ultra-Luxe
+Dragon Gate Furia|Ultra-Luxe
+Mosaic Dibnah|Ultra-Luxe
+Diamond Jubilee|Ultra-Luxe
+Gentrifier Comet|Ultra-Luxe
+Avalanche Supervolito|Ultra-Luxe
+1010 Cheetah|Ultra-Luxe
+Raul's Tempesta|Ultra-Luxe
+Nightlight Schafter|Street Racer
+Venturas BLVD Elegy|Street Racer
+Bloodless Jugular|Street Racer
+Tsunami Zorrusso|Street Racer
+Bareback Cypher|Street Racer
+Black Widow Emerus|Street Racer
+Chameleon Elegy|Street Racer
+Kinetic Dominator|Street Racer
+Mojito Tempesta|Street Racer
+Pixel Elegy|Street Racer
+Vice Vinyl Coquette|Street Racer
+Yago's Elegy|Street Racer
+Twinstripe Vigero|Street Racer
+Drifter Elegy|Street Racer
+Hornet Growler|Street Racer
+Lagoon Schafter|Street Racer
+Moses' Sultan|Street Racer
+Battler Picador|Stock Car
+Blue Drake Penumbra|Stock Car
+Darkling Dominator|Stock Car
+Seaspray Emerus|Stock Car
+Status RSX|Stock Car
+Burning Cypher|Stock Car
+Murica Dominator|Stock Car
+Tropical Manchez|Race Bikes
+Burnished Alvino|Race Bikes
+Crushed Velvet Double-T|Race Bikes
+Emilio's Lectro|Race Bikes
+KD's SFB 1000|Race Bikes
+Royal Sanchez|Race Bikes
+Smokescreen Carbon RS|Race Bikes
+Memorial Sanchez|Race Bikes
+Pharaoh Sanchez|Race Bikes
+Pacific Manchez|Race Bikes
+Highwayman Sanchez|Race Bikes
+Apocalypse Stallion|Demolition Derby
+Cheshire Rebel|Demolition Derby
+Getaway Grouse|Demolition Derby
+Gravekeeper Walton|Demolition Derby
+Thirsty Grouse|Demolition Derby
+Trash Rebel|Demolition Derby
+Love Buggy Outlaw|Mudder
+Mud Crasher Rancher|Mudder
+Venomous Marshall|Mudder
+Sunset Sanchez|Mudder
+Tormentor Street Blazer|Mudder
+Pink Gin Tulip|Donks
+Charred Toros|Donks
+Bourbon Windsor|Donks
+Blue Silk Walton|Donks
+Peppermint Stanier|Donks
+Cereza Manana|Lowriders
+Seafoam Picador|Lowriders
+Sunrise Emperor|Lowriders
+Teniente Manana|Lowriders
+Verdant Buccaneer|Lowriders
+Red Hot Hustler|Hot Rods
+Blood Fever Sovereign|Hot Rods
+Turbo Ruiner|Hot Rods
+Rocket Slamvan|Hot Rods
+Rampant Stallion|Hot Rods
+Blazing Mallard|Hot Rods
+Brimstone Golfer|Hot Rods
+Caliente Picador|Hot Rods
+Broken Oak Bobcat|Hot Rods
+Oxygen Zombie Bobber|Hot Rods
+Firebug Dominator|Ripped & Shredded
+Bloodbath Phoenix|Ripped & Shredded
+Cherry Bomb Chino|Ripped & Shredded
+Devil's Rope Gauntlet|Ripped & Shredded
+Blazin' Phoenix|Ripped & Shredded
+Martha's Vamos|Ripped & Shredded
+Anarchist Dominator|Ripped & Shredded
+Bullion Gauntlet|Ripped & Shredded
+Citrus Ganado|Ripped & Shredded
+Revenant Gauntlet|Ripped & Shredded
+Emancipator Stallion|Ripped & Shredded
+Soaring Phoenix|Ripped & Shredded
+Sal's Chino|Retro
+Stolen Valor 300-H|Retro
+Magma Cliffhanger|Retro
+Class Act Comet|Retro
+Holdout Sungrazer|Retro
+Applesauce Bobcat|Retro
+Beast Chino|Retro
+Dogfight FCR|Retro
+Kyle's Mallard|Retro
+Obsidian Sovereign|Retro
+Oubliette Coquette|Retro
+Peacock Sovereign|Retro
+Raul's Coquette Classic|Retro
+Silver Bullet Mallard|Retro
+Springtime Sungrazer|Retro
+Spiderweb Coquette|Retro
+Grady's Slamvan|Retro
+Meteor Duster|Retro
+Smuggler Caracara|All-Terrain
+Cultivator Sandking|All-Terrain
+Bret's Rebel|All-Terrain
+Blood Moon Bandito|All-Terrain
+Mountain Yosemite|All-Terrain
+Dirt Rocket Zombie Bobber|All-Terrain
+Flipside Enduro|All-Terrain
+Muckspreader Bandito|All-Terrain
+Sandblasted Cliffhanger|All-Terrain
+Black Moth Kamacho|All-Terrain
+Gunrunner Kamacho|All-Terrain
+Chrome Street Blazer|All-Terrain
+Nancy's Crawler|All-Terrain
+Tactical Caddy|All-Terrain
+Sludge Wraith Injection|All-Terrain
+Thicc Esskey|All-Terrain
+DriveShaft Hustler|DriveShaft Famous
+DriveShaft Banshee|DriveShaft Famous
+DriveShaft Gauntlet|DriveShaft Famous
+DriveShaft Journey|DriveShaft Famous
+DriveShaft Marshall|DriveShaft Famous
+DriveShaft Sovereign|DriveShaft Famous
+DriveShaft Youga|DriveShaft Famous
+DriveShaft Devanity|DriveShaft Famous
+Monarch Avarus|Chopper
+Searing Zombie Bobber|Chopper
+Midnight Sun Avarus|Chopper
+Final Chapter Avarus|Chopper
+Hellraiser Avarus|Chopper
+Cultist Nightblade|Chopper
+Emerald Zombie Bobber|Chopper
+Cousin Carlo's Akane|Topper
+Cherry Popper Boxville|Topper
+Smush! Ganado|Topper
+Shrimp and Save Shifter|Topper
+Fruit Outlet Walton|Topper
+Red Apple Orchard Rancher|Topper
+Gold Rope Infernus|Blinged Up
+Ambergris Torlan|Blinged Up
+Big Shot Baller ST-D|Blinged Up
+Booty FCR 1000|Blinged Up
+Buttermilk Comet Retro|Blinged Up
+Gilded Dubsta|Blinged Up
+Gold Rush Tempesta|Blinged Up
+Gold Scarab Windsor|Blinged Up
+Lustrous Toros|Blinged Up
+Pink Sunset Baller|Blinged Up
+Queen Bee Paragon|Blinged Up
+Red Queen Dubsta|Blinged Up
+Nugget Boomazoom|Blinged Up
+Glamor Caddy|Blinged Up
+Freddie's Dubsta|Blinged Up
+Beach Candy Bobcat|Girlypop
+Bubblegum Growler|Girlypop
+Cotton Candy Devanity|Girlypop
+GILF Windsor|Girlypop
+Ocean Pearl CB69|Girlypop
+Party Girl Penumbra|Girlypop
+Pink Licorice Astron|Girlypop
+Princess Jubilee|Girlypop
+She's All That Blista|Girlypop
+Vanessa's Growler|Girlypop
+Azalea Street Blazer|Girlypop
+Pink Champagne Caddy|Girlypop
+Glitterbomb APOC|Girlypop
+Pussycat Mammatus|Girlypop
+Lipgloss Vitello|Girlypop
+Seashell Boomazoom|Girlypop
+Truth & Justice Caracara|Patriot
+Beer Buggy Bandito|Patriot
+Henshaw Rhode|Patriot
+Old Glory Caracara|Patriot
+1776 Phantom|Patriot
+Revolutionary Azure|Patriot
+Shining Sea Squalo|Patriot
+Allegiance Dorado|Patriot
+Sweet Land Caddy|Patriot
+Independence Boomazoom|Patriot
+Beer Monster Marshall|Patriot
+Dr Sheehan's Airboat|Swamp Style
+Naughty Boy Airboat|Swamp Style
+Big Game Airboat|Swamp Style
+Bogskimmer Sea Sparrow|Swamp Style
+Gator Shack Bison|Swamp Style
+Kowaachobee Airboat|Swamp Style
+Swampy Sal's Caddy|Swamp Style
+Camo Caddy|Swamp Style
+Will O' The Wisp Airboat|Swamp Style
+Spec Ops Boomazoom|Swamp Style
+Black Dragon Mallard|Leonida Man
+Black Dragon Maverick|Leonida Man
+Westbound Azure|Leonida Man
+Speedy Boomazoom|Leonida Man
+Rudolph Tao|Leonida Man
+Ghosts Exposed Parkland|Leonida Man
+AudaCity Sandking|Leonida Man
+Beer Nuts Yosemite|Leonida Man
+Big Cat Furia|Leonida Man
+Cellerica Caddy|Leonida Man
+DIY Chavos|Leonida Man
+Erotic Journey|Leonida Man
+Flamingo Bobcat|Leonida Man
+Monster Futo|Leonida Man
+Preacher's Moocher|Leonida Man
+Busted Cheater Rebel|Leonida Man
+Partytime Caddy|Leonida Man
+Yesteryear Boomazoom|Leonida Man
+MyWays Manchez|Leonida Man
+Finns Reclaimer|Leonida Man
+Truther Burrito|Leonida Man
+Donk Verus|Leonida Man
+Donk Caddy|Leonida Man
+Lowrider Boomazoom|Leonida Man
+Lowrider Caddy|Leonida Man
+Celebration Caddy|Leonida Man
+Punk Putter Caddy|Leonida Man
+Donk Boomazoom|Leonida Man
+Berserker Sanchez|Leonida Man
+AudaCity Sanchez|Leonida Man
+Ahol Blista|Fine Art
+Hung Carbon RS|Fine Art
+Tropic Dawn Youga|Fine Art
+Elven Queen Youga|Fine Art
+Acid Youga|Fine Art
+Dot Matrix Dibnah|Fine Art
+Flower Child Woodland|Fine Art
+Interdimensional Youga|Fine Art
+King of Swing Youga|Fine Art
+Pop Art Cypher|Fine Art
+Splattered Vitello|Fine Art
+Tap-Tap Walton|Fine Art
+Trippin' Picador|Fine Art
+Circles of Hell Youga|Fine Art
+Third Eye Youga|Fine Art
+Street Art Squalo|Fine Art
+Flower Powered Rancher|Fine Art
+Enforcer Coquette|Law & Order
+Valiant Tempesta|Law & Order
+Cold Case L35P|Law & Order
+Lacewing Maverick|Law & Order
+Alpha Bison|Law & Order
+Rainbow Ripple L20S|Clout Chaser
+Copperheads Gauntlet|Clout Chaser
+Booty Bang Cavalcade|Clout Chaser
+Booty Bang Nimbus|Clout Chaser
+DWNPLY's Schutzen|Clout Chaser
+Jackals Caracara|Clout Chaser
+Narcos Cavalcade|Clout Chaser
+Jackals Sanchez|Clout Chaser
+Immortal BMX|Pedal Power
+Ghost Cruiser|Pedal Power
+Candyman Scorcher|Pedal Power
+Glacier Erode|Pedal Power
+Millionaire BMX|Pedal Power
+Midsummer Erode|Pedal Power
+Malibu Zombie Bobber|Throwback
+Bugstars Burrito|Throwback
+Cuban Hermes|Throwback
+Love Fist Shamal|Throwback
+Love Fist Youga|Throwback
+Typhoon Squalo|Ultimate Edition
+Preziosa Cheetah|Ultimate Edition
+Wyman's '67 Dominator Buggy|Ultimate Edition
+Axanthic Transgressor|Ultimate Edition
+Endurance Mamba GT|Ultimate Edition
+Revival Kit Car|Ultimate Edition
+Survivor Riata|Ultimate Edition
+Born Free Deviant|Ultimate Edition
