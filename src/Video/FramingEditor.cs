@@ -8,7 +8,7 @@ namespace GtaClipNamer;
 /// (là où est le curseur du jeu) ou sur le véhicule pour cadrer le short vertical.
 /// Les changements ne sont appliqués qu'avec « Valider ».
 /// </summary>
-public sealed class FramingEditor : Form
+public sealed class FramingEditor : GlassForm
 {
     readonly VideoClip _clip;
     readonly Ffmpeg _ff;

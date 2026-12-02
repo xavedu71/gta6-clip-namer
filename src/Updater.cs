@@ -136,7 +136,7 @@ public static class Updater
 }
 
 /// <summary>Fenêtre « Mise à jour disponible ».</summary>
-public sealed class UpdateDialog : Form
+public sealed class UpdateDialog : GlassForm
 {
     readonly UpdateInfo _u;
     readonly Button _install = new(), _later = new();

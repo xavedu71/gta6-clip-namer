@@ -5,15 +5,35 @@ using System.Runtime.InteropServices;
 
 namespace GtaClipNamer;
 
-/// <summary>Charte « Leonida » : couleurs du thème Nuit et polices libres intégrées (Bebas Neue, Barlow).</summary>
+/// <summary>
+/// Charte « Vice City 2026 × verre fluide » : ambiance Sunset (crépuscule) ou Ocean Drive Day, polices GTA (Bebas Neue)
+/// pour les titres et Segoe UI pour le texte.
+/// </summary>
 public static class Theme
 {
-    // ---- couleurs (tokens Leonida, thème Nuit) ----
-    public static readonly Color Bg = Hex("#0f0a1e"), Surface = Hex("#1a1330"), Raised = Hex("#261c45"), Line = Hex("#3a2d63");
-    public static readonly Color Ink = Hex("#f7f0ff"), Muted = Hex("#b3a6d6");
-    public static readonly Color Cobalt = Hex("#5577ff"), Magenta = Hex("#e0359b"), Pink = Hex("#ff5aa8"), Orange = Hex("#ff8a3d");
-    public static readonly Color Gold = Hex("#ffc531"), Teal = Hex("#26d0ce");
-    public static readonly Color Success = Hex("#3dd68c"), Warning = Hex("#ffc531"), Danger = Hex("#ff5c70"), OnAccent = Hex("#0f0a1e");
+    // ---- couleurs (changent selon l'ambiance : voir ApplyMode) ----
+    public static Color Bg = Hex("#2A1452"), Surface = Hex("#3A1E66"), Raised = Hex("#4B2C7E"), Line = Hex("#9C7BD0");
+    public static Color Ink = Hex("#FFFFFF"), Muted = Hex("#EBDFFF");
+    public static Color Cobalt = Hex("#3B82F6"), Magenta = Hex("#FF3B8D"), Pink = Hex("#FF4E9B"), Orange = Hex("#FF8E53");
+    public static Color Gold = Hex("#FFD166"), Teal = Hex("#2EC4F1");
+    public static Color Success = Hex("#4BE3A0"), Warning = Hex("#FFD166"), Danger = Hex("#FF6B7F"), OnAccent = Hex("#FFFFFF");
+    public static UiMode Mode { get; private set; } = UiMode.Sunset;
+
+    /// <summary>Change l'ambiance (à appeler avant de construire les fenêtres).</summary>
+    public static void ApplyMode(UiMode mode)
+    {
+        Mode = mode;
+        if (mode == UiMode.OceanDay)
+        {
+            Bg = Hex("#134B63"); Surface = Hex("#1B5B76"); Raised = Hex("#23708F"); Line = Hex("#8FD3E3");
+            Muted = Hex("#E6FAFF"); Teal = Hex("#20D3C2");
+        }
+        else
+        {
+            Bg = Hex("#2A1452"); Surface = Hex("#3A1E66"); Raised = Hex("#4B2C7E"); Line = Hex("#9C7BD0");
+            Muted = Hex("#EBDFFF"); Teal = Hex("#2EC4F1");
+        }
+    }
 
     public static Color Hex(string h) => ColorTranslator.FromHtml(h);
 
@@ -72,9 +92,18 @@ public static class Theme
 
     /// <summary>Titres (Bebas Neue, toujours en majuscules).</summary>
     public static Font Display(float size) => Make("Bebas Neue", size, FontStyle.Regular, "Segoe UI Semibold");
-    public static Font Body(float size) => Make("Barlow", size, FontStyle.Regular, "Segoe UI");
-    public static Font BodyStrong(float size) => Make("Barlow SemiBold", size, FontStyle.Regular, "Segoe UI Semibold");
-    public static Font Label(float size) => Make("Barlow Condensed SemiBold", size, FontStyle.Regular, "Segoe UI Semibold");
+    public static Font Body(float size) => Sys(new[] { "Segoe UI Variable Text", "Segoe UI" }, size, FontStyle.Regular);
+    public static Font BodyStrong(float size) => Sys(new[] { "Segoe UI Variable Text Semibold", "Segoe UI Semibold" }, size, FontStyle.Regular);
+    public static Font Label(float size) => Sys(new[] { "Segoe UI Variable Display Semib", "Segoe UI Semibold" }, size, FontStyle.Regular);
+
+    static readonly HashSet<string> Installed = new(FontFamily.Families.Select(f => f.Name), StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Police système nette (SF Pro n'existe pas sous Windows : Segoe UI Variable sur Windows 11, Segoe UI sinon).</summary>
+    static Font Sys(string[] names, float size, FontStyle style)
+    {
+        foreach (var n in names) if (Installed.Contains(n)) return new Font(n, size, style);
+        return new Font("Segoe UI", size, style);
+    }
     public static Font Mono(float size) => new("Consolas", size);
 
     // ---- ressources ----
@@ -100,87 +129,190 @@ public static class Theme
         catch { return null; }
     }
 
-    // ---- boutons ----
-    public static void Primary(Button b, string text)
-    {
-        Style(b, text, Pink, OnAccent, Magenta);
-        b.Font = BodyStrong(11f);
-    }
+    // ---- boutons (pilules) ----
+    public enum ButtonKind { Glass, Primary, Accent, Tab }
 
-    public static void Secondary(Button b, string text) => Style(b, text, Raised, Ink, Line);
+    /// <summary>Bouton d'action principal : dégradé rose → corail avec lueur.</summary>
+    public static void Primary(Button b, string text) { Style(b, text, Pink, Ink, Magenta); Kind(b, ButtonKind.Primary); b.Font = BodyStrong(10.5f); }
+
+    /// <summary>Bouton secondaire : pilule en verre.</summary>
+    public static void Secondary(Button b, string text) { Style(b, text, Raised, Ink, Line); Kind(b, ButtonKind.Glass); }
+
+    /// <summary>Bouton d'outil (cadrage, détection) : verre teinté bleu électrique → cyan.</summary>
+    public static void Accent(Button b, string text) { Style(b, text, Cobalt, Ink, Teal); Kind(b, ButtonKind.Accent); b.Font = BodyStrong(10f); }
 
     public static void Style(Button b, string text, Color back, Color fore, Color hover)
     {
-        b.Text = text; b.AutoSize = true; b.FlatStyle = FlatStyle.Flat; b.BackColor = back; b.ForeColor = fore;
-        b.FlatAppearance.BorderSize = 0; b.FlatAppearance.MouseOverBackColor = hover;
-        b.FlatAppearance.MouseDownBackColor = ControlPaint.Dark(hover, 0.05f);
-        b.Padding = new Padding(12, 6, 12, 6); b.Margin = new Padding(0, 0, 8, 6); b.Cursor = Cursors.Hand;
+        b.Text = text; b.AutoSize = true; b.FlatStyle = FlatStyle.Flat;
+        b.UseVisualStyleBackColor = false;
+        try { b.BackColor = Color.Transparent; } catch { b.BackColor = back; }
+        b.FlatAppearance.BorderSize = 0;
+        b.FlatAppearance.MouseOverBackColor = Color.Transparent;
+        b.FlatAppearance.MouseDownBackColor = Color.Transparent;
+        b.FlatAppearance.CheckedBackColor = Color.Transparent;
+        b.Padding = new Padding(16, 6, 16, 6); b.Margin = new Padding(0, 0, 8, 8); b.Cursor = Cursors.Hand;
         b.Font = Body(10.5f);
-        b.MinimumSize = new Size(0, 36);
-        Rounded(b);
+        b.MinimumSize = new Size(0, 40);
+        var st = Rounded(b);
+        st.Fore = fore;
+        if (st.Kind == ButtonKind.Glass && back == Surface) st.Kind = ButtonKind.Tab;
+        b.ForeColor = Color.Transparent;   // le texte est dessiné par l'appli (au-dessus du verre)
     }
 
-    // ---- boutons arrondis dessinés à la main (dégradé coucher de soleil pour le bouton principal) ----
-    sealed class BtnState { public bool Hover, Down; }
+    static void Kind(Button b, ButtonKind k) { if (BtnStates.TryGetValue(b, out var st)) { st.Kind = k; b.Invalidate(); } }
+
+    /// <summary>Onglet actif : texte doré et liseré lumineux.</summary>
+    public static void SetTab(Button b, bool active)
+    {
+        var st = Rounded(b);
+        st.Kind = ButtonKind.Tab; st.Active = active; st.Fore = active ? Gold : Muted;
+        b.Invalidate();
+    }
+
+    sealed class BtnState
+    {
+        public bool Hover, Down, Active;
+        public ButtonKind Kind = ButtonKind.Glass;
+        public Color Fore = Color.White;
+        public float Hot;          // 0 → 1 au survol (animé)
+        public float Shine = -1;   // position du reflet qui glisse (-1 = aucun)
+    }
     static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Button, BtnState> BtnStates = new();
 
-    static void Rounded(Button b)
+    // une seule minuterie pour toutes les animations de boutons (60 images/s seulement pendant une animation)
+    static readonly System.Windows.Forms.Timer Anim = new() { Interval = 16 };
+    static readonly List<(Button b, BtnState st)> Animating = new();
+    static DateTime _lastTick = DateTime.UtcNow;
+
+    static Theme()
     {
-        if (BtnStates.TryGetValue(b, out _)) return;
+        Anim.Tick += (_, _) =>
+        {
+            var now = DateTime.UtcNow;
+            float dt = (float)Math.Min(0.05, (now - _lastTick).TotalSeconds); _lastTick = now;
+            for (int i = Animating.Count - 1; i >= 0; i--)
+            {
+                var (b, st) = Animating[i];
+                if (b.IsDisposed) { Animating.RemoveAt(i); continue; }
+                float target = st.Hover && b.Enabled ? 1 : 0;
+                st.Hot += Math.Sign(target - st.Hot) * dt / 0.25f;   // 250 ms
+                st.Hot = Math.Clamp(st.Hot, 0, 1);
+                if (st.Shine >= 0) { st.Shine += dt / 0.75f; if (st.Shine > 1.4f) st.Shine = -1; }
+                b.Invalidate();
+                if (Math.Abs(st.Hot - target) < 0.001f && st.Shine < 0) Animating.RemoveAt(i);
+            }
+            if (Animating.Count == 0) Anim.Stop();
+        };
+    }
+
+    static void Animate(Button b, BtnState st)
+    {
+        if (!Animating.Any(x => ReferenceEquals(x.b, b))) Animating.Add((b, st));
+        if (!Anim.Enabled) { _lastTick = DateTime.UtcNow; Anim.Start(); }
+    }
+
+    /// <summary>Courbe « ease out » proche de cubic-bezier(0.22, 1, 0.36, 1).</summary>
+    static float Ease(float t) => 1 - (float)Math.Pow(1 - Math.Clamp(t, 0, 1), 4);
+
+    static BtnState Rounded(Button b)
+    {
+        if (BtnStates.TryGetValue(b, out var existing)) return existing;
         var st = new BtnState();
         BtnStates.Add(b, st);
-        b.MouseEnter += (_, _) => { st.Hover = true; b.Invalidate(); };
-        b.MouseLeave += (_, _) => { st.Hover = false; st.Down = false; b.Invalidate(); };
+        b.MouseEnter += (_, _) => { st.Hover = true; if (st.Kind is ButtonKind.Primary or ButtonKind.Accent or ButtonKind.Glass) st.Shine = 0; Animate(b, st); };
+        b.MouseLeave += (_, _) => { st.Hover = false; st.Down = false; Animate(b, st); };
         b.MouseDown += (_, _) => { st.Down = true; b.Invalidate(); };
         b.MouseUp += (_, _) => { st.Down = false; b.Invalidate(); };
         b.EnabledChanged += (_, _) => b.Invalidate();
+        b.ForeColorChanged += (_, _) => { if (b.ForeColor.A > 0) { st.Fore = b.ForeColor; b.ForeColor = Color.Transparent; } };
         b.Paint += (_, e) => PaintButton(b, st, e.Graphics);
+        return st;
     }
 
     static Color Mix(Color a, Color b, float t)
-        => Color.FromArgb((int)(a.R + (b.R - a.R) * t), (int)(a.G + (b.G - a.G) * t), (int)(a.B + (b.B - a.B) * t));
-
-    static Color ParentBack(Control c)
-    {
-        for (var p = c.Parent; p != null; p = p.Parent)
-            if (p.BackColor.A == 255) return p.BackColor;
-        return Bg;
-    }
+        => Color.FromArgb((int)(a.A + (b.A - a.A) * t), (int)(a.R + (b.R - a.R) * t), (int)(a.G + (b.G - a.G) * t), (int)(a.B + (b.B - a.B) * t));
 
     static void PaintButton(Button b, BtnState st, Graphics g)
     {
-        var parent = ParentBack(b);
-        g.Clear(parent);
         g.SmoothingMode = SmoothingMode.AntiAlias;
-        var r = new RectangleF(0.5f, 0.5f, b.Width - 1.5f, b.Height - 1.5f);
-        float radius = Math.Min(10f, r.Height / 2f);
-        bool primary = b.BackColor.ToArgb() == Pink.ToArgb();
+        float hot = Ease(st.Hot);
+        float lift = st.Down ? 0 : hot;   // soulèvement de 1 px au survol
+        var r = new RectangleF(3f, 3f - lift, b.Width - 6.5f, b.Height - 7f);
+        float radius = r.Height / 2f;      // pilule
         using var path = Rounded(r, radius);
-        if (!b.Enabled)
+        bool on = b.Enabled;
+        switch (st.Kind)
         {
-            using var br = new SolidBrush(Mix(b.BackColor, parent, 0.55f));
-            g.FillPath(br, path);
+            case ButtonKind.Primary:
+            case ButtonKind.Accent:
+            {
+                bool primary = st.Kind == ButtonKind.Primary;
+                var c1 = primary ? Hex("#FF3B8D") : Hex("#2EC4F1");
+                var c2 = primary ? Hex("#FF8E53") : Hex("#3B82F6");
+                if (!on) { c1 = Color.FromArgb(110, c1); c2 = Color.FromArgb(110, c2); }
+                // lueur externe douce
+                if (on)
+                    for (int i = 3; i >= 1; i--)
+                    {
+                        var gr = new RectangleF(r.X - i, r.Y - i + 2, r.Width + 2 * i, r.Height + 2 * i);
+                        using var gp = Rounded(gr, gr.Height / 2);
+                        using var gb = new SolidBrush(Color.FromArgb((int)(18 + 14 * hot), primary ? Color.FromArgb(255, 59, 141) : Color.FromArgb(46, 140, 241)));
+                        g.FillPath(gb, gp);
+                    }
+                using (var br = new LinearGradientBrush(new RectangleF(r.X, r.Y, Math.Max(1, r.Width), Math.Max(1, r.Height)), c1, c2, 35f))
+                    g.FillPath(br, path);
+                if (st.Down) using (var dk = new SolidBrush(Color.FromArgb(40, 0, 0, 0))) g.FillPath(dk, path);
+                using (var shine = new LinearGradientBrush(new RectangleF(r.X, r.Y, r.Width, Math.Max(2, r.Height * 0.55f)),
+                           Color.FromArgb((int)(70 + 40 * hot), 255, 255, 255), Color.FromArgb(0, 255, 255, 255), LinearGradientMode.Vertical))
+                    g.FillPath(shine, path);
+                using (var edge = new Pen(Color.FromArgb(120, 255, 255, 255), 1f)) g.DrawPath(edge, path);
+                break;
+            }
+            default:
+            {
+                // pilule de verre (ou onglet)
+                var state = g.Save();
+                g.SetClip(path, CombineMode.Intersect);
+                Glass.PaintFrost(b, g, Rectangle.Ceiling(r));
+                var tint = st.Kind == ButtonKind.Tab && st.Active ? Color.FromArgb(120, 40, 20, 70) : Mix(Color.FromArgb(46, 255, 255, 255), Color.FromArgb(78, 255, 255, 255), hot);
+                if (st.Down) tint = Color.FromArgb(95, 255, 255, 255);
+                using (var br = new SolidBrush(tint)) g.FillPath(br, path);
+                using (var hi = new LinearGradientBrush(new RectangleF(r.X, r.Y, r.Width, Math.Max(2, r.Height * 0.5f)),
+                           Color.FromArgb(55, 255, 255, 255), Color.FromArgb(0, 255, 255, 255), LinearGradientMode.Vertical))
+                    g.FillRectangle(hi, r.X, r.Y, r.Width, r.Height * 0.5f);
+                g.Restore(state);
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                var border = st.Kind == ButtonKind.Tab && st.Active ? Gold : Color.FromArgb((int)(90 + 70 * hot), 255, 255, 255);
+                if (st.Kind == ButtonKind.Tab && st.Active)
+                    for (int i = 3; i >= 1; i--)
+                    {
+                        var gr = new RectangleF(r.X - i, r.Y - i, r.Width + 2 * i, r.Height + 2 * i);
+                        using var gp = Rounded(gr, gr.Height / 2);
+                        using var gpn = new Pen(Color.FromArgb(28, Gold), 1.5f);
+                        g.DrawPath(gpn, gp);
+                    }
+                using (var pen = new Pen(border, st.Kind == ButtonKind.Tab && st.Active ? 1.6f : 1f)) g.DrawPath(pen, path);
+                break;
+            }
         }
-        else if (primary)
+        // reflet qui glisse sur le verre au survol
+        if (st.Shine >= 0 && on)
         {
-            var c1 = st.Down ? Magenta : st.Hover ? Hex("#ff6fb5") : Pink;
-            var c2 = st.Down ? Pink : st.Hover ? Hex("#ffa060") : Orange;
-            using var br = new LinearGradientBrush(new RectangleF(0, 0, Math.Max(1, b.Width), Math.Max(1, b.Height)), c1, c2, LinearGradientMode.Horizontal);
-            g.FillPath(br, path);
-            using var shine = new LinearGradientBrush(new RectangleF(0, 0, Math.Max(1, b.Width), Math.Max(2, b.Height / 2f)),
-                Color.FromArgb(60, 255, 255, 255), Color.FromArgb(0, 255, 255, 255), LinearGradientMode.Vertical);
-            g.FillPath(shine, path);
+            var state = g.Save();
+            g.SetClip(path, CombineMode.Intersect);
+            float x = r.X - r.Height + (r.Width + 2 * r.Height) * st.Shine;
+            using var sp = new GraphicsPath();
+            sp.AddPolygon(new[] { new PointF(x, r.Y), new PointF(x + r.Height * 0.7f, r.Y), new PointF(x + r.Height * 0.2f, r.Bottom), new PointF(x - r.Height * 0.5f, r.Bottom) });
+            using var sb = new SolidBrush(Color.FromArgb(70, 255, 255, 255));
+            g.FillPath(sb, sp);
+            g.Restore(state);
         }
-        else
-        {
-            var back = st.Down ? b.FlatAppearance.MouseDownBackColor : st.Hover ? b.FlatAppearance.MouseOverBackColor : b.BackColor;
-            using var br = new SolidBrush(back);
-            g.FillPath(br, path);
-            using var pen = new Pen(st.Hover ? Color.FromArgb(200, Pink) : Line, 1f);
-            g.DrawPath(pen, path);
-        }
-        var fore = b.Enabled ? b.ForeColor : Mix(b.ForeColor, parent, 0.5f);
-        TextRenderer.DrawText(g, b.Text, b.Font, new Rectangle(b.Padding.Left / 2, 0, b.Width - b.Padding.Horizontal / 2, b.Height), fore,
+        var fore = on ? st.Fore : Color.FromArgb(150, st.Fore);
+        var tr = new Rectangle((int)r.X + 4, (int)r.Y, (int)r.Width - 8, (int)r.Height);
+        if (st.Kind is ButtonKind.Primary or ButtonKind.Accent)
+            TextRenderer.DrawText(g, b.Text, b.Font, new Rectangle(tr.X + 1, tr.Y + 1, tr.Width, tr.Height), Color.FromArgb(90, 60, 10, 40),
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis);
+        TextRenderer.DrawText(g, b.Text, b.Font, tr, fore,
             TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis);
     }
 
@@ -197,7 +329,8 @@ public static class Theme
             {
                 int on = 1;
                 if (DwmSetWindowAttribute(f.Handle, 20, ref on, 4) != 0) DwmSetWindowAttribute(f.Handle, 19, ref on, 4);
-                int caption = Surface.R | (Surface.G << 8) | (Surface.B << 16);   // COLORREF 0x00BBGGRR
+                var cap = Mode == UiMode.Sunset ? Hex("#4B23B8") : Hex("#3E8FB0");
+                int caption = cap.R | (cap.G << 8) | (cap.B << 16);   // COLORREF 0x00BBGGRR
                 DwmSetWindowAttribute(f.Handle, 35, ref caption, 4);
                 int text = Ink.R | (Ink.G << 8) | (Ink.B << 16);
                 DwmSetWindowAttribute(f.Handle, 36, ref text, 4);
@@ -210,25 +343,26 @@ public static class Theme
     /// <summary>Style commun des grilles (lignes alternées, en-têtes discrets, sélection colorée).</summary>
     public static void StyleGrid(DataGridView g)
     {
-        g.BackgroundColor = Bg; g.BorderStyle = BorderStyle.None; g.GridColor = Line;
+        g.BackgroundColor = Surface; g.BorderStyle = BorderStyle.None; g.GridColor = Line;
         g.EnableHeadersVisualStyles = false;
         g.ColumnHeadersDefaultCellStyle.BackColor = Surface;
         g.ColumnHeadersDefaultCellStyle.ForeColor = Muted;
         g.ColumnHeadersDefaultCellStyle.SelectionBackColor = Surface;
-        g.ColumnHeadersDefaultCellStyle.Font = Label(11f);
+        g.ColumnHeadersDefaultCellStyle.Font = Label(10f);
+        g.ColumnHeadersDefaultCellStyle.ForeColor = Ink;
         g.ColumnHeadersDefaultCellStyle.Padding = new Padding(6, 0, 0, 0);
         g.ColumnHeadersHeight = 38; g.ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.DisableResizing;
         g.ColumnHeadersBorderStyle = DataGridViewHeaderBorderStyle.None;
         g.CellBorderStyle = DataGridViewCellBorderStyle.SingleHorizontal;
         g.DefaultCellStyle.Font = Body(10f);
-        g.DefaultCellStyle.BackColor = Bg; g.DefaultCellStyle.ForeColor = Ink;
+        g.DefaultCellStyle.BackColor = Surface; g.DefaultCellStyle.ForeColor = Ink;
         g.DefaultCellStyle.Padding = new Padding(6, 0, 4, 0);
-        g.AlternatingRowsDefaultCellStyle.BackColor = Hex("#150f28");
-        g.DefaultCellStyle.SelectionBackColor = Hex("#3a2160"); g.DefaultCellStyle.SelectionForeColor = Ink;
+        g.AlternatingRowsDefaultCellStyle.BackColor = Surface;
+        g.DefaultCellStyle.SelectionBackColor = Magenta; g.DefaultCellStyle.SelectionForeColor = Color.White;
         g.RowHeadersVisible = false; g.AllowUserToAddRows = false; g.AllowUserToDeleteRows = false; g.AllowUserToResizeRows = false;
         g.SelectionMode = DataGridViewSelectionMode.FullRowSelect; g.MultiSelect = false;
         g.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill;
-        g.RowTemplate.Height = 34;
+        g.RowTemplate.Height = 36;
         typeof(DataGridView).GetProperty("DoubleBuffered", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)?.SetValue(g, true);
     }
 
@@ -343,23 +477,37 @@ public static class Theme
     }
 }
 
-/// <summary>Fine bande au dégradé du coucher de soleil (cobalt → magenta → rose → orange).</summary>
+/// <summary>Fine bande lumineuse au dégradé du crépuscule, qui « respire » doucement (seule animation permanente, très légère).</summary>
 public sealed class SunsetStrip : Control
 {
-    public SunsetStrip() { Height = 4; Dock = DockStyle.Top; DoubleBuffered = true; }
+    static readonly System.Windows.Forms.Timer Breath = new() { Interval = 66 };
+    static readonly List<SunsetStrip> All = new();
+    static float _phase;
+    static SunsetStrip() => Breath.Tick += (_, _) => { _phase += 0.012f; foreach (var s in All.ToArray()) if (s.IsDisposed) All.Remove(s); else if (s.Visible) s.Invalidate(); };
+
+    public SunsetStrip()
+    {
+        Height = 4; Dock = DockStyle.Top; DoubleBuffered = true;
+        SetStyle(ControlStyles.SupportsTransparentBackColor, true); BackColor = Color.Transparent;
+        All.Add(this); if (!Breath.Enabled) Breath.Start();
+    }
 
     protected override void OnPaint(PaintEventArgs e)
     {
         if (Width <= 0) return;
+        float shift = (float)(Math.Sin(_phase) * 0.5 + 0.5) * 0.25f;
         using var br = new LinearGradientBrush(ClientRectangle, Theme.Cobalt, Theme.Orange, LinearGradientMode.Horizontal)
         {
             InterpolationColors = new ColorBlend
             {
-                Colors = new[] { Theme.Cobalt, Theme.Magenta, Theme.Pink, Theme.Orange },
-                Positions = new[] { 0f, 0.4f, 0.6f, 1f }
+                Colors = new[] { Theme.Teal, Theme.Hex("#6C3CE9"), Theme.Pink, Theme.Hex("#FF8A4C"), Theme.Gold },
+                Positions = new[] { 0f, 0.2f + shift, 0.45f + shift, 0.75f + shift * 0.5f, 1f }
             }
         };
         e.Graphics.FillRectangle(br, ClientRectangle);
+        int a = (int)(60 + 50 * Math.Sin(_phase * 1.7));
+        using var glow = new SolidBrush(Color.FromArgb(Math.Clamp(a, 0, 255), 255, 255, 255));
+        e.Graphics.FillRectangle(glow, 0, 0, Width, Math.Max(1, Height / 3));
     }
 }
 
@@ -390,7 +538,7 @@ public sealed class WelcomePanel : Control
             float s = Math.Max((float)Width / _bg.Width, (float)Height / _bg.Height);
             float w = _bg.Width * s, h = _bg.Height * s;
             g.DrawImage(_bg, (Width - w) / 2f, Height - h, w, h);
-            using var veil = new SolidBrush(Color.FromArgb(70, Theme.Bg));
+            using var veil = new SolidBrush(Color.FromArgb(40, Theme.Bg));
             g.FillRectangle(veil, ClientRectangle);
         }
 
@@ -428,23 +576,22 @@ public sealed class WelcomePanel : Control
 }
 
 
-/// <summary>Panneau "carte" : fond arrondi un peu plus clair avec un liseré (sections de l'interface).</summary>
+/// <summary>Carte en verre fluide : décor flouté derrière, teinte, reflet du haut, liseré spéculaire, ombre douce.</summary>
 public sealed class Card : Panel
 {
     public Color Fill { get; set; } = Theme.Surface;
     public Card()
     {
-        DoubleBuffered = true; ResizeRedraw = true; BackColor = Theme.Bg; Padding = new Padding(12);
+        DoubleBuffered = true; ResizeRedraw = true; Padding = new Padding(14);
+        SetStyle(ControlStyles.SupportsTransparentBackColor | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer, true);
+        BackColor = Color.Transparent;
     }
     protected override void OnPaint(PaintEventArgs e)
     {
-        var g = e.Graphics;
-        g.SmoothingMode = SmoothingMode.AntiAlias;
-        var r = new RectangleF(Margin.Left > 0 ? 0.5f : 0.5f, 0.5f, Width - 1.5f, Height - 1.5f);
-        using var path = Theme.Rounded(r, 14);
-        using (var br = new SolidBrush(Fill)) g.FillPath(br, path);
-        using var pen = new Pen(Theme.Line, 1f);
-        g.DrawPath(pen, path);
+        var r = new RectangleF(5.5f, 4.5f, Width - 11.5f, Height - 11f);
+        if (r.Width < 4 || r.Height < 4) return;
+        Glass.Shadow(e.Graphics, r, 18);
+        Glass.PaintPanel(this, e.Graphics, r, 18);
     }
 }
 
@@ -454,38 +601,44 @@ public sealed class SunsetProgress : Control
     int _value, _max = 100;
     public int Maximum { get => _max; set { _max = Math.Max(1, value); Invalidate(); } }
     public int Value { get => _value; set { _value = Math.Clamp(value, 0, _max); Invalidate(); } }
-    public SunsetProgress() { DoubleBuffered = true; Height = 10; BackColor = Theme.Bg; SetStyle(ControlStyles.ResizeRedraw, true); }
+    public SunsetProgress() { DoubleBuffered = true; Height = 10; SetStyle(ControlStyles.ResizeRedraw | ControlStyles.SupportsTransparentBackColor, true); BackColor = Color.Transparent; }
     protected override void OnPaint(PaintEventArgs e)
     {
         var g = e.Graphics;
         g.SmoothingMode = SmoothingMode.AntiAlias;
         float h = Math.Min(10, Height - 2), y = (Height - h) / 2f;
         var track = new RectangleF(1, y, Width - 2, h);
-        using (var p = Theme.Rounded(track, h / 2)) using (var br = new SolidBrush(Theme.Raised)) g.FillPath(br, p);
+        using (var p = Theme.Rounded(track, h / 2)) using (var br = new SolidBrush(Color.FromArgb(70, 255, 255, 255))) g.FillPath(br, p);
         if (_value <= 0 || Width < 4) return;
         float w = Math.Max(h, (Width - 2) * (float)_value / _max);
         var fill = new RectangleF(1, y, w, h);
         using var path = Theme.Rounded(fill, h / 2);
         using var grad = new LinearGradientBrush(new RectangleF(0, 0, Math.Max(2, Width), h), Theme.Cobalt, Theme.Orange, LinearGradientMode.Horizontal)
         {
-            InterpolationColors = new ColorBlend { Colors = new[] { Theme.Cobalt, Theme.Magenta, Theme.Pink, Theme.Orange }, Positions = new[] { 0f, 0.4f, 0.6f, 1f } }
+            InterpolationColors = new ColorBlend { Colors = new[] { Theme.Teal, Theme.Cobalt, Theme.Pink, Theme.Orange }, Positions = new[] { 0f, 0.35f, 0.65f, 1f } }
         };
         g.FillPath(grad, path);
     }
 }
 
-/// <summary>Bandeau du haut : léger dégradé nuit + icône de l'appli.</summary>
+/// <summary>Bandeau du haut : barre de verre fluide sur toute la largeur.</summary>
 public sealed class HeaderBar : FlowLayoutPanel
 {
     public HeaderBar()
     {
         Dock = DockStyle.Top; AutoSize = true; AutoSizeMode = AutoSizeMode.GrowAndShrink; WrapContents = true;
-        Padding = new Padding(14, 8, 12, 6); BackColor = Theme.Surface; DoubleBuffered = true; ResizeRedraw = true;
+        Padding = new Padding(16, 10, 14, 8); DoubleBuffered = true; ResizeRedraw = true;
+        SetStyle(ControlStyles.SupportsTransparentBackColor, true); BackColor = Color.Transparent;
     }
     protected override void OnPaintBackground(PaintEventArgs e)
     {
         if (Width <= 0 || Height <= 0) return;
-        using var br = new LinearGradientBrush(ClientRectangle, Theme.Hex("#1f1640"), Theme.Hex("#130d26"), LinearGradientMode.Horizontal);
-        e.Graphics.FillRectangle(br, ClientRectangle);
+        var g = e.Graphics;
+        Glass.PaintFrost(this, g, ClientRectangle);
+        using (var tint = new SolidBrush(Glass.TintStrong)) g.FillRectangle(tint, ClientRectangle);
+        using (var hi = new LinearGradientBrush(ClientRectangle, Color.FromArgb(40, 255, 255, 255), Color.FromArgb(0, 255, 255, 255), LinearGradientMode.Vertical))
+            g.FillRectangle(hi, ClientRectangle);
+        using var line = new Pen(Color.FromArgb(110, 255, 255, 255));
+        g.DrawLine(line, 0, Height - 1, Width, Height - 1);
     }
 }

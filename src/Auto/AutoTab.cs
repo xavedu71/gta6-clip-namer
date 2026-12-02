@@ -18,11 +18,11 @@ public sealed class RushTimeline : Control
 
     public static Color ColorOf(SegClass c) => c switch
     {
-        SegClass.Action => Theme.Pink,
-        SegClass.Calm => Theme.Cobalt,
-        SegClass.Idle => Theme.Muted,
-        SegClass.Menu => Theme.Teal,
-        SegClass.Travel => Theme.Orange,
+        SegClass.Action => Theme.Hex("#FF4E9B"),   // rose néon
+        SegClass.Calm => Theme.Hex("#3B82F6"),     // bleu électrique
+        SegClass.Idle => Theme.Hex("#B9A6FF"),     // violet clair
+        SegClass.Menu => Theme.Hex("#2EC4F1"),
+        SegClass.Travel => Theme.Hex("#FFB547"),   // orange doré
         _ => Color.FromArgb(40, 40, 48),
     };
 
@@ -40,9 +40,11 @@ public sealed class RushTimeline : Control
     {
         var g = e.Graphics;
         g.SmoothingMode = SmoothingMode.AntiAlias;
-        g.Clear(Theme.Surface);
         var area = new RectangleF(6, 6, Width - 12, Height - 22);
-        using (var p = Theme.Rounded(area, 8)) using (var br = new SolidBrush(Theme.Raised)) g.FillPath(br, p);
+        Glass.PaintFrost(this, g, ClientRectangle);
+        using (var tint = new SolidBrush(Glass.Tint)) g.FillRectangle(tint, ClientRectangle);
+        if (area.Width < 4 || area.Height < 4) return;
+        Glass.PaintPanel(this, g, area, 12, strong: true);
         if (Rush == null || Rush.Duration <= 0 || Rush.Segs.Count == 0)
         {
             TextRenderer.DrawText(g, "Analyse le rush pour voir ses passages", Theme.Body(10f), Rectangle.Round(area), Theme.Muted, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
@@ -53,8 +55,17 @@ public sealed class RushTimeline : Control
             float x0 = area.X + (float)(s.Start / Rush.Duration) * area.Width, x1 = area.X + (float)(s.End / Rush.Duration) * area.Width;
             float h = area.Height * (0.35f + 0.65f * (float)Math.Clamp(RushAnalyzer.FinalScore(s), 0, 1));
             var c = ColorOf(s.Class);
-            using var br = new SolidBrush(s.Keep ? c : Color.FromArgb(55, c));
-            g.FillRectangle(br, x0, area.Bottom - h, Math.Max(1, x1 - x0 - 1), h);
+            var seg = new RectangleF(x0 + 0.5f, area.Bottom - h + 2, Math.Max(1.5f, x1 - x0 - 1.5f), h - 4);
+            float rad = Math.Min(6, Math.Min(seg.Width, seg.Height) / 2);
+            using (var sp = Theme.Rounded(seg, rad))
+            {
+                if (s.Keep && seg.Width > 3)
+                    using (var glow = new Pen(Color.FromArgb(70, c), 3f)) g.DrawPath(glow, sp);   // lueur néon
+                using (var br = new LinearGradientBrush(new RectangleF(seg.X, seg.Y - 1, seg.Width, seg.Height + 2), s.Keep ? Color.FromArgb(235, c) : Color.FromArgb(60, c), s.Keep ? Color.FromArgb(150, c) : Color.FromArgb(30, c), LinearGradientMode.Vertical))
+                    g.FillPath(br, sp);
+                if (seg.Width > 3)
+                    using (var hl = new Pen(Color.FromArgb(s.Keep ? 120 : 40, 255, 255, 255), 1f)) g.DrawPath(hl, sp);
+            }
             if (s.Key)
             {
                 using var star = new SolidBrush(Theme.Gold);
@@ -87,7 +98,7 @@ public sealed class AutoTab : UserControl
     Ffmpeg? _ff;
     CancellationTokenSource? _cts;
 
-    readonly DataGridView _grid = new(), _segGrid = new();
+    readonly GlassGrid _grid = new(), _segGrid = new();
     readonly RushTimeline _timeline = new() { Dock = DockStyle.Top };
     readonly PictureBox _pic = new();
     readonly Label _segInfo = new(), _status = new(), _title = new();
@@ -148,6 +159,7 @@ public sealed class AutoTab : UserControl
 
         // ---- détail : frise + passages + image
         _title.AutoSize = true; _title.Font = Theme.Display(22f); _title.ForeColor = Theme.Gold; _title.Text = "Dépose un rush de gameplay";
+        Glass.Title(_title);
         _title.Margin = new Padding(0, 0, 0, 4);
         _txtGoal.Dock = DockStyle.Top; _txtGoal.Font = Theme.Body(11f); _txtGoal.Margin = new Padding(0, 0, 0, 6);
         _txtGoal.PlaceholderText = "Ce que tu fais dans ce rush (aide à garder les bons moments) — ex : easter egg, je ramasse un fragment de météorite et une arme unique";

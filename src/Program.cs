@@ -14,6 +14,7 @@ internal static class Program
 
         ApplicationConfiguration.Initialize();
         Theme.LoadFonts();
+        Theme.ApplyMode(UiSettings.Load().Mode);
 
         // Lancé à l'ouverture de session par l'installateur : vérifie juste les mises à jour.
         if (args.Any(a => a.Equals("--check-update", StringComparison.OrdinalIgnoreCase)))

@@ -20,12 +20,12 @@ public sealed class ClipItem
     public bool IsImage => ClipAnalyzer.IsImage(Path);
 }
 
-public sealed class MainForm : Form
+public sealed class MainForm : GlassForm
 {
     // ---- couleurs ----
     // ---- couleurs : charte Leonida (thème Nuit) ----
-    static readonly Color Bg = Theme.Bg, Panel2 = Theme.Surface, Fg = Theme.Ink, Muted = Theme.Muted,
-        Accent = Theme.Gold, Ok = Theme.Success, Warn = Theme.Warning, Bad = Theme.Danger;
+    static Color Bg => Theme.Bg; static Color Panel2 => Theme.Surface; static Color Fg => Theme.Ink; static Color Muted => Theme.Muted;
+    static Color Accent => Theme.Gold; static Color Ok => Theme.Success; static Color Warn => Theme.Warning; static Color Bad => Theme.Danger;
 
     readonly string _dbPath = System.IO.Path.Combine(AppContext.BaseDirectory, "vehicules.csv");
     List<Vehicle> _vehicles = new();
@@ -34,7 +34,7 @@ public sealed class MainForm : Form
     CancellationTokenSource? _cts;
     bool _analyzeAgain;
 
-    readonly DataGridView _grid = new();
+    readonly GlassGrid _grid = new();
     readonly Button _btnAdd = new(), _btnAnalyze = new(), _btnRename = new(), _btnDb = new(), _btnClear = new();
     readonly CheckBox _chkAuto = new();
     readonly Label _lblInfo = new();
@@ -85,8 +85,7 @@ public sealed class MainForm : Form
         for (int i = 0; i < 3; i++)
         {
             pages[i].Visible = i == index;
-            tabs[i].BackColor = i == index ? Theme.Raised : Theme.Surface;
-            tabs[i].ForeColor = i == index ? Accent : Muted;
+            Theme.SetTab(tabs[i], i == index);
         }
         pages[index].BringToFront();
     }
@@ -142,7 +141,21 @@ public sealed class MainForm : Form
             b.Click += (_, _) => ShowTab(idx);
         }
         new ToolTip().SetToolTip(_tabAuto, "Rush de gameplay → montage automatique : meilleurs moments, lumière corrigée, vidéo YouTube + shorts avec voix off.");
-        header.Controls.AddRange(new Control[] { appIcon, appTitle, appSub, _tabRename, _tabVideo, _tabAuto, _lnkVersion });
+        Glass.Title(appTitle, Color.White);
+        // bascule d'ambiance Sunset / Ocean Drive Day
+        var mood = new Button();
+        Theme.Secondary(mood, Theme.Mode == UiMode.Sunset ? "🌅  Sunset" : "🏖  Ocean Drive Day");
+        mood.Font = Theme.Body(9.5f); mood.Margin = new Padding(14, 4, 0, 0);
+        new ToolTip().SetToolTip(mood, "Changer d'ambiance : Sunset (crépuscule) ou Ocean Drive Day (journée). L'appli redémarre.");
+        mood.Click += (_, _) =>
+        {
+            var next = Theme.Mode == UiMode.Sunset ? UiMode.OceanDay : UiMode.Sunset;
+            if (MessageBox.Show(this, $"Passer à l'ambiance « {(next == UiMode.Sunset ? "Sunset" : "Ocean Drive Day")} » ? L'appli va redémarrer.", "Ambiance",
+                    MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
+            new UiSettings { Mode = next }.Save();
+            Application.Restart();
+        };
+        header.Controls.AddRange(new Control[] { appIcon, appTitle, appSub, _tabRename, _tabVideo, _tabAuto, _lnkVersion, mood });
 
         var top = Theme.Toolbar(Bg, new Padding(12, 10, 10, 2));
         Theme.Secondary(_btnAdd, "＋  Ajouter des fichiers…"); _btnAdd.Click += (_, _) => PickFiles();
@@ -187,6 +200,7 @@ public sealed class MainForm : Form
         _lblSel.AutoSize = true; _lblSel.ForeColor = Muted; _lblSel.Text = "Sélectionne un fichier dans la liste";
         _lblProposal.AutoSize = true; _lblProposal.ForeColor = Accent; _lblProposal.Font = Theme.Display(30f);
         _lblProposal.Margin = new Padding(0, 4, 0, 0);
+        Glass.Title(_lblProposal);
         _lblNewName.AutoSize = true; _lblNewName.ForeColor = Fg; _lblNewName.Font = new Font("Consolas", 10f);
         _lblDetail.AutoSize = true; _lblDetail.ForeColor = Muted; _lblDetail.Margin = new Padding(0, 2, 0, 6);
 

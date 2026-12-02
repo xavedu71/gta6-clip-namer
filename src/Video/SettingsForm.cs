@@ -7,7 +7,7 @@ namespace GtaClipNamer;
 /// Réglages communs aux deux ateliers de montage : dossiers, son, réseaux (YouTube / TikTok), voix off, IA, musique libre.
 /// Fenêtre redimensionnable, sections empilées, défilement si la fenêtre est petite.
 /// </summary>
-public sealed class SettingsForm : Form
+public sealed class SettingsForm : GlassForm
 {
     readonly VideoSettings _s;
     readonly Action _save;
@@ -15,6 +15,7 @@ public sealed class SettingsForm : Form
     int _row;
     System.Media.SoundPlayer? _player;
 
+    ComboBox _mood = null!;
     TextBox _outDir = null!, _musicDir = null!, _yt = null!, _tt = null!, _ytLogo = null!, _ttLogo = null!, _gemKey = null!, _claudeKey = null!;
     TrackBar _game = null!, _music = null!;
     NumericUpDown _total = null!, _dur = null!;
@@ -34,9 +35,9 @@ public sealed class SettingsForm : Form
         _t.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         Build();
 
-        var scroll = new Panel { Dock = DockStyle.Fill, AutoScroll = true, BackColor = Theme.Bg };
+        var scroll = new Panel { Dock = DockStyle.Fill, AutoScroll = true, BackColor = Theme.Bg, Padding = new Padding(0, 0, 0, 8) };
         scroll.Controls.Add(_t);
-        var foot = new FlowLayoutPanel { Dock = DockStyle.Bottom, AutoSize = true, FlowDirection = FlowDirection.RightToLeft, Padding = new Padding(18, 8, 18, 12), BackColor = Theme.Surface };
+        var foot = new FlowLayoutPanel { Dock = DockStyle.Bottom, AutoSize = true, FlowDirection = FlowDirection.RightToLeft, Padding = new Padding(18, 8, 18, 12), BackColor = Color.Transparent };
         var ok = new Button(); Theme.Primary(ok, "✔  Enregistrer"); ok.Click += (_, _) => { Apply(); DialogResult = DialogResult.OK; Close(); };
         var cancel = new Button(); Theme.Secondary(cancel, "Annuler"); cancel.DialogResult = DialogResult.Cancel;
         foot.Controls.AddRange(new Control[] { ok, cancel });
@@ -98,6 +99,11 @@ public sealed class SettingsForm : Form
 
     void Build()
     {
+        Section("APPARENCE", "Ambiance de l'interface (les vidéos gardent toujours leur propre style). Prise en compte au prochain démarrage.");
+        _mood = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 260 };
+        _mood.Items.AddRange(new object[] { "🌅  Sunset (crépuscule Vice City)", "🏖  Ocean Drive Day (journée)" });
+        _mood.SelectedIndex = Theme.Mode == UiMode.Sunset ? 0 : 1;
+        Row("Ambiance", _mood);
         Section("DOSSIERS & SON");
         _outDir = PathRow("Dossier des vidéos", _s.OutputDir, "par défaut : Vidéos\\Clip Namer", true);
         _musicDir = PathRow("Dossier musique", _s.MusicDir, "mp3, wav, m4a, flac, ogg… (sous-dossiers compris)", true);
@@ -120,13 +126,17 @@ public sealed class SettingsForm : Form
         _dur = new NumericUpDown { Minimum = 15, Maximum = 180, DecimalPlaces = 1, Increment = 0.5M, Value = (decimal)Math.Clamp(_s.ShortSeconds, 15, 180), Width = 100 };
         Row("Durée des shorts (s)", _dur);
 
-        Section("RÉSEAUX", "Affichés à la fin des vidéos avec leur icône, et ajoutés aux descriptions. Icône : générique par défaut, ou ton image du logo officiel (PNG) si tu en choisis une.");
+        Section("RÉSEAUX", "Affichés à la fin des vidéos avec leur logo, et ajoutés aux descriptions. Les logos YouTube et TikTok sont intégrés à l'appli ; choisis une autre image seulement si tu veux la remplacer.");
         _yt = new TextBox { Text = _s.Channel, PlaceholderText = "ex : @FroZn" };
         Row("Chaîne YouTube", _yt);
         _tt = new TextBox { Text = _s.TikTok, PlaceholderText = "ex : @frozn.gta" };
         Row("Compte TikTok", _tt);
-        _ytLogo = PathRow("Logo YouTube (option)", _s.YouTubeLogo, "image PNG", false, "Images|*.png;*.jpg;*.jpeg;*.webp");
-        _ttLogo = PathRow("Logo TikTok (option)", _s.TikTokLogo, "image PNG", false, "Images|*.png;*.jpg;*.jpeg;*.webp");
+        _ytLogo = PathRow("Logo YouTube (option)", _s.YouTubeLogo, "vide = logo intégré", false, "Images|*.png;*.jpg;*.jpeg;*.webp");
+        _ttLogo = PathRow("Logo TikTok (option)", _s.TikTokLogo, "vide = logo intégré", false, "Images|*.png;*.jpg;*.jpeg;*.webp");
+        var credit = new LinkLabel { Text = "Pictos YouTube et TikTok : picto designed by get-picto.com", AutoSize = true, Margin = new Padding(0, 2, 0, 6), LinkColor = Theme.Teal, ActiveLinkColor = Theme.Gold, ForeColor = Theme.Muted, Font = Theme.Body(9f) };
+        credit.LinkArea = new LinkArea(credit.Text.IndexOf("get-picto.com", StringComparison.Ordinal), "get-picto.com".Length);
+        credit.LinkClicked += (_, _) => Open("https://www.get-picto.com");
+        _t.Controls.Add(credit, 0, _row); _t.SetColumnSpan(credit, 3); _row++;
 
         Section("VOIX OFF", "Rien de coché : pas de voix. Les deux cochées : une vidéo en français ET une en anglais. Voix gratuites de Microsoft Edge (installées une fois, ~30 Mo).");
         (CheckBox, ComboBox) VoiceRow(string label, bool on, Lang lang, string current)
@@ -183,6 +193,14 @@ public sealed class SettingsForm : Form
         _s.AiProvider = provider;
         KeyStore.Set("gemini", _gemKey.Text); KeyStore.Set("claude", _claudeKey.Text);
         _save();
+        var mood = _mood.SelectedIndex == 1 ? UiMode.OceanDay : UiMode.Sunset;
+        if (mood != Theme.Mode)
+        {
+            new UiSettings { Mode = mood }.Save();
+            if (MessageBox.Show(this, "Nouvelle ambiance enregistrée. Redémarrer l'appli maintenant pour l'appliquer ?", "Ambiance",
+                    MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
+                Application.Restart();
+        }
     }
 
     async Task TestAiAsync(Button b)

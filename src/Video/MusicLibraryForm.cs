@@ -4,12 +4,12 @@ using System.Drawing;
 namespace GtaClipNamer;
 
 /// <summary>Fenêtre « Musique libre » : chercher, écouter, ajouter à son dossier musique.</summary>
-public sealed class MusicLibraryForm : Form
+public sealed class MusicLibraryForm : GlassForm
 {
     readonly VideoSettings _s;
     readonly Action _save;
     readonly TextBox _q = new();
-    readonly DataGridView _grid = new();
+    readonly GlassGrid _grid = new();
     readonly Label _status = new();
     readonly Button _search = new(), _play = new(), _add = new(), _more = new();
     readonly FlowLayoutPanel _moods = Theme.Toolbar(Theme.Bg, new Padding(14, 0, 14, 6));

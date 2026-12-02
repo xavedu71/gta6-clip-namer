@@ -24,6 +24,8 @@
     <EmbeddedResource Include="assets/app.ico" LogicalName="assets.app.ico" />
     <EmbeddedResource Include="assets/accueil.jpg" LogicalName="assets.accueil.jpg" />
     <EmbeddedResource Include="assets/logo-neon.jpg" LogicalName="assets.logo-neon.jpg" />
+    <EmbeddedResource Include="assets/logo-youtube.png" LogicalName="assets.logo-youtube.png" />
+    <EmbeddedResource Include="assets/logo-tiktok.png" LogicalName="assets.logo-tiktok.png" />
     <EmbeddedResource Include="fonts/BebasNeue-Regular.ttf" LogicalName="fonts.BebasNeue-Regular.ttf" />
     <EmbeddedResource Include="fonts/Barlow-Regular.ttf" LogicalName="fonts.Barlow-Regular.ttf" />
     <EmbeddedResource Include="fonts/Barlow-SemiBold.ttf" LogicalName="fonts.Barlow-SemiBold.ttf" />

@@ -280,6 +280,19 @@ public static class SelfTest
             ed.Size = new System.Drawing.Size(900, 640); Pump(3);
             Capture(ed, Path.Combine(dir, "editeur-900.png"));
             ed.Close();
+            // ambiance Ocean Drive Day
+            Theme.ApplyMode(UiMode.OceanDay);
+            try
+            {
+                using var fo = new MainForm { StartPosition = FormStartPosition.Manual, Location = new System.Drawing.Point(0, 0), ShowInTaskbar = false };
+                fo.Show(); Pump(2);
+                fo.Size = new System.Drawing.Size(1320, 880); Pump(1.2); Capture(fo, Path.Combine(dir, "ocean-renommer-1320.png"));
+                fo.ShowTab(true); Pump(2); Capture(fo, Path.Combine(dir, "ocean-montage-1320.png"));
+                fo.Close();
+                using var so = new SettingsForm(new VideoSettings { Channel = "@FroZn", TikTok = "@frozn.gta" }, () => { }) { StartPosition = FormStartPosition.Manual, Location = new System.Drawing.Point(0, 0), ShowInTaskbar = false };
+                so.Show(); Pump(1.5); Capture(so, Path.Combine(dir, "ocean-reglages.png")); so.Close();
+            }
+            finally { Theme.ApplyMode(UiMode.Sunset); }
             L("Captures d'écran : " + Directory.GetFiles(dir).Length);
         }
         finally

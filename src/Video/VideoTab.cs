@@ -7,7 +7,7 @@ namespace GtaClipNamer;
 /// <summary>Onglet « Montage vidéo » : clips de véhicules → shorts 1:01 et vidéos YouTube par région.</summary>
 public sealed class VideoTab : UserControl
 {
-    static readonly Color Bg = Theme.Bg, Panel2 = Theme.Surface, Fg = Theme.Ink, Muted = Theme.Muted;
+    static Color Bg => Theme.Bg; static Color Panel2 => Theme.Surface; static Color Fg => Theme.Ink; static Color Muted => Theme.Muted;
 
     readonly Func<List<Vehicle>> _vehicles;
     readonly Func<Matcher> _matcher;
@@ -15,7 +15,7 @@ public sealed class VideoTab : UserControl
     Ffmpeg? _ff;
     CancellationTokenSource? _cts;
 
-    readonly DataGridView _grid = new();
+    readonly GlassGrid _grid = new();
     readonly Button _btnAdd = new(), _btnAnalyze = new(), _btnShorts = new(), _btnRegion = new(), _btnSettings = new(), _btnFolder = new(), _btnRemove = new();
     readonly ComboBox _cbRegionVideo = new();
     readonly SunsetProgress _bar = new();
@@ -96,6 +96,7 @@ public sealed class VideoTab : UserControl
         var right = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, Padding = new Padding(12, 0, 8, 0), AutoScroll = true, BackColor = Panel2 };
         right.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize)); right.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         _lblTitle.AutoSize = true; _lblTitle.Font = Theme.Display(24f); _lblTitle.ForeColor = Theme.Gold; _lblTitle.Text = "Sélectionne un clip";
+        Glass.Title(_lblTitle);
         _lblSeg.AutoSize = true; _lblSeg.ForeColor = Muted; _lblSeg.Font = Theme.Body(9.5f);
         right.Controls.Add(_lblTitle, 0, 0); right.SetColumnSpan(_lblTitle, 2);
         right.Controls.Add(_lblSeg, 0, 1); right.SetColumnSpan(_lblSeg, 2);
@@ -119,9 +120,9 @@ public sealed class VideoTab : UserControl
         _txtHint.TextChanged += (_, _) => { if (!_loading && Current is VideoClip c) { c.Hint = _txtHint.Text; _proj.Save(); } };
         _txtHintFr.Dock = DockStyle.Fill; _txtHintFr.Font = Theme.Body(11f); _txtHintFr.PlaceholderText = "ex : Dans le parking derrière le motel, niveau 2";
         _txtHintFr.TextChanged += (_, _) => { if (!_loading && Current is VideoClip c) { c.HintFr = _txtHintFr.Text; _proj.Save(); } };
-        Theme.Secondary(_btnBig, "🔍 Ajuster en grand"); _btnBig.Click += (_, _) => OpenBigEditor(false);
-        Theme.Secondary(_btnRedetect, "↺ Re-détecter la carte"); _btnRedetect.Click += async (_, _) => { if (Current is VideoClip c) { c.Analyzed = false; await AnalyzeOrStop(only: c); } };
-        Theme.Secondary(_btnOneShort, "🎬 Short de ce véhicule"); _btnOneShort.Click += async (_, _) => { if (Current is VideoClip c) await BuildShortsAsync(false, new List<VideoClip> { c }); };
+        Theme.Accent(_btnBig, "🔍 Ajuster en grand"); _btnBig.Click += (_, _) => OpenBigEditor(false);
+        Theme.Accent(_btnRedetect, "↺ Re-détecter la carte"); _btnRedetect.Click += async (_, _) => { if (Current is VideoClip c) { c.Analyzed = false; await AnalyzeOrStop(only: c); } };
+        Theme.Accent(_btnOneShort, "🎬 Short de ce véhicule"); _btnOneShort.Click += async (_, _) => { if (Current is VideoClip c) await BuildShortsAsync(false, new List<VideoClip> { c }); };
         var btns = new FlowLayoutPanel { AutoSize = true, WrapContents = true, Margin = new Padding(0, 10, 0, 0) };
         btns.Controls.AddRange(new Control[] { _btnBig, _btnRedetect, _btnOneShort });
 
