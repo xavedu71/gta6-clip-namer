@@ -118,6 +118,22 @@ public sealed class Voices : ITts
         return (p.ExitCode, log);
     }
 
+    static DateTime _last = DateTime.MinValue;
+    static readonly SemaphoreSlim Gate = new(1, 1);
+
+    /// <summary>Une demande à la fois, espacées d'au moins une seconde (évite d'être bloqué par le service).</summary>
+    static async Task Throttle(CancellationToken ct)
+    {
+        await Gate.WaitAsync(ct);
+        try
+        {
+            var wait = _last.AddSeconds(1.2) - DateTime.UtcNow;
+            if (wait > TimeSpan.Zero) await Task.Delay(wait, ct);
+            _last = DateTime.UtcNow;
+        }
+        finally { Gate.Release(); }
+    }
+
     static string Key(string voice, string rate, string text)
         => Convert.ToHexString(SHA1.HashData(Encoding.UTF8.GetBytes(voice + "|" + rate + "|" + text)))[..20];
 
@@ -133,22 +149,26 @@ public sealed class Voices : ITts
             File.WriteAllText(txt, text, new UTF8Encoding(false));
             try
             {
+                // le service gratuit coupe parfois (surcharge, trop de demandes d'affilée) : on attend et on réessaie
+                int[] waits = { 2, 4, 8, 15, 25 };
                 for (int attempt = 0; ; attempt++)
                 {
+                    await Throttle(ct);
                     var (code, log) = await RunPyAsync(new[] { "-m", "edge_tts", "--voice", voiceId, "--rate=" + Rate, "--file", txt, "--write-media", cached }, ct);
                     if (code == 0 && File.Exists(cached) && new FileInfo(cached).Length > 1000) break;
                     try { File.Delete(cached); } catch { }
-                    if (attempt == 0 && !_upgraded)
+                    bool serviceHiccup = log.Contains("ConnectionClosed") || log.Contains("1006") || log.Contains("NoAudioReceived") || log.Contains("WSServerHandshakeError") || log.Contains("TimeoutError");
+                    if (!serviceHiccup && !_upgraded)
                     {
-                        // le service change parfois : on met edge-tts à jour une fois, puis on réessaie
+                        // le protocole change parfois : on met edge-tts à jour une fois, puis on réessaie
                         _upgraded = true;
                         await RunPyAsync(new[] { "-m", "pip", "install", "-U", "--no-warn-script-location", "--disable-pip-version-check", "edge-tts" }, ct);
                         continue;
                     }
-                    if (attempt >= 2)
-                        throw new InvalidOperationException("La voix n'a pas pu être générée (connexion Internet ?) :\n" +
-                            string.Join("\n", log.Split('\n').Where(l => l.Trim().Length > 0).TakeLast(4)));
-                    await Task.Delay(1500, ct);
+                    if (attempt >= waits.Length)
+                        throw new InvalidOperationException("La voix n'a pas pu être générée (connexion Internet ou service des voix saturé, réessaie dans quelques minutes) :\n" +
+                            string.Join("\n", log.Split('\n').Where(l => l.Trim().Length > 0).TakeLast(3)));
+                    await Task.Delay(TimeSpan.FromSeconds(waits[attempt]), ct);
                 }
             }
             finally { try { File.Delete(txt); } catch { } }

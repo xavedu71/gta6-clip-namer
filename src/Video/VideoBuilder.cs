@@ -145,13 +145,12 @@ public sealed class VideoBuilder
 
                 var output = Path.Combine(dir, baseName + LangSuffix(lang) + ".mp4");
                 var rendered = voice ? Path.Combine(tmp, "base.mp4") : output;
+                // la voix d'abord : si le service des voix ne répond pas, on le sait tout de suite
+                var lines = voice ? await VoiceLinesAsync(lang, say, tmp, plan.Total, ct) : null;
                 var args = FfmpegCommands.Render(plan, clips, ov, music, _s.GameVolume, _s.MusicVolume, _ff.VideoCodec, fps, rendered, vertical: true);
                 await _ff.RunOrThrowAsync(args, prog, plan.Total, ct);
-                if (voice)
-                {
-                    var lines = await VoiceLinesAsync(lang, say, tmp, plan.Total, ct);
+                if (lines != null)
                     await _ff.RunOrThrowAsync(FfmpegCommands.MixVoice(rendered, plan.Total, lines, VoiceVolume, output), null, plan.Total, ct);
-                }
 
                 var region0 = clips.Select(c => c.Region).FirstOrDefault(r => !string.IsNullOrWhiteSpace(r)) ?? "";
                 File.WriteAllText(Path.Combine(dir, baseName + LangSuffix(lang) + (lang == Lang.Fr ? " - texte a publier.txt" : " - text to post.txt")),
@@ -197,13 +196,29 @@ public sealed class VideoBuilder
             double totalWork = intro + outro + plans.Sum(p => p.Total) * 1.0;
             double done = 0;
             IProgress<double> Step(double weight) => new Progress<double>(x => progress?.Report(Math.Min(0.97, (done + x * weight) / totalWork)));
-            var say = new List<(string text, double at)>();
+            // phrases de la voix off, placées d'après les plans (calculées avant le rendu)
+            var say = new List<(string text, double at)> { (T.SayIntro(region, clips.Count), 0.6) };
+            {
+                double tt = intro;
+                for (int i = 0; i < clips.Count; i++)
+                {
+                    var c = clips[i]; var plan = plans[i]; var v = VehicleOf(c);
+                    say.Add((T.SayChapter(v, i + 1), tt + 0.4));
+                    var map = plan.Segs.FirstOrDefault(s => s.Kind == SegKind.Map);
+                    var reveal = plan.Segs.FirstOrDefault(s => s.Kind == SegKind.Reveal);
+                    if (map != null) say.Add((T.SayMapShort(), tt + map.OutStart + 0.3));
+                    if (reveal != null) say.Add((T.SayReveal(v, T.HintOf(c, true)), tt + reveal.OutStart + 0.2));
+                    tt += plan.Total;
+                }
+                say.Add((T.SayYouTubeOutro(), tt + 0.5));
+            }
+            double plannedTotal = intro + plans.Sum(p => p.Total) + outro;
+            var lines = voice ? await VoiceLinesAsync(lang, say, tmp, plannedTotal, ct) : null;
 
             var parts = new List<string>();
             var introFile = Path.Combine(tmp, "00-intro.mp4");
             await _ff.RunOrThrowAsync(FfmpegCommands.Card(OverlayRenderer.IntroCard(region, clips.Count, Path.Combine(tmp, "intro.png")), intro, _ff.VideoCodec, fps, introFile), Step(intro), intro, ct);
             parts.Add(introFile); done += intro;
-            say.Add((T.SayIntro(region, clips.Count), 0.6));
 
             string pin = OverlayRenderer.Pin(Path.Combine(tmp, "pin.png"));
             var chapters = new List<(Vehicle v, double start)>();
@@ -215,7 +230,6 @@ public sealed class VideoBuilder
                 {
                     new() { Path = OverlayRenderer.ChapterTitle(v, i + 1, clips.Count, region, Path.Combine(tmp, $"ch{i}.png")), Start = 0, End = 3.8 },
                 };
-                say.Add((T.SayChapter(v, i + 1), t + 0.4));
                 var map = plan.Segs.FirstOrDefault(s => s.Kind == SegKind.Map);
                 var reveal = plan.Segs.FirstOrDefault(s => s.Kind == SegKind.Reveal);
                 double lowerFrom = Math.Max(3.8, map?.OutStart ?? 3.8);
@@ -224,12 +238,10 @@ public sealed class VideoBuilder
                 {
                     var (px, py) = FfmpegCommands.MapPinPosition(c, vertical: false);
                     ov.Add(new Overlay { Path = pin, Start = map.OutStart + 0.3, End = map.OutEnd, X = px - OverlayRenderer.PinAnchorX, Y = py - OverlayRenderer.PinAnchorY });
-                    say.Add((T.SayMapShort(), t + map.OutStart + 0.3));
                 }
                 if (reveal != null)
                 {
                     ov.Add(new Overlay { Path = OverlayRenderer.WideReveal(T.HintOf(c, false), Path.Combine(tmp, $"rv{i}.png")), Start = reveal.OutStart + 0.2, End = Math.Min(plan.Total, reveal.OutStart + 7) });
-                    say.Add((T.SayReveal(v, T.HintOf(c, true)), t + reveal.OutStart + 0.2));
                 }
                 var partFile = Path.Combine(tmp, $"{i + 1:000}-part.mp4");
                 await _ff.RunOrThrowAsync(FfmpegCommands.Render(plan, new[] { c }, ov, null, Math.Min(1.0, _s.GameVolume * 1.8), 0, _ff.VideoCodec, fps, partFile, vertical: false),
@@ -242,7 +254,6 @@ public sealed class VideoBuilder
             var outroFile = Path.Combine(tmp, "999-outro.mp4");
             await _ff.RunOrThrowAsync(FfmpegCommands.Card(OverlayRenderer.OutroCard(region, _s.Channel, _s.TotalVehicles, Path.Combine(tmp, "outro.png")), outro, _ff.VideoCodec, fps, outroFile), Step(outro), outro, ct);
             parts.Add(outroFile); done += outro;
-            say.Add((T.SayYouTubeOutro(), t + 0.5));
             double total = t + outro;
 
             var dir = Path.Combine(OutputDir, "YouTube", SafeName(region));
@@ -262,11 +273,8 @@ public sealed class VideoBuilder
                 await _ff.RunOrThrowAsync(FfmpegCommands.AddMusic(joined, total, music, _s.MusicVolume * 0.6, withMusic), null, total, ct);
             else
                 File.Copy(joined, withMusic, overwrite: true);
-            if (voice)
-            {
-                var lines = await VoiceLinesAsync(lang, say, tmp, total, ct);
+            if (lines != null)
                 await _ff.RunOrThrowAsync(FfmpegCommands.MixVoice(withMusic, total, lines, VoiceVolume, output), null, total, ct);
-            }
 
             // miniature : image du véhicule n°1
             var frame = Path.Combine(tmp, "thumb-frame.jpg");
