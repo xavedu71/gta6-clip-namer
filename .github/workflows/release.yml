@@ -1,0 +1,73 @@
+name: Build et Release
+
+# Se lance à chaque tag de version (ex. v1.1.0) : compile l'exe, crée l'installateur
+# et publie les deux dans l'onglet "Releases" du dépôt. Lancement manuel possible aussi.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Version
+        id: ver
+        shell: pwsh
+        run: |
+          $v = if ("${{ github.ref_type }}" -eq "tag") { "${{ github.ref_name }}".TrimStart('v') } else { "0.0.0-dev" }
+          "version=$v" >> $env:GITHUB_OUTPUT
+
+      - name: Tests de la reconnaissance des noms
+        run: dotnet run --project tests/tests.csproj -c Release
+
+      - name: Compilation de l'exe (autonome, un seul fichier)
+        run: dotnet publish GtaClipNamer.csproj -c Release -o publish -p:Version=${{ steps.ver.outputs.version }}
+
+      - name: Installateur (Inno Setup)
+        shell: pwsh
+        run: |
+          choco install innosetup -y --no-progress | Out-Null
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" "/DMyAppVersion=${{ steps.ver.outputs.version }}" installer\GtaClipNamer.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Fichiers à publier
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory dist | Out-Null
+          Copy-Item installer\Output\*.exe dist\
+          Copy-Item publish\GtaClipNamer.exe "dist\GtaClipNamer-portable-${{ steps.ver.outputs.version }}.exe"
+          Get-ChildItem dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GtaClipNamer-${{ steps.ver.outputs.version }}
+          path: dist/*
+
+      - name: Publication dans Releases
+        if: github.ref_type == 'tag'
+        uses: softprops/action-gh-release@v2
+        with:
+          name: GTA VI Clip Namer ${{ github.ref_name }}
+          files: dist/*
+          body: |
+            ## Télécharger
+            - **GtaClipNamer-Setup-${{ steps.ver.outputs.version }}.exe** : installateur (raccourcis menu Démarrer / bureau, désinstallation propre). **Recommandé.**
+            - **GtaClipNamer-portable-${{ steps.ver.outputs.version }}.exe** : version sans installation, à lancer directement.
+
+            Rien d'autre à installer (.NET inclus). Windows 10/11 64 bits.
+
+            ⚠️ Le programme n'est pas signé : si Windows affiche « Windows a protégé votre ordinateur », clique sur **Informations complémentaires → Exécuter quand même**.
+
+            ## Utilisation
+            Lance le programme, glisse tes clips/captures PS5 (ou le dossier PS5 de la clé USB) dans la fenêtre : tout se fait tout seul.
+            Voir le [README](https://github.com/xavedu71/gta6-clip-namer#readme).

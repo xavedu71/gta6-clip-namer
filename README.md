@@ -9,6 +9,15 @@ Grand Theft Auto VI_20261201221530.jpg   →   [Set ULTRA-LUXE][SUPER] Progen Ro
 
 Fini le renommage à la main des 280 véhicules à collectionner : tu glisses tes fichiers dans la fenêtre et **tout se fait tout seul**. Le logiciel lit le nom du véhicule affiché à l'écran quand tu montes dedans, retrouve son **set** et son **type** dans sa base, et renomme. Le nom final est toujours en anglais ; le jeu peut être en français ou en anglais.
 
+## ⬇️ Télécharger
+
+👉 **[Dernière version (Releases)](https://github.com/xavedu71/gta6-clip-namer/releases/latest)**
+
+- `GtaClipNamer-Setup-x.y.z.exe` : **installateur** (raccourcis menu Démarrer et bureau, désinstallation propre). Recommandé.
+- `GtaClipNamer-portable-x.y.z.exe` : version sans installation.
+
+Rien d'autre à installer (.NET inclus), Windows 10/11 64 bits. Le programme n'est pas signé : si Windows affiche « Windows a protégé votre ordinateur », clique sur **Informations complémentaires → Exécuter quand même**.
+
 ## Fonctionnalités
 
 - **Tout automatique** (case ⚡ cochée par défaut) : l'analyse démarre dès le dépôt des fichiers et ceux reconnus avec certitude sont renommés tout seuls.
@@ -22,9 +31,9 @@ Fini le renommage à la main des 280 véhicules à collectionner : tu glisses te
 - Alerte si le même véhicule apparaît sur plusieurs clips (ou plusieurs captures).
 - Historique des renommages dans `journal.txt`.
 
-## Installation
+## Compiler soi-même (optionnel)
 
-Prérequis : Windows 10/11 et le [SDK .NET](https://dotnet.microsoft.com/download) (8 ou plus récent).
+Inutile si tu utilises l'installateur ci-dessus. Prérequis : Windows 10/11 et le [SDK .NET](https://dotnet.microsoft.com/download) (8 ou plus récent).
 
 1. Télécharge le dépôt (**Code → Download ZIP**) et dézippe-le.
 2. Double-clique **`COMPILER.cmd`** : le programme est créé dans le dossier `Programme\GtaClipNamer.exe`.
@@ -74,6 +83,8 @@ src/MainForm.cs       Interface WinForms (glisser-déposer, liste, aperçu, reno
 data/vehicules.csv    Base des véhicules remarquables
 tests/                Tests de la reconnaissance des noms (dotnet run, multiplateforme)
 tools/                Génération de la base
+installer/            Script de l'installateur (Inno Setup)
+.github/workflows/    Compilation + installateur + publication automatiques à chaque tag vX.Y.Z
 ```
 
 ## Statut

@@ -1,5 +1,6 @@
 using GtaClipNamer;
-var db = VehicleDb.Parse(File.ReadAllText("../data/vehicules.csv"));
+var dbPath = new[] { "data/vehicules.csv", "../data/vehicules.csv", "../../data/vehicules.csv" }.First(File.Exists);
+var db = VehicleDb.Parse(File.ReadAllText(dbPath));
 var m = new Matcher(db);
 int fails = 0;
 void T(string label, string[] lines, string? expect){
@@ -34,3 +35,4 @@ var noise = new[]{"Press X to enter vehicle","Hold L1 for quick options","Vice C
 for(int i=0;i<20;i++){ m.MatchFrame(noise); m.WordScores(noise);} 
 Console.WriteLine($"Temps moyen par zone d'image (pire cas) : {sw.ElapsedMilliseconds/20.0} ms");
 Console.WriteLine(fails==0?"TOUS LES TESTS OK":$"{fails} ECHEC(S)");
+return fails == 0 ? 0 : 1;
