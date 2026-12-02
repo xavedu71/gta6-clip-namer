@@ -144,6 +144,7 @@ public static class Theme
     public static void Style(Button b, string text, Color back, Color fore, Color hover)
     {
         b.Text = text; b.AutoSize = true; b.FlatStyle = FlatStyle.Flat;
+        b.UseCompatibleTextRendering = true;   // le texte d'origine (transparent) n'est pas dessiné : c'est l'appli qui l'écrit
         b.UseVisualStyleBackColor = false;
         try { b.BackColor = Color.Transparent; } catch { b.BackColor = back; }
         b.FlatAppearance.BorderSize = 0;

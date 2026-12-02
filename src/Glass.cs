@@ -236,7 +236,10 @@ public static class Glass
             switch (c)
             {
                 case Form: break;
-                case Card or GlassGrid or PictureBox or WelcomePanel or RushTimeline or SunsetProgress or SunsetStrip: break;
+                case PictureBox pb:
+                    if (pb.BackColor.ToArgb() == Color.Black.ToArgb()) pb.BackColor = Color.Transparent;
+                    break;
+                case Card or GlassGrid or WelcomePanel or RushTimeline or SunsetProgress or SunsetStrip: break;
                 case TextBoxBase or NumericUpDown or ComboBox or ListBox or TrackBar or DataGridView: break;
                 case HeaderBar: break;
                 case Button: break;
@@ -261,6 +264,7 @@ public static class Glass
     {
         var fill = color ?? l.ForeColor;
         l.UseMnemonic = false;
+        l.UseCompatibleTextRendering = true;   // GDI+ respecte la transparence : le texte d'origine reste invisible
         l.Padding = new Padding(2, 2, 6, 4);
         var st = new TitleState { Fill = fill };
         l.ForeColor = Color.Transparent;
@@ -301,11 +305,23 @@ public class GlassForm : Form
         _rebuild.Tick += (_, _) => { _rebuild.Stop(); RebuildScene(); };
     }
 
-    // composition de toute la fenêtre en une fois : pas de scintillement avec tous les panneaux transparents
-    protected override CreateParams CreateParams
+    // Composition de toute la fenêtre en une fois (WS_EX_COMPOSITED) seulement pendant un redimensionnement :
+    // pas de scintillement quand on tire le bord, et pas de boucle de dessin le reste du temps.
+    [System.Runtime.InteropServices.DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")] static extern IntPtr GetWindowLongPtr(IntPtr h, int i);
+    [System.Runtime.InteropServices.DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW")] static extern IntPtr SetWindowLongPtr(IntPtr h, int i, IntPtr v);
+    void Composited(bool on)
     {
-        get { var cp = base.CreateParams; cp.ExStyle |= 0x02000000; return cp; }
+        if (!IsHandleCreated) return;
+        try
+        {
+            long ex = GetWindowLongPtr(Handle, -20).ToInt64();
+            long next = on ? ex | 0x02000000 : ex & ~0x02000000L;
+            if (next != ex) SetWindowLongPtr(Handle, -20, new IntPtr(next));
+        }
+        catch { }
     }
+    protected override void OnResizeBegin(EventArgs e) { Composited(true); base.OnResizeBegin(e); }
+    protected override void OnResizeEnd(EventArgs e) { base.OnResizeEnd(e); Composited(false); Invalidate(true); }
 
     void RebuildScene()
     {

@@ -18,7 +18,16 @@ public static class SelfTest
         Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
         Application.ThreadException += (_, e) => { fails++; L("ERREUR interface : " + e.Exception); };
         // garde-fou : au bout de 12 minutes, on écrit le journal et on quitte
-        new Thread(() => { Thread.Sleep(TimeSpan.FromMinutes(12)); L("ERREUR : autotest bloqué, arrêt forcé"); Environment.Exit(3); }) { IsBackground = true }.Start();
+        new Thread(() =>
+        {
+            var start = DateTime.UtcNow; bool told = false;
+            while (DateTime.UtcNow - start < TimeSpan.FromMinutes(12))
+            {
+                Thread.Sleep(1000);
+                if (!told && PumpAt is DateTime p && DateTime.UtcNow - p > TimeSpan.FromSeconds(20)) { told = true; L("ERREUR : la boucle de messages ne rend plus la main (dessin en boucle ?)"); }
+            }
+            L("ERREUR : autotest bloqué, arrêt forcé"); Environment.Exit(3);
+        }) { IsBackground = true }.Start();
         try
         {
             Theme.LoadFonts();
@@ -216,11 +225,13 @@ public static class SelfTest
     static void Pump(double seconds)
     {
         var sw = Stopwatch.StartNew();
-        while (sw.Elapsed.TotalSeconds < seconds) { Application.DoEvents(); Thread.Sleep(15); }
+        while (sw.Elapsed.TotalSeconds < seconds) { PumpAt = DateTime.UtcNow; Application.DoEvents(); PumpAt = null; Thread.Sleep(15); }
         _log?.Invoke($"  attente {seconds:0.#} s → {sw.Elapsed.TotalSeconds:0.0} s");
     }
 
     static Action<string>? _log;
+    static volatile object? _pumpAt;
+    static DateTime? PumpAt { get => (DateTime?)_pumpAt; set => _pumpAt = value; }
     static void Capture(Control c, string file)
     {
         _log?.Invoke("capture " + Path.GetFileName(file));
@@ -267,7 +278,10 @@ public static class SelfTest
                 if (File.Exists(ap)) { Directory.CreateDirectory(Path.GetDirectoryName(autoPath)!); File.Copy(ap, autoPath, true); }
                 using var f2 = new MainForm { StartPosition = FormStartPosition.Manual, Location = new System.Drawing.Point(0, 0), ShowInTaskbar = false };
                 f2.Show(); Pump(2);
-                f2.ShowTab(2); Pump(2);
+                L("onglet Montage auto : ouverture");
+                f2.ShowTab(2);
+                L("onglet Montage auto : créé");
+                Pump(2);
                 foreach (var (w, h) in sizes) { f2.Size = new System.Drawing.Size(w, h); Pump(3); Capture(f2, Path.Combine(dir, $"auto-{w}.png")); }
                 f2.Close();
             }
