@@ -11,39 +11,44 @@ public sealed class AnalysisResult
     public Vehicle? Vehicle;
     public bool Sure;
     public string Detail = "";
+    public List<Vehicle> Suggestions = new();
     public string OcrText = "";
     public System.Drawing.Bitmap? Preview;
 }
 
-/// <summary>Extrait des images du clip (moteur vidéo de Windows) et lit le texte (OCR de Windows).</summary>
+/// <summary>Zone de l'image à lire, en fractions de l'image (0..1), avec un zoom pour les petits textes.</summary>
+public readonly record struct Region(double X, double Y, double W, double H, double Zoom, string Label);
+
+/// <summary>Extrait des images (moteur vidéo de Windows) et lit le texte (OCR de Windows, toutes langues latines).</summary>
 public sealed class ClipAnalyzer
 {
     private readonly Matcher _matcher;
     private readonly OcrEngine _ocr;
     public string OcrLanguage => _ocr.RecognizerLanguage.DisplayName;
 
+    // Clips : image entière + coin bas-droite agrandi (nom du véhicule quand on monte dedans).
+    static readonly Region[] VideoRegions =
+    {
+        new(0, 0, 1, 1, 1.0, "image"),
+        new(0.50, 0.55, 0.50, 0.45, 2.0, "bas droite"),
+    };
+    // Captures : on a le temps de tout lire en détail.
+    static readonly Region[] ImageRegions =
+    {
+        new(0, 0, 1, 1, 1.0, "image entière"),
+        new(0, 0, 0.55, 0.55, 2.0, "haut gauche"),
+        new(0.45, 0, 0.55, 0.55, 2.0, "haut droite"),
+        new(0, 0.45, 0.55, 0.55, 2.0, "bas gauche"),
+        new(0.45, 0.45, 0.55, 0.55, 2.0, "bas droite"),
+    };
+
     public ClipAnalyzer(Matcher matcher)
     {
         _matcher = matcher;
         _ocr = OcrEngine.TryCreateFromLanguage(new Windows.Globalization.Language("en-US"))
+               ?? OcrEngine.TryCreateFromLanguage(new Windows.Globalization.Language("fr-FR"))
                ?? OcrEngine.TryCreateFromUserProfileLanguages()
-               ?? throw new InvalidOperationException("Aucune langue OCR n'est installée dans Windows.");
-    }
-
-    /// <summary>Instants à lire : dense au début (entrée dans le véhicule), puis plus espacé.</summary>
-    public static List<TimeSpan> SampleTimes(TimeSpan duration)
-    {
-        var list = new List<TimeSpan>();
-        double d = Math.Max(0.5, duration.TotalSeconds - 0.2);
-        for (double t = 0.3; t < d && t <= 30; t += 1.0) list.Add(TimeSpan.FromSeconds(t));
-        for (double t = 31; t < d; t += 2.0) list.Add(TimeSpan.FromSeconds(t));
-        if (list.Count > 150)   // très long clip : on répartit 150 images
-        {
-            list.Clear();
-            for (int i = 0; i < 150; i++) list.Add(TimeSpan.FromSeconds(d * i / 150.0));
-        }
-        if (list.Count == 0) list.Add(TimeSpan.Zero);
-        return list;
+               ?? throw new InvalidOperationException("Aucune langue de reconnaissance de texte (OCR) n'est installée dans Windows.");
     }
 
     public static bool IsImage(string path)
@@ -58,71 +63,47 @@ public sealed class ClipAnalyzer
         return e == ".mp4" || e == ".webm";
     }
 
+    /// <summary>Un instant par seconde (le nom s'affiche quelques secondes en montant dans le véhicule).</summary>
+    public static List<TimeSpan> SampleTimes(TimeSpan duration)
+    {
+        const int Max = 240;
+        var list = new List<TimeSpan>();
+        double d = Math.Max(0.5, duration.TotalSeconds - 0.2);
+        for (double t = 0.3; t < d; t += 1.0) list.Add(TimeSpan.FromSeconds(t));
+        if (list.Count > Max)
+        {
+            list.Clear();
+            for (int i = 0; i < Max; i++) list.Add(TimeSpan.FromSeconds(d * i / Max));
+        }
+        if (list.Count == 0) list.Add(TimeSpan.Zero);
+        return list;
+    }
+
     public Task<AnalysisResult> AnalyzeAsync(string path, IProgress<double>? progress, CancellationToken ct)
         => IsImage(path) ? AnalyzeImageAsync(path, progress, ct) : AnalyzeVideoAsync(path, progress, ct);
 
-    /// <summary>Capture d'écran : image entière + 4 zones agrandies (petits textes du HUD).</summary>
+    // ---------------------------------------------------------------- captures
     private async Task<AnalysisResult> AnalyzeImageAsync(string path, IProgress<double>? progress, CancellationToken ct)
     {
         var file = await StorageFile.GetFileFromPathAsync(path);
         using var stream = await file.OpenReadAsync();
         var dec = await BitmapDecoder.CreateAsync(stream);
-        uint W = dec.OrientedPixelWidth, H = dec.OrientedPixelHeight;
-        double maxDim = OcrEngine.MaxImageDimension;
-
-        // (x, y, largeur, hauteur, zoom max)
-        var regions = new List<(double x, double y, double w, double h, double zoom, string label)>
-        {
-            (0, 0, W, H, 1.0, "image entière")
-        };
-        double tw = W * 0.55, th = H * 0.55;            // 4 zones qui se chevauchent
-        foreach (var (x, y, lbl) in new[] { (0.0, 0.0, "haut gauche"), (W - tw, 0.0, "haut droite"),
-                                            (0.0, H - th, "bas gauche"), (W - tw, H - th, "bas droite") })
-            regions.Add((x, y, tw, th, 2.0, lbl));
-
         var vote = new ClipVote();
         var allText = new List<string>();
-        for (int i = 0; i < regions.Count; i++)
+        for (int i = 0; i < ImageRegions.Length; i++)
         {
             ct.ThrowIfCancellationRequested();
-            progress?.Report((double)i / regions.Count);
-            var r = regions[i];
-            double s = Math.Min(r.zoom, maxDim / Math.Max(r.w, r.h));
-            var tr = new BitmapTransform
-            {
-                ScaledWidth = (uint)Math.Round(W * s),
-                ScaledHeight = (uint)Math.Round(H * s),
-                InterpolationMode = BitmapInterpolationMode.Fant,
-                Bounds = new BitmapBounds
-                {
-                    X = (uint)Math.Round(r.x * s), Y = (uint)Math.Round(r.y * s),
-                    Width = (uint)Math.Min(Math.Round(r.w * s), Math.Round(W * s) - Math.Round(r.x * s)),
-                    Height = (uint)Math.Min(Math.Round(r.h * s), Math.Round(H * s) - Math.Round(r.y * s))
-                }
-            };
-            using var bmp = await dec.GetSoftwareBitmapAsync(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Premultiplied,
-                tr, ExifOrientationMode.RespectExifOrientation, ColorManagementMode.DoNotColorManage);
-            var ocr = await _ocr.RecognizeAsync(bmp);
-            var lines = ocr.Lines.Select(l => l.Text).ToList();
-            vote.Add(_matcher.MatchFrame(lines));
-            if (lines.Count > 0) allText.Add($"[{r.label}] " + string.Join("  |  ", lines));
+            progress?.Report((double)i / ImageRegions.Length);
+            var lines = await OcrRegionAsync(dec, ImageRegions[i]);
+            vote.Add(_matcher.MatchFrame(lines), _matcher.WordScores(lines));
+            if (lines.Count > 0) allText.Add($"[{ImageRegions[i].Label}] " + string.Join("  |  ", lines));
         }
         progress?.Report(1);
-
-        var (vehicle, sure, detail) = vote.Result();
-        var res = new AnalysisResult
-        {
-            Vehicle = vehicle, Sure = sure, Detail = detail.Replace("image(s)", "zone(s)"),
-            OcrText = allText.Count == 0 ? "(aucun texte lu)" : string.Join(Environment.NewLine, allText)
-        };
-        double ps = Math.Min(1.0, 640.0 / W);
-        using var prev = await dec.GetSoftwareBitmapAsync(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Premultiplied,
-            new BitmapTransform { ScaledWidth = (uint)Math.Round(W * ps), ScaledHeight = (uint)Math.Round(H * ps), InterpolationMode = BitmapInterpolationMode.Fant },
-            ExifOrientationMode.RespectExifOrientation, ColorManagementMode.DoNotColorManage);
-        res.Preview = await ToBitmapAsync(prev, 640);
-        return res;
+        using var prev = await ScaledAsync(dec, 640);
+        return await BuildResultAsync(vote, allText, prev);
     }
 
+    // ---------------------------------------------------------------- clips
     private async Task<AnalysisResult> AnalyzeVideoAsync(string path, IProgress<double>? progress, CancellationToken ct)
     {
         var file = await StorageFile.GetFileFromPathAsync(path);
@@ -133,68 +114,108 @@ public sealed class ClipAnalyzer
         var props = clip.GetVideoEncodingProperties();
         int w = (int)props.Width, h = (int)props.Height;
         if (w <= 0 || h <= 0) { w = 1920; h = 1080; }
-        if (w > 1920) { h = (int)(h * 1920.0 / w); w = 1920; }   // 4K -> 1080p suffit pour lire le texte
+        if (w > 3840) { h = (int)(h * 3840.0 / w); w = 3840; }
 
         var times = SampleTimes(clip.OriginalDuration);
         var vote = new ClipVote();
         var allText = new List<string>();
-        SoftwareBitmap? previewFrame = null, firstFrame = null;
+        SoftwareBitmap? preview = null;
         double previewScore = -1;
 
         for (int i = 0; i < times.Count; i++)
         {
             ct.ThrowIfCancellationRequested();
             progress?.Report((double)i / times.Count);
-            SoftwareBitmap bmp;
+            BitmapDecoder dec;
+            ImageStream? stream = null;
             try
             {
-                using var stream = await comp.GetThumbnailAsync(times[i], w, h, VideoFramePrecision.NearestFrame);
-                var dec = await BitmapDecoder.CreateAsync(stream);
-                bmp = await dec.GetSoftwareBitmapAsync(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Premultiplied);
+                stream = await comp.GetThumbnailAsync(times[i], w, h, VideoFramePrecision.NearestFrame);
+                dec = await BitmapDecoder.CreateAsync(stream);
             }
-            catch { continue; }
+            catch { stream?.Dispose(); continue; }
 
-            var ocr = await _ocr.RecognizeAsync(bmp);
-            var lines = ocr.Lines.Select(l => l.Text).ToList();
-            var hits = _matcher.MatchFrame(lines);
-            vote.Add(hits);
-
-            if (lines.Count > 0)
-                allText.Add($"[{times[i]:mm\\:ss}] " + string.Join("  |  ", lines));
-
-            double s = hits.Count == 1 ? hits[0].Similarity : 0;
-            if (s > previewScore) { previewFrame?.Dispose(); previewFrame = bmp; previewScore = s; }
-            else if (firstFrame == null && i >= times.Count / 3) firstFrame = bmp;
-            else bmp.Dispose();
-
+            using (stream)
+            {
+                double frameScore = 0;
+                var frameText = new List<string>();
+                foreach (var r in VideoRegions)
+                {
+                    var lines = await OcrRegionAsync(dec, r);
+                    var hits = _matcher.MatchFrame(lines);
+                    var words = _matcher.WordScores(lines);
+                    vote.Add(hits, words);
+                    frameText.AddRange(lines);
+                    if (hits.Count == 1) frameScore = Math.Max(frameScore, 1 + hits[0].Similarity);
+                    if (words.Count > 0) frameScore = Math.Max(frameScore, words.Values.Max());
+                }
+                if (frameText.Count > 0) allText.Add($"[{times[i]:mm\\:ss}] " + string.Join("  |  ", frameText));
+                if (frameScore > previewScore || (preview == null) || (previewScore <= 0 && i == times.Count / 3))
+                {
+                    var p = await ScaledAsync(dec, 640);
+                    preview?.Dispose();
+                    preview = p;
+                    previewScore = Math.Max(previewScore, frameScore);
+                }
+            }
             if (vote.Decisive) break;
         }
         progress?.Report(1);
-
-        var (vehicle, sure, detail) = vote.Result();
-        var res = new AnalysisResult
-        {
-            Vehicle = vehicle, Sure = sure, Detail = detail,
-            OcrText = allText.Count == 0 ? "(aucun texte lu)" : string.Join(Environment.NewLine, allText)
-        };
-        var frame = previewScore > 0 ? previewFrame : (firstFrame ?? previewFrame);
-        if (frame != null) res.Preview = await ToBitmapAsync(frame, 640);
-        previewFrame?.Dispose();
-        if (!ReferenceEquals(firstFrame, previewFrame)) firstFrame?.Dispose();
+        var res = await BuildResultAsync(vote, allText, preview);
+        preview?.Dispose();
         return res;
     }
 
-    private static async Task<System.Drawing.Bitmap> ToBitmapAsync(SoftwareBitmap sb, int maxWidth)
+    // ---------------------------------------------------------------- outils
+    private async Task<AnalysisResult> BuildResultAsync(ClipVote vote, List<string> allText, SoftwareBitmap? preview)
+    {
+        var r = vote.Result();
+        var res = new AnalysisResult
+        {
+            Vehicle = r.Vehicle, Sure = r.Sure, Detail = r.Detail, Suggestions = r.Suggestions,
+            OcrText = allText.Count == 0 ? "(aucun texte lu)" : string.Join(Environment.NewLine, allText)
+        };
+        if (preview != null) res.Preview = await ToBitmapAsync(preview);
+        return res;
+    }
+
+    private async Task<List<string>> OcrRegionAsync(BitmapDecoder dec, Region r)
+    {
+        double W = dec.OrientedPixelWidth, H = dec.OrientedPixelHeight;
+        double rx = W * r.X, ry = H * r.Y, rw = W * r.W, rh = H * r.H;
+        double s = Math.Min(r.Zoom, OcrEngine.MaxImageDimension / Math.Max(rw, rh));
+        uint sw = (uint)Math.Round(W * s), sh = (uint)Math.Round(H * s);
+        uint bx = Math.Min((uint)Math.Round(rx * s), sw - 1), by = Math.Min((uint)Math.Round(ry * s), sh - 1);
+        uint bw = Math.Min((uint)Math.Round(rw * s), sw - bx), bh = Math.Min((uint)Math.Round(rh * s), sh - by);
+        var tr = new BitmapTransform
+        {
+            ScaledWidth = sw, ScaledHeight = sh, InterpolationMode = BitmapInterpolationMode.Fant,
+            Bounds = new BitmapBounds { X = bx, Y = by, Width = bw, Height = bh }
+        };
+        using var bmp = await dec.GetSoftwareBitmapAsync(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Premultiplied, tr,
+            ExifOrientationMode.RespectExifOrientation, ColorManagementMode.DoNotColorManage);
+        var ocr = await _ocr.RecognizeAsync(bmp);
+        return ocr.Lines.Select(l => l.Text).ToList();
+    }
+
+    private static async Task<SoftwareBitmap> ScaledAsync(BitmapDecoder dec, int maxWidth)
+    {
+        double W = dec.OrientedPixelWidth, H = dec.OrientedPixelHeight;
+        double s = Math.Min(1.0, maxWidth / W);
+        var tr = new BitmapTransform
+        {
+            ScaledWidth = (uint)Math.Max(1, Math.Round(W * s)), ScaledHeight = (uint)Math.Max(1, Math.Round(H * s)),
+            InterpolationMode = BitmapInterpolationMode.Fant
+        };
+        return await dec.GetSoftwareBitmapAsync(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Premultiplied, tr,
+            ExifOrientationMode.RespectExifOrientation, ColorManagementMode.DoNotColorManage);
+    }
+
+    private static async Task<System.Drawing.Bitmap> ToBitmapAsync(SoftwareBitmap sb)
     {
         using var mem = new InMemoryRandomAccessStream();
         var enc = await BitmapEncoder.CreateAsync(BitmapEncoder.PngEncoderId, mem);
         enc.SetSoftwareBitmap(sb);
-        if (sb.PixelWidth > maxWidth)
-        {
-            enc.BitmapTransform.ScaledWidth = (uint)maxWidth;
-            enc.BitmapTransform.ScaledHeight = (uint)(sb.PixelHeight * (double)maxWidth / sb.PixelWidth);
-            enc.BitmapTransform.InterpolationMode = BitmapInterpolationMode.Fant;
-        }
         await enc.FlushAsync();
         mem.Seek(0);
         var ms = new MemoryStream();

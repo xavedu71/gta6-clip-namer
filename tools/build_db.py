@@ -15,7 +15,7 @@ BASE = {
  "Reclaimer":("Vapid","Pickup"),"Bison":("Bravado","Pickup"),
  "Youga":("Bravado","Van"),"Burrito":("Declasse","Van"),"Boxville":("Brute","Van"),"Shifter":("Vapid","Van"),
  "Journey":("Zirconium","Van"),"Moocher":("Willard","Van"),"Woodland":("Schyster","Van"),
- "Phantom":("JoBuilt","Commercial"),
+ "Phantom":("JoBuilt","Commercial"),"Grouse":("Willard","Sedan"),
  "Ganado":("Vapid","Muscle"),"Dominator":("Vapid","Muscle"),"Gauntlet":("Bravado","Muscle"),
  "Stallion":("Classique","Muscle"),"Vigero":("Declasse","Muscle"),"Picador":("Cheval","Muscle"),
  "Slamvan":("Vapid","Muscle"),"Ruiner":("Imponte","Muscle"),"Phoenix":("Imponte","Muscle"),
@@ -64,6 +64,14 @@ CONFIRMED = {"Dirt Rocket Zombie Bobber":"Chopper","Tactical Caddy":"Utility",
  "Andrew Node's Thrax":"Super","Third Eye Youga":"Van","Truther Burrito":"Van","Red Apple Orchard Rancher":"Pickup",
  "Finns Reclaimer":"Pickup","Sludge Wraith Injection":"Off-Road","Candyman Scorcher":"Bicycle"}
 FULLNAME = {"Dirt Rocket Zombie Bobber":"Western","Tactical Caddy":"Maibatsu"}
+# Traduction francaise des types (affichage et recherche ; le nom de fichier reste en anglais)
+TYPE_FR = {"Super":"Super","Sport":"Sport","Sport Classic":"Sport classique","Muscle":"Muscle","Coupe":"Coupé",
+ "Sedan":"Berline","Compact":"Compacte","SUV":"SUV","Off-Road":"Tout-terrain","Quad Bike":"Quad","Pickup":"Pick-up",
+ "Van":"Van","Commercial":"Commercial","Utility":"Utilitaire","Chopper":"Chopper","Motorcycle":"Moto",
+ "Dirtbike":"Moto tout-terrain","Superbike":"Moto sportive","Scooter":"Scooter","Bicycle":"Vélo",
+ "Helicopter":"Hélicoptère","Plane":"Avion","Boat":"Bateau","Personal Watercraft":"Jet-ski","":""}
+# Types confirmes par l'utilisateur en jeu
+CONFIRMED.update({"Thirsty Grouse":"Sedan"})
 import csv
 rows=[]
 for line in open("tools/raw.txt",encoding="utf-8"):
@@ -78,10 +86,10 @@ for line in open("tools/raw.txt",encoding="utf-8"):
     if not sure: check.append("type")
     if set_=="Ultimate Edition": check.append("set")
     if not manu: check.append("marque")
-    rows.append([name,manu,set_,typ,",".join(check)])
+    rows.append([name,manu,set_,typ,TYPE_FR[typ],",".join(check)])
     if not base: print("NO BASE:",name)
 with open("data/vehicules.csv","w",encoding="utf-8-sig",newline="") as f:
     w=csv.writer(f,delimiter=";",lineterminator="\r\n")
-    w.writerow(["Nom","Marque","Set","Type","AVerifier"])
+    w.writerow(["Nom","Marque","Set","Type","TypeFR","AVerifier"])
     w.writerows(rows)
-print(len(rows),"rows;", sum(1 for r in rows if "type" not in r[4]),"types confirmes")
+print(len(rows),"rows;", sum(1 for r in rows if "type" not in r[5]),"types confirmes")

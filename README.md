@@ -3,21 +3,22 @@
 Renomme automatiquement tes **clips vidéo et captures d'écran PS5 de GTA VI** selon le véhicule remarquable (*Standout Vehicle*, icône jaune) qu'ils montrent :
 
 ```
-Grand Theft Auto VI_20261201220151.mp4   →   [All-Terrain][Chopper] Western Dirt Rocket Zombie Bobber.mp4
-Grand Theft Auto VI_20261201221530.jpg   →   [Ultra-Luxe][Super] Progen Royal Ruby Emerus.jpg
+Grand Theft Auto VI_20261201220151.mp4   →   [Set DEMOLITION DERBY][SEDAN] Willard Thirsty Grouse.mp4
+Grand Theft Auto VI_20261201221530.jpg   →   [Set ULTRA-LUXE][SUPER] Progen Royal Ruby Emerus.jpg
 ```
 
-Fini le renommage à la main des 280 véhicules à collectionner : tu glisses tes fichiers dans la fenêtre, le logiciel lit le nom du véhicule affiché à l'écran, retrouve son **set** et son **type** dans sa base, et renomme.
+Fini le renommage à la main des 280 véhicules à collectionner : tu glisses tes fichiers dans la fenêtre et **tout se fait tout seul**. Le logiciel lit le nom du véhicule affiché à l'écran quand tu montes dedans, retrouve son **set** et son **type** dans sa base, et renomme. Le nom final est toujours en anglais ; le jeu peut être en français ou en anglais.
 
 ## Fonctionnalités
 
+- **Tout automatique** (case ⚡ cochée par défaut) : l'analyse démarre dès le dépôt des fichiers et ceux reconnus avec certitude sont renommés tout seuls.
 - **Glisser-déposer** de clips (`.mp4`, `.webm`), de captures (`.jpg`, `.png`) ou d'un dossier entier (ex. le dossier `PS5` de la clé USB).
-- **Lecture du texte à l'écran (OCR)** avec le moteur intégré à Windows : gratuit, hors ligne, sans IA payante.
-  - Clips : images extraites toutes les secondes au début, puis toutes les 2 s.
+- **Lecture du texte à l'écran (OCR)** avec le moteur intégré à Windows : gratuit, hors ligne, sans IA payante, jeu en français ou en anglais.
+  - Clips : une image par seconde, image entière + coin bas-droite agrandi (nom du véhicule quand on monte dedans).
   - Captures : image entière + 4 zones agrandies pour les petits textes du HUD.
-- **Correspondance tolérante aux erreurs de lecture** (0/O, 1/l/I, lettres manquantes, nom sur deux lignes, `&` / `and`…).
-- **Base intégrée de 281 véhicules remarquables** avec leur set (`data/vehicules.csv`), modifiable dans Excel ou le Bloc-notes.
-- **Contrôle avant renommage** : vert = trouvé avec certitude, orange = probable, rouge = non trouvé. Choix manuel par recherche (3 lettres + Entrée), aperçu de l'image et texte lu affichés.
+- **Reconnaissance tolérante** : nom complet, ou mot par mot (mots dans le désordre, sur plusieurs lignes, collés, mal lus : 0/O, 1/l/I, lettres manquantes, `&` / `and`…).
+- **Base intégrée de 281 véhicules remarquables** avec set, type anglais et français (`data/vehicules.csv`), modifiable dans Excel ou le Bloc-notes.
+- **Vérification en un clic** pour les cas douteux : le véhicule proposé s'affiche en gros avec le nom final ; bouton **« C'est bon »** (renomme et passe au suivant) ou **suggestions** cliquables, ou recherche. Le texte lu est masqué (case « Voir le texte lu »).
 - Alerte si le même véhicule apparaît sur plusieurs clips (ou plusieurs captures).
 - Historique des renommages dans `journal.txt`.
 
@@ -37,12 +38,11 @@ dotnet publish GtaClipNamer.csproj -c Release -o Programme
 ## Utilisation
 
 1. Lance `GtaClipNamer.exe`.
-2. Glisse tes clips et captures dans la fenêtre.
-3. Clique **Analyser**.
-4. Vérifie les lignes orange/rouge : clique dessus et choisis le véhicule en bas.
-5. Clique **Renommer les fichiers cochés**.
+2. Glisse tes clips et captures (ou tout le dossier PS5 de la clé) dans la fenêtre.
+3. C'est tout : l'analyse démarre et les fichiers sûrs (vert) sont renommés automatiquement.
+4. S'il reste des fichiers orange/rouge, le logiciel se place dessus : clique **« C'est bon »** ou sur le bon véhicule dans les suggestions.
 
-> ⚠️ Le logiciel reconnaît le véhicule **grâce à son nom affiché à l'écran** (notification, nom en montant dedans, menu…). Garde ce moment dans tes clips, ou prends la capture à cet instant. Il n'analyse pas l'apparence de la voiture : beaucoup de véhicules remarquables sont le même modèle avec une peinture différente.
+> ⚠️ Le logiciel reconnaît le véhicule **grâce à son nom affiché à l'écran quand tu montes dedans** (l'icône jaune n'est pas toujours affichée). Garde ce moment dans tes clips, ou prends la capture à cet instant. Il n'analyse pas l'apparence de la voiture : beaucoup de véhicules remarquables sont le même modèle avec une peinture différente.
 
 ## La base des véhicules
 
@@ -53,7 +53,8 @@ dotnet publish GtaClipNamer.csproj -c Release -o Programme
 | `Nom` | Nom du véhicule remarquable (en anglais, comme dans le jeu) |
 | `Marque` | Constructeur (ex. `Progen`, `Western`) |
 | `Set` | Collection (ex. `Ultra-Luxe`, `All-Terrain`, `Leonida Man`) |
-| `Type` | Classe / style (ex. `Super`, `Muscle`, `Chopper`) |
+| `Type` | Classe / style en anglais, utilisé dans le nom (ex. `Super`, `Sedan`, `Chopper`) |
+| `TypeFR` | Le même en français, pour l'affichage (ex. `Berline`) |
 | `AVerifier` | `type`, `set` ou `marque` quand l'info est déduite et non confirmée |
 
 - Les **sets** proviennent de guides communautaires publics.
@@ -77,7 +78,7 @@ tools/                Génération de la base
 
 ## Statut
 
-Première version (v1.0). La reconnaissance des noms est testée ; la partie Windows (extraction d'images, OCR) est encore à éprouver sur de vrais clips.
+Version 1.1 : tout automatique, reconnaissance mot par mot, nom `[Set SET][TYPE] Marque Nom`, interface simplifiée. La reconnaissance des noms est testée ; la partie Windows (extraction d'images, OCR) est encore à éprouver sur de vrais clips.
 
 ---
 

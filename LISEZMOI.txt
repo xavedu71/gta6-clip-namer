@@ -8,25 +8,21 @@ GTA VI - RENOMMEUR DE CLIPS ET CAPTURES AUTOMATIQUE
 
 2) UTILISATION
    - Lance Programme\GtaClipNamer.exe
-   - Glisse tes clips (MP4/WebM) et tes captures d'ecran (JPG/PNG),
-     ou tout le dossier PS5 de la cle USB, dans la fenetre
-   - Clique "Analyser" : le programme lit le texte a l'ecran dans chaque clip
-     (nom du vehicule), le retrouve dans la base et propose :
-         [Set][Type] Marque Nom.mp4   (ou .jpg / .png)
-     Captures : l'image entiere + 4 zones agrandies sont lues (petits textes).
-       Vert   = trouve avec certitude (deja coche)
-       Orange = probable, a verifier
-       Rouge  = pas trouve -> clique sur le clip, choisis le vehicule en bas
-                (tape quelques lettres + Entree)
-   - En bas : image du clip + texte lu, pour verifier
-   - Clique "Renommer les fichiers coches"
+   - Glisse tes clips (MP4/WebM) et captures (JPG/PNG), ou tout le dossier
+     PS5 de la cle USB, dans la fenetre. C'est tout :
+       * l'analyse demarre toute seule (case "Tout automatique")
+       * les fichiers reconnus avec certitude (vert) sont renommes tout seuls :
+             [Set DEMOLITION DERBY][SEDAN] Willard Thirsty Grouse.mp4
+       * pour les autres (orange/rouge), le vehicule propose s'affiche en bas :
+         clique "C'est bon" ou sur le bon vehicule dans les suggestions.
+   - Le jeu peut etre en francais ou en anglais ; le nom final est en anglais.
 
-   IMPORTANT : le programme ne peut reconnaitre la voiture que si son NOM
-   apparait a l'ecran (notification, nom en montant dedans, menu...).
-   Pense a garder ce moment dans tes clips, ou a prendre la capture a ce moment-la.
+   IMPORTANT : le vehicule est reconnu grace a son NOM affiche a l'ecran
+   quand tu montes dedans. Garde ce moment dans tes clips, ou prends la
+   capture a ce moment-la.
 
 3) LA BASE : Programme\vehicules.csv  (281 vehicules remarquables)
-   Colonnes : Nom ; Marque ; Set ; Type ; AVerifier
+   Colonnes : Nom ; Marque ; Set ; Type (anglais) ; TypeFR ; AVerifier
    - Les sets viennent des guides publics.
    - Les types sont deduits du modele de base quand le guide ne les donne pas
      (colonne AVerifier = "type"). Corrige si besoin dans Excel/Bloc-notes,

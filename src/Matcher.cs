@@ -9,34 +9,54 @@ public sealed class Vehicle
     public string Make = "";
     public string Set = "";
     public string Type = "";
+    public string TypeFr = "";
     public string ToCheck = "";
     internal string[] Keys = Array.Empty<string>();
     internal HashSet<string>[] KeyBigrams = Array.Empty<HashSet<string>>();
+    internal string[] Words = Array.Empty<string>();
 
+    /// <summary>Marque + nom, en anglais comme dans le jeu (ex. "Willard Thirsty Grouse").</summary>
     public string Display => string.IsNullOrWhiteSpace(Make) ? Name : Make + " " + Name;
-    public override string ToString() => string.IsNullOrWhiteSpace(Make) ? $"{Name}   ({Set})" : $"{Name}   — {Make}, {Set}";
+    public string TypeEn => string.IsNullOrWhiteSpace(Type) ? "Unknown" : Type;
+    /// <summary>"Sedan (Berline)"</summary>
+    public string TypeBoth => string.IsNullOrWhiteSpace(TypeFr) || TypeFr.Equals(TypeEn, StringComparison.OrdinalIgnoreCase)
+        ? TypeEn : $"{TypeEn} ({TypeFr})";
+
+    /// <summary>Texte de la liste de recherche : commence par le nom pour l'auto-complétion.</summary>
+    public override string ToString()
+        => $"{Name}   —   {(string.IsNullOrWhiteSpace(Make) ? "" : Make + " · ")}{Set} · {TypeBoth}";
 }
 
 public static class VehicleDb
 {
+    /// <summary>Lit le CSV (Nom;Marque;Set;Type;TypeFR;AVerifier). Accepte aussi l'ancien format sans TypeFR.</summary>
     public static List<Vehicle> Parse(string csvText)
     {
         var list = new List<Vehicle>();
         var lines = csvText.TrimStart('﻿').Split('\n');
+        if (lines.Length == 0) return list;
+        var header = lines[0].TrimEnd('\r').Split(';').Select(h => h.Trim().Trim('"').ToLowerInvariant()).ToList();
+        int Col(string n, int def) { int i = header.IndexOf(n); return i >= 0 ? i : def; }
+        int cNom = Col("nom", 0), cMarque = Col("marque", 1), cSet = Col("set", 2), cType = Col("type", 3),
+            cTypeFr = Col("typefr", -1), cCheck = Col("averifier", -1);
         for (int i = 1; i < lines.Length; i++)
         {
             var line = lines[i].TrimEnd('\r');
             if (string.IsNullOrWhiteSpace(line)) continue;
             var p = line.Split(';').Select(x => x.Trim().Trim('"')).ToArray();
-            if (p.Length < 4 || p[0].Length == 0) continue;
+            string Get(int c) => c >= 0 && c < p.Length ? p[c] : "";
+            if (Get(cNom).Length == 0) continue;
             list.Add(new Vehicle
             {
-                Name = p[0], Make = p[1], Set = p[2], Type = p[3],
-                ToCheck = p.Length > 4 ? p[4] : ""
+                Name = Get(cNom), Make = Get(cMarque), Set = Get(cSet), Type = Get(cType),
+                TypeFr = Get(cTypeFr), ToCheck = Get(cCheck)
             });
         }
         return list;
     }
+
+    public static bool IsCurrentFormat(string csvText)
+        => csvText.TrimStart('﻿').Split('\n')[0].ToLowerInvariant().Contains("typefr");
 }
 
 public sealed class FrameHit
@@ -50,7 +70,11 @@ public sealed class FrameHit
 public sealed class Matcher
 {
     private readonly List<Vehicle> _vehicles;
-    public const double FuzzyThreshold = 0.82;
+    public const double FuzzyThreshold = 0.80;
+    public const double WordThreshold = 0.78;   // un mot est "lu" s'il ressemble à 78 % ou plus
+    static readonly HashSet<string> StopWords = new() { "the", "and", "of", "de", "des", "les", "la", "le" };
+
+    public IReadOnlyList<Vehicle> Vehicles => _vehicles;
 
     public Matcher(IEnumerable<Vehicle> vehicles)
     {
@@ -60,6 +84,7 @@ public sealed class Matcher
             v.Keys = new[] { Norm(v.Name), Norm(v.Make + " " + v.Name) }
                 .Where(k => k.Length >= 5).Distinct().ToArray();
             v.KeyBigrams = v.Keys.Select(Bigrams).ToArray();
+            v.Words = Tokens(v.Name).Where(w => w.Length >= 3 && !StopWords.Contains(w)).Distinct().ToArray();
         }
     }
 
@@ -84,6 +109,19 @@ public sealed class Matcher
         return sb.ToString();
     }
 
+    /// <summary>Découpe en mots normalisés ("Andrew Node's" -> andrew, nodes).</summary>
+    public static IEnumerable<string> Tokens(string? s)
+    {
+        if (string.IsNullOrEmpty(s)) yield break;
+        s = s.Replace("&", " and ").Replace("'", "").Replace("’", "");
+        foreach (var raw in s.Split(new[] { ' ', '\t', '-', '_', '/', ',', '.', ':', ';', '(', ')', '[', ']', '"', '|' },
+                     StringSplitOptions.RemoveEmptyEntries))
+        {
+            var n = Norm(raw);
+            if (n.Length > 0) yield return n;
+        }
+    }
+
     private static HashSet<string> Bigrams(string s)
     {
         var h = new HashSet<string>();
@@ -91,14 +129,13 @@ public sealed class Matcher
         return h;
     }
 
-    /// <summary>Analyse les lignes de texte d'une image et renvoie le(s) meilleur(s) véhicule(s).</summary>
+    /// <summary>Nom complet retrouvé (exact ou presque) dans le texte d'une image.</summary>
     public List<FrameHit> MatchFrame(IList<string> ocrLines)
     {
         var cands = new List<string>();
         var normLines = ocrLines.Select(Norm).Where(x => x.Length >= 3).ToList();
         cands.AddRange(normLines);
         for (int i = 0; i + 1 < normLines.Count; i++) cands.Add(normLines[i] + normLines[i + 1]); // nom sur 2 lignes
-        cands.Add(string.Concat(normLines));
         var result = new List<FrameHit>();
         if (cands.Count == 0) return result;
 
@@ -116,16 +153,15 @@ public sealed class Matcher
         }
         if (exact.Count > 0)
         {
-            // si un nom trouvé est contenu dans un autre nom trouvé, garder le plus long
             foreach (var v in exact) result.Add(new FrameHit { Vehicle = v, Similarity = 1.0 });
             return result;
         }
 
-        // 2) correspondance approximative (erreurs de lecture)
+        // 2) correspondance approximative du nom complet (erreurs de lecture)
         Vehicle? best = null; double bestSim = 0;
-        foreach (var c in normLines.Concat(cands.Skip(normLines.Count)).Distinct())
+        foreach (var c in cands.Distinct())
         {
-            if (c.Length < 5) continue;
+            if (c.Length < 5 || c.Length > 80) continue;
             var cb = Bigrams(c);
             foreach (var v in _vehicles)
             {
@@ -136,7 +172,7 @@ public sealed class Matcher
                     if (kb.Count == 0) continue;
                     int common = 0;
                     foreach (var b in kb) if (cb.Contains(b)) common++;
-                    if (common < kb.Count * 0.6) continue;           // pré-filtre rapide
+                    if (common < kb.Count * 0.55) continue;           // pré-filtre rapide
                     double sim = BestWindowSimilarity(c, k);
                     if (sim > bestSim) { bestSim = sim; best = v; }
                 }
@@ -145,6 +181,52 @@ public sealed class Matcher
         if (best != null && bestSim >= FuzzyThreshold)
             result.Add(new FrameHit { Vehicle = best, Similarity = bestSim });
         return result;
+    }
+
+    /// <summary>
+    /// Score mot par mot : part des mots du nom du véhicule retrouvés n'importe où dans le texte
+    /// (dans le désordre, sur plusieurs lignes, avec erreurs de lecture). 1.0 = tous les mots lus.
+    /// </summary>
+    public Dictionary<Vehicle, double> WordScores(IList<string> ocrLines)
+    {
+        var toks = new HashSet<string>();
+        foreach (var line in ocrLines)
+        {
+            var t = Tokens(line).ToList();
+            foreach (var x in t) if (x.Length >= 2) toks.Add(x);
+            for (int i = 0; i + 1 < t.Count; i++) toks.Add(t[i] + t[i + 1]);   // mot coupé en deux par l'OCR
+        }
+        var res = new Dictionary<Vehicle, double>();
+        if (toks.Count == 0) return res;
+        var wordCache = new Dictionary<string, double>();
+        foreach (var v in _vehicles)
+        {
+            if (v.Words.Length == 0) continue;
+            double total = 0, got = 0;
+            foreach (var w in v.Words)
+            {
+                total += w.Length;
+                if (!wordCache.TryGetValue(w, out var s)) { s = BestWordSim(w, toks); wordCache[w] = s; }
+                if (s >= WordThreshold) got += w.Length * s;
+            }
+            double score = got / total;
+            if (score >= 0.45) res[v] = score;
+        }
+        return res;
+    }
+
+    private static double BestWordSim(string w, HashSet<string> toks)
+    {
+        double best = 0;
+        foreach (var t in toks)
+        {
+            if (t == w) return 1;
+            if (t.Length > w.Length && w.Length >= 4 && t.Contains(w, StringComparison.Ordinal)) { best = Math.Max(best, 0.95); continue; }
+            if (Math.Abs(t.Length - w.Length) > Math.Max(2, w.Length / 3)) continue;
+            double s = Similarity(t, w);
+            if (s > best) best = s;
+        }
+        return best;
     }
 
     /// <summary>Similarité entre la clé et le meilleur morceau du texte de même longueur (±2).</summary>
@@ -190,39 +272,80 @@ public sealed class Matcher
     }
 }
 
-/// <summary>Cumule les détections image par image pour un clip.</summary>
+public sealed class ClipResult
+{
+    public Vehicle? Vehicle;
+    public bool Sure;
+    public string Detail = "";
+    public List<Vehicle> Suggestions = new();
+}
+
+/// <summary>Cumule les détections image par image pour un clip (ou zone par zone pour une capture).</summary>
 public sealed class ClipVote
 {
     private readonly Dictionary<Vehicle, double> _score = new();
     private readonly Dictionary<Vehicle, int> _exactFrames = new();
+    private readonly Dictionary<Vehicle, double> _wordMax = new();
+    private readonly Dictionary<Vehicle, int> _wordFrames = new();
     public int FramesRead;
 
-    public void Add(List<FrameHit> hits)
+    public void Add(List<FrameHit> hits, Dictionary<Vehicle, double>? words = null)
     {
         FramesRead++;
-        if (hits.Count == 0) return;
-        double share = 1.0 / hits.Count;   // égalité entre plusieurs noms : vote partagé
-        foreach (var h in hits)
+        if (hits.Count > 0)
         {
-            double pts = (h.Exact ? 1.0 : 0.6 * h.Similarity) * share;
-            _score[h.Vehicle] = _score.GetValueOrDefault(h.Vehicle) + pts;
-            if (h.Exact && hits.Count == 1) _exactFrames[h.Vehicle] = _exactFrames.GetValueOrDefault(h.Vehicle) + 1;
+            double share = 1.0 / hits.Count;   // égalité entre plusieurs noms : vote partagé
+            foreach (var h in hits)
+            {
+                double pts = (h.Exact ? 1.0 : 0.6 * h.Similarity) * share;
+                _score[h.Vehicle] = _score.GetValueOrDefault(h.Vehicle) + pts;
+                if (h.Exact && hits.Count == 1) _exactFrames[h.Vehicle] = _exactFrames.GetValueOrDefault(h.Vehicle) + 1;
+            }
         }
+        if (words != null)
+            foreach (var (v, s) in words)
+            {
+                if (s > _wordMax.GetValueOrDefault(v)) _wordMax[v] = s;
+                if (s >= 0.75) _wordFrames[v] = _wordFrames.GetValueOrDefault(v) + 1;
+            }
     }
 
     /// <summary>Assez de preuves pour arrêter de lire le clip.</summary>
     public bool Decisive => _exactFrames.Values.Any(n => n >= 3);
 
-    public (Vehicle? vehicle, bool sure, string detail) Result()
+    /// <summary>Classement global : nom complet lu > mots lus (score) > nombre d'images.</summary>
+    private double Rank(Vehicle v)
+        => 10 * _score.GetValueOrDefault(v) + 3 * _wordMax.GetValueOrDefault(v) + 0.2 * Math.Min(5, _wordFrames.GetValueOrDefault(v));
+
+    public ClipResult Result()
     {
-        if (_score.Count == 0) return (null, false, "aucun nom reconnu");
-        var ordered = _score.OrderByDescending(kv => kv.Value).ToList();
-        var best = ordered[0];
-        double second = ordered.Count > 1 ? ordered[1].Value : 0;
-        int exactN = _exactFrames.GetValueOrDefault(best.Key);
-        bool sure = exactN >= 1 && second <= best.Value * 0.5;
-        string detail = $"{exactN} image(s) avec le nom exact, score {best.Value:0.0}"
-                        + (ordered.Count > 1 ? $" — 2e : {ordered[1].Key.Display} ({second:0.0})" : "");
-        return (best.Key, sure, detail);
+        var all = _score.Keys.Union(_wordMax.Keys).Distinct()
+            .OrderByDescending(Rank).ThenBy(v => v.Name.Length).ToList();
+        var res = new ClipResult { Suggestions = all.Take(5).ToList() };
+        if (all.Count == 0) { res.Detail = "Aucun nom de véhicule reconnu dans le texte lu."; return res; }
+
+        var best = all[0];
+        var second = all.Count > 1 ? all[1] : null;
+        int exactN = _exactFrames.GetValueOrDefault(best);
+        double w1 = _wordMax.GetValueOrDefault(best), w2 = second == null ? 0 : _wordMax.GetValueOrDefault(second);
+
+        if (_score.ContainsKey(best))
+        {
+            double s1 = _score[best], s2 = second == null ? 0 : _score.GetValueOrDefault(second);
+            res.Sure = exactN >= 1 && s2 <= s1 * 0.5;
+            res.Vehicle = best;
+            res.Detail = exactN > 0 ? $"Nom complet lu sur {exactN} image(s)." : "Nom lu avec quelques erreurs.";
+        }
+        else if (w1 >= 0.6)
+        {
+            res.Vehicle = best;
+            res.Sure = w1 >= 0.97 && _wordFrames.GetValueOrDefault(best) >= 2 && w1 - w2 >= 0.25;
+            res.Detail = $"Mots du nom retrouvés à {w1:P0}.";
+        }
+        else
+        {
+            res.Detail = "Nom pas lu clairement : voici les véhicules les plus proches.";
+        }
+        return res;
     }
 }
