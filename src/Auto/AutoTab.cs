@@ -101,7 +101,8 @@ public sealed class AutoTab : UserControl
     readonly GlassGrid _grid = new(), _segGrid = new();
     readonly RushTimeline _timeline = new() { Dock = DockStyle.Top };
     readonly PictureBox _pic = new();
-    readonly Label _segInfo = new(), _status = new(), _title = new();
+    readonly Label _segInfo = new(), _status = new();
+    readonly GlassTitle _title = new();
     readonly SunsetProgress _bar = new();
     readonly Button _btnAdd = new(), _btnAnalyze = new(), _btnYouTube = new(), _btnShorts = new(), _btnSettings = new(), _btnFolder = new(), _btnRemove = new(), _btnAuto = new();
     readonly NumericUpDown _numMinutes = new(), _numShorts = new();

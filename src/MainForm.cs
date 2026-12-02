@@ -48,7 +48,8 @@ public sealed class MainForm : GlassForm
     readonly ComboBox _cbVehicle = new();
     readonly TextBox _txtOcr = new();
     readonly CheckBox _chkOcr = new();
-    readonly Label _lblSel = new(), _lblProposal = new(), _lblNewName = new(), _lblDetail = new();
+    readonly GlassTitle _lblProposal = new();
+    readonly Label _lblSel = new(), _lblNewName = new(), _lblDetail = new();
     readonly FlowLayoutPanel _suggest = new();
     readonly Button _btnValidate = new();
     bool _updatingCombo;
@@ -128,7 +129,7 @@ public sealed class MainForm : GlassForm
         var header = new HeaderBar();
         var appIcon = new PictureBox { Size = new Size(34, 34), SizeMode = PictureBoxSizeMode.Zoom, Margin = new Padding(0, 4, 10, 0), BackColor = Color.Transparent };
         try { using var ico = Theme.LoadIcon(); if (ico != null) appIcon.Image = new Icon(ico, 64, 64).ToBitmap(); } catch { }
-        var appTitle = new Label { Text = "CLIP NAMER", Font = Theme.Display(28f), ForeColor = Fg, AutoSize = true, Margin = new Padding(0, 0, 10, 0), BackColor = Color.Transparent };
+        var appTitle = new GlassTitle { Text = "CLIP NAMER", Font = Theme.Display(28f), ForeColor = Fg, AutoSize = true, Margin = new Padding(0, 0, 10, 0), BackColor = Color.Transparent };
         var appSub = new Label { Text = "GTA VI  •  véhicules remarquables", Font = Theme.Label(11f), ForeColor = Accent, AutoSize = true, Margin = new Padding(0, 14, 24, 0), BackColor = Color.Transparent };
         _lnkVersion.AutoSize = true; _lnkVersion.Font = Theme.Body(9.5f); _lnkVersion.LinkColor = Muted; _lnkVersion.ActiveLinkColor = Theme.Pink;
         _lnkVersion.LinkBehavior = LinkBehavior.HoverUnderline; _lnkVersion.Margin = new Padding(14, 16, 0, 0); _lnkVersion.BackColor = Color.Transparent;
@@ -144,7 +145,7 @@ public sealed class MainForm : GlassForm
         Glass.Title(appTitle, Color.White);
         // bascule d'ambiance Sunset / Ocean Drive Day
         var mood = new Button();
-        Theme.Secondary(mood, Theme.Mode == UiMode.Sunset ? "🌅  Sunset" : "🏖  Ocean Drive Day");
+        Theme.Secondary(mood, Theme.Mode == UiMode.Sunset ? "🌅  Sunset" : "🏖  Day");
         mood.Font = Theme.Body(9.5f); mood.Margin = new Padding(14, 4, 0, 0);
         new ToolTip().SetToolTip(mood, "Changer d'ambiance : Sunset (crépuscule) ou Ocean Drive Day (journée). L'appli redémarre.");
         mood.Click += (_, _) =>

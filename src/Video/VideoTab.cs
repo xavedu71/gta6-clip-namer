@@ -25,7 +25,8 @@ public sealed class VideoTab : UserControl
     readonly ComboBox _cbVehicle = new(), _cbRegion = new();
     readonly NumericUpDown _numStart = new(), _numEnd = new();
     readonly TextBox _txtHint = new(), _txtHintFr = new();
-    readonly Label _lblTitle = new(), _lblSeg = new();
+    readonly GlassTitle _lblTitle = new();
+    readonly Label _lblSeg = new();
     readonly Button _btnRedetect = new(), _btnOneShort = new(), _btnBig = new();
     readonly System.Windows.Forms.Timer _thumbTimer = new() { Interval = 350 };
     bool _loading;

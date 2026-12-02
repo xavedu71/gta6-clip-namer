@@ -235,6 +235,8 @@ public static class Theme
 
     static void PaintButton(Button b, BtnState st, Graphics g)
     {
+        // efface ce que Windows a dessiné (bordure « bouton par défaut », texte d'origine) : on repart du fond du parent
+        try { ButtonRenderer.DrawParentBackground(g, b.ClientRectangle, b); } catch { }
         g.SmoothingMode = SmoothingMode.AntiAlias;
         float hot = Ease(st.Hot);
         float lift = st.Down ? 0 : hot;   // soulèvement de 1 px au survol

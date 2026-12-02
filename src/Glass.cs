@@ -240,7 +240,10 @@ public static class Glass
                     if (pb.BackColor.ToArgb() == Color.Black.ToArgb()) pb.BackColor = Color.Transparent;
                     break;
                 case Card or GlassGrid or WelcomePanel or RushTimeline or SunsetProgress or SunsetStrip: break;
-                case TextBoxBase or NumericUpDown or ComboBox or ListBox or TrackBar or DataGridView: break;
+                case TrackBar tb:   // pas de transparence possible : couleur du verre sombre
+                    tb.BackColor = Theme.Surface;
+                    break;
+                case TextBoxBase or NumericUpDown or ComboBox or ListBox or DataGridView: break;
                 case HeaderBar: break;
                 case Button: break;
                 case Label or CheckBox or RadioButton or Panel or SplitContainer or UserControl:
@@ -259,33 +262,13 @@ public static class Glass
         Hook(root);
     }
 
-    /// <summary>Titre en police GTA : majuscules, contour sombre et ombre portée (dessiné par l'appli).</summary>
-    public static void Title(Label l, Color? color = null)
+    /// <summary>Habille un titre en police GTA (majuscules, contour, ombre) ; la couleur de remplissage est celle du texte.</summary>
+    public static void Title(GlassTitle l, Color? color = null)
     {
-        var fill = color ?? l.ForeColor;
+        if (color is Color c) l.ForeColor = c;
         l.UseMnemonic = false;
-        l.UseCompatibleTextRendering = true;   // GDI+ respecte la transparence : le texte d'origine reste invisible
         l.Padding = new Padding(2, 2, 6, 4);
-        var st = new TitleState { Fill = fill };
-        l.ForeColor = Color.Transparent;
-        l.ForeColorChanged += (_, _) => { if (l.ForeColor.A > 0) { st.Fill = l.ForeColor; l.ForeColor = Color.Transparent; } };
-        l.Paint += (_, e) =>
-        {
-            if (l.Width < 2 || l.Height < 2) return;
-            var g = e.Graphics;
-            g.SmoothingMode = SmoothingMode.AntiAlias; g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAlias;
-            var text = (l.Text ?? "").ToUpperInvariant();
-            using var path = new GraphicsPath();
-            float em = l.Font.SizeInPoints * g.DpiY / 72f;
-            path.AddString(text, l.Font.FontFamily, (int)l.Font.Style, em, new PointF(l.Padding.Left, l.Padding.Top), StringFormat.GenericTypographic);
-            using (var m = new Matrix()) { m.Translate(1.5f, 2.5f); using var sh = (GraphicsPath)path.Clone(); sh.Transform(m); using var sb = new SolidBrush(Color.FromArgb(110, 15, 5, 35)); g.FillPath(sb, sh); }
-            using (var outline = new Pen(Color.FromArgb(200, 25, 10, 50), Math.Max(2f, em / 14f)) { LineJoin = LineJoin.Round }) g.DrawPath(outline, path);
-            using var br = new SolidBrush(st.Fill);
-            g.FillPath(br, path);
-        };
     }
-
-    sealed class TitleState { public Color Fill; }
 }
 
 /// <summary>
@@ -391,5 +374,39 @@ public sealed class GlassGrid : DataGridView
         using (var line = new Pen(Color.FromArgb(header ? 90 : 40, 255, 255, 255))) g.DrawLine(line, r.X, r.Bottom - 1, r.Right, r.Bottom - 1);
         e.Paint(r, DataGridViewPaintParts.All & ~DataGridViewPaintParts.Background & ~DataGridViewPaintParts.SelectionBackground & ~DataGridViewPaintParts.Border);
         e.Handled = true;
+    }
+}
+
+/// <summary>Titre en police GTA : majuscules, contour sombre et ombre portée, sur fond transparent (verre).</summary>
+public sealed class GlassTitle : Label
+{
+    public GlassTitle()
+    {
+        SetStyle(ControlStyles.SupportsTransparentBackColor | ControlStyles.OptimizedDoubleBuffer | ControlStyles.AllPaintingInWmPaint | ControlStyles.ResizeRedraw, true);
+        BackColor = Color.Transparent; UseMnemonic = false;
+    }
+
+    protected override void OnTextChanged(EventArgs e) { base.OnTextChanged(e); Invalidate(); }
+
+    // pas d'appel à base.OnPaint : le texte n'est dessiné qu'une fois, par nous
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        if (Width < 2 || Height < 2 || string.IsNullOrEmpty(Text)) return;
+        try
+        {
+            var g = e.Graphics;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            var text = Text.ToUpperInvariant();
+            using var path = new GraphicsPath();
+            float em = Font.SizeInPoints * g.DpiY / 72f;
+            using var sf = (StringFormat)StringFormat.GenericTypographic.Clone();
+            sf.FormatFlags |= StringFormatFlags.MeasureTrailingSpaces | StringFormatFlags.NoWrap;
+            path.AddString(text, Font.FontFamily, (int)Font.Style, em, new PointF(Padding.Left, Padding.Top), sf);
+            using (var m = new Matrix()) { m.Translate(1.5f, 2.5f); using var sh = (GraphicsPath)path.Clone(); sh.Transform(m); using var sb = new SolidBrush(Color.FromArgb(110, 15, 5, 35)); g.FillPath(sb, sh); }
+            using (var outline = new Pen(Color.FromArgb(200, 25, 10, 50), Math.Max(2f, em / 14f)) { LineJoin = LineJoin.Round }) g.DrawPath(outline, path);
+            using var br = new SolidBrush(Enabled ? ForeColor : Color.FromArgb(150, ForeColor));
+            g.FillPath(br, path);
+        }
+        catch { }
     }
 }
