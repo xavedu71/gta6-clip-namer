@@ -84,7 +84,7 @@ data/vehicules.csv    Base des véhicules remarquables
 tests/                Tests de la reconnaissance des noms (dotnet run, multiplateforme)
 tools/                Génération de la base
 installer/            Script de l'installateur (Inno Setup)
-.github/workflows/    Compilation + installateur + publication automatiques à chaque tag vX.Y.Z
+.github/workflows/    Compilation + installateur + publication automatiques (nouvelle release quand <Version> change)
 ```
 
 ## Statut
