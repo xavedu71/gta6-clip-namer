@@ -38,6 +38,10 @@ public sealed class VideoClip
     /// <summary>Indice en français (vidéos en français ; vide = indice anglais à l'écran, rien à la voix).</summary>
     public string HintFr { get; set; } = "";
 
+    /// <summary>Voix off écrite par l'IA (gardée pour ne pas la redemander à chaque montage).</summary>
+    public string AiScript { get; set; } = "";
+    public string AiScriptKey { get; set; } = "";
+
     public string ShortStatus { get; set; } = "";
     public string ShortPath { get; set; } = "";
 
@@ -54,7 +58,12 @@ public sealed class VideoSettings
     public double GameVolume { get; set; } = 0.35;
     public double MusicVolume { get; set; } = 0.55;
     public double ShortSeconds { get; set; } = 61.0;
-    public string Channel { get; set; } = "";          // ex. "@FroZn" (affiché en fin de vidéo)
+    public string Channel { get; set; } = "";          // chaîne YouTube, ex. "@FroZn" (affichée en fin de vidéo)
+    public string TikTok { get; set; } = "";           // compte TikTok, ex. "@frozn"
+    /// <summary>Images de logo facultatives (PNG officiels téléchargés par l'utilisateur) ; sinon icônes génériques.</summary>
+    public string YouTubeLogo { get; set; } = "";
+    public string TikTokLogo { get; set; } = "";
+    [JsonIgnore] public Socials Socials => new(Channel.Trim(), TikTok.Trim(), YouTubeLogo, TikTokLogo);
     public int TotalVehicles { get; set; } = 259;       // objectif de la collection (texte de fin)
 
     // Voix off : rien de coché = pas de voix (vidéo en anglais) ; FR et EN cochés = deux vidéos.
@@ -62,6 +71,13 @@ public sealed class VideoSettings
     public bool VoiceEn { get; set; }
     public string VoiceIdFr { get; set; } = Voices.DefaultFr;
     public string VoiceIdEn { get; set; } = Voices.DefaultEn;
+
+    // IA qui regarde les images pour écrire la voix off (clés rangées chiffrées à part, voir KeyStore)
+    public AiProvider AiProvider { get; set; } = AiProvider.None;
+    public string GeminiModel { get; set; } = "";
+    public string ClaudeModel { get; set; } = "";
+    /// <summary>Crédits des musiques libres téléchargées (ajoutés aux descriptions).</summary>
+    public Dictionary<string, string> MusicCredits { get; set; } = new();
 
     /// <summary>Langues à produire (une vidéo par langue).</summary>
     [JsonIgnore]
@@ -91,6 +107,10 @@ public sealed class VideoProject
 
     public static string DefaultPath =>
         System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "GtaClipNamer", "montage.json");
+
+    static VideoProject? _shared;
+    /// <summary>Projet commun aux onglets (mêmes réglages partout).</summary>
+    public static VideoProject Shared => _shared ??= Load();
 
     public static VideoProject Load(string? path = null)
     {
@@ -144,4 +164,11 @@ public static class Regions
         if (text.Contains("grassrlvers", StringComparison.Ordinal) || text.Contains("grassrivers", StringComparison.Ordinal)) return "Grassrivers";
         return null;
     }
+}
+
+/// <summary>Pseudos affichés en fin de vidéo, avec leur icône.</summary>
+public sealed record Socials(string YouTube, string TikTok, string YouTubeLogo = "", string TikTokLogo = "")
+{
+    public bool Any => YouTube.Length > 0 || TikTok.Length > 0;
+    public static readonly Socials None = new("", "");
 }

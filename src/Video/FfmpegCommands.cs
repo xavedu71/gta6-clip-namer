@@ -221,8 +221,17 @@ public static class FfmpegCommands
             "-i", video, "-stream_loop", "-1", "-i", music,
             "-filter_complex",
             $"[1:a]atrim=duration={F(total)},asetpts=PTS-STARTPTS,{AudioFmt},volume={F(musicVolume)},afade=t=in:st=0:d=2,afade=t=out:st={F(Math.Max(0, total - 4))}:d=4[mus];" +
-            $"[0:a][mus]amix=inputs=2:duration=first:dropout_transition=0:normalize=0[aout]",
+            $"[0:a][mus]amix=inputs=2:duration=first:dropout_transition=0:normalize=0,atrim=duration={F(total)}[aout]",
             "-map", "0:v", "-map", "[aout]", "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-ar", "48000",
+            "-movflags", "+faststart", output
+        };
+
+    /// <summary>Son coupé pile à la durée voulue (vidéo copiée) : la durée finale tombe juste.</summary>
+    public static List<string> TrimAudio(string video, double total, string output)
+        => new()
+        {
+            "-hide_banner", "-nostdin", "-y", "-progress", "pipe:1", "-nostats", "-i", video,
+            "-map", "0:v", "-map", "0:a", "-c:v", "copy", "-af", $"atrim=duration={F(total)}", "-c:a", "aac", "-b:a", "192k", "-ar", "48000",
             "-movflags", "+faststart", output
         };
 
@@ -271,9 +280,20 @@ public static class FfmpegCommands
 /// <summary>Textes à publier : titre, description, chapitres, hashtags.</summary>
 public static class PublishText
 {
-    public static string ShortCaption(IList<Vehicle> vehicles, string region, Lang lang = Lang.En)
+    public static string ShortCaption(IList<Vehicle> vehicles, string region, Lang lang = Lang.En, Socials? so = null)
     {
-        if (lang == Lang.Fr) return ShortCaptionFr(vehicles, region);
+        var txt = lang == Lang.Fr ? ShortCaptionFr(vehicles, region) : ShortCaptionEn(vehicles, region);
+        if (so != null && so.Any)
+        {
+            txt += Environment.NewLine + (lang == Lang.Fr ? "RÉSEAUX :" : "SOCIALS:") + Environment.NewLine;
+            if (so.YouTube.Length > 0) txt += "YouTube : " + so.YouTube + Environment.NewLine;
+            if (so.TikTok.Length > 0) txt += "TikTok : " + so.TikTok + Environment.NewLine;
+        }
+        return txt;
+    }
+
+    static string ShortCaptionEn(IList<Vehicle> vehicles, string region)
+    {
         var v = vehicles[0];
         string names = string.Join(" + ", vehicles.Select(x => x.Display));
         string where = string.IsNullOrWhiteSpace(region) ? "" : $" in {region}";
@@ -312,7 +332,20 @@ public static class PublishText
         return sb.ToString();
     }
 
-    public static string YouTubeDescription(string region, IList<(Vehicle v, double start)> chapters, double introLength, string channel, Lang lang = Lang.En)
+    public static string YouTubeDescription(string region, IList<(Vehicle v, double start)> chapters, double introLength, string channel, Lang lang = Lang.En, string tiktok = "")
+    {
+        var d = YouTubeDescriptionCore(region, chapters, introLength, channel, lang);
+        if (!string.IsNullOrWhiteSpace(tiktok))
+        {
+            var marker = lang == Lang.Fr ? "CHAPITRES :" : "CHAPTERS:";
+            int i = d.IndexOf(marker, StringComparison.Ordinal);
+            var line = (lang == Lang.Fr ? "Retrouve aussi les shorts sur TikTok : " : "More shorts on TikTok: ") + tiktok.Trim() + Environment.NewLine + Environment.NewLine;
+            d = i >= 0 ? d.Insert(i, line) : d + Environment.NewLine + line;
+        }
+        return d;
+    }
+
+    static string YouTubeDescriptionCore(string region, IList<(Vehicle v, double start)> chapters, double introLength, string channel, Lang lang)
     {
         if (lang == Lang.Fr)
         {

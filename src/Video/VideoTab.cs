@@ -11,7 +11,7 @@ public sealed class VideoTab : UserControl
 
     readonly Func<List<Vehicle>> _vehicles;
     readonly Func<Matcher> _matcher;
-    readonly VideoProject _proj = VideoProject.Load();
+    readonly VideoProject _proj = VideoProject.Shared;
     Ffmpeg? _ff;
     CancellationTokenSource? _cts;
 
@@ -139,15 +139,21 @@ public sealed class VideoTab : UserControl
         void Arrange()
         {
             bool n = bottom.Width < 1000;
-            if (narrow == n) return;
+            if (narrow == n)
+            {
+                if (n && bottom.RowStyles.Count > 0) bottom.RowStyles[0].Height = Math.Clamp(bottom.Width / 3 * 9 / 16 + 30, 90, 170);
+                return;
+            }
             narrow = n;
             bottom.SuspendLayout();
             bottom.Controls.Clear(); bottom.ColumnStyles.Clear(); bottom.RowStyles.Clear();
             if (n)
             {
+                // fenêtre étroite : petite bande d'aperçus (double-clic = grand éditeur), champs dessous avec défilement
                 bottom.ColumnCount = 1; bottom.RowCount = 2;
                 bottom.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-                bottom.RowStyles.Add(new RowStyle(SizeType.Percent, 42)); bottom.RowStyles.Add(new RowStyle(SizeType.Percent, 58));
+                int ph = Math.Clamp(bottom.Width / 3 * 9 / 16 + 30, 90, 170);
+                bottom.RowStyles.Add(new RowStyle(SizeType.Absolute, ph)); bottom.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
                 bottom.Controls.Add(pics, 0, 0); bottom.Controls.Add(right, 0, 1);
             }
             else
@@ -173,7 +179,7 @@ public sealed class VideoTab : UserControl
         split.Panel1.Controls.Add(_grid);
         split.Panel2.Padding = new Padding(10, 0, 10, 4);
         split.Panel2.Controls.Add(card);
-        Theme.InitialSplit(split, 0.5, 110, 220);
+        Theme.InitialSplit(split, 0.42, 110, 260);
 
         var foot = new Panel { Dock = DockStyle.Bottom, Height = 34, BackColor = Bg, Padding = new Padding(14, 6, 14, 6) };
         _bar.Dock = DockStyle.Right; _bar.Width = 260; _bar.Maximum = 1000;
@@ -182,6 +188,7 @@ public sealed class VideoTab : UserControl
         foot.Controls.Add(_status); foot.Controls.Add(_bar);
 
         Controls.Add(split); Controls.Add(foot); Controls.Add(top);
+        Theme.DarkInputs(this);
         SetDetailEnabled(false);
     }
 
@@ -555,7 +562,8 @@ public sealed class VideoTab : UserControl
                 catch (OperationCanceledException) { foreach (var c in g) { c.ShortStatus = ""; Changed(c); } throw; }
                 catch (Exception ex) { foreach (var c in g) { c.ShortStatus = "✖ erreur"; Changed(c); } Log(ex); }
             }
-            _status.Text = $"{made.Count} short(s) créé(s) dans {Path.Combine(builder.OutputDir, "Shorts")}";
+            _status.Text = $"{made.Count} short(s) créé(s) dans {Path.Combine(builder.OutputDir, "Shorts")}" +
+                (builder.Narrator.LastWarning is string w ? $"  ⚠ IA : {w}" : builder.Narrator.HasAi ? "  · voix off écrite par l'IA" : "");
             if (made.Count > 0) OpenFolder(Path.Combine(builder.OutputDir, "Shorts"));
         }
         catch (OperationCanceledException) { _status.Text = "Création arrêtée."; }
@@ -584,7 +592,8 @@ public sealed class VideoTab : UserControl
         {
             var prog = new Progress<double>(p => _bar.Value = (int)(Math.Clamp(p, 0, 1) * 1000));
             var res = await Task.Run(() => builder.BuildRegionAsync(region, clips, prog, _cts.Token));
-            _status.Text = $"{res.Count} vidéo(s) YouTube créée(s) ({Timeline.Stamp(res[0].Duration)}) + description avec chapitres + miniature.";
+            _status.Text = $"{res.Count} vidéo(s) YouTube créée(s) ({Timeline.Stamp(res[0].Duration)}) + description avec chapitres + miniature." +
+                (builder.Narrator.LastWarning is string w ? $"  ⚠ IA : {w}" : builder.Narrator.HasAi ? "  · voix off écrite par l'IA" : "");
             OpenFolder(Path.GetDirectoryName(res[0].Video));
         }
         catch (OperationCanceledException) { _status.Text = "Création arrêtée."; }
@@ -612,102 +621,8 @@ public sealed class VideoTab : UserControl
     // ===================================================================== réglages
     void OpenSettings()
     {
-        var s = _proj.Settings;
-        using var f = new Form
-        {
-            Text = "Réglages du montage", StartPosition = FormStartPosition.CenterParent, FormBorderStyle = FormBorderStyle.FixedDialog,
-            MaximizeBox = false, MinimizeBox = false, ClientSize = new Size(720, 520), BackColor = Bg, ForeColor = Fg, Font = Theme.Body(10.5f),
-            Icon = Theme.LoadIcon()
-        };
-        Theme.DarkTitleBar(f);
-        var t = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 3, Padding = new Padding(16), AutoScroll = true };
-        t.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize)); t.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100)); t.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-        int row = 0;
-        TextBox Folder(string label, string value, string hint)
-        {
-            var tb = new TextBox { Text = value, Dock = DockStyle.Fill, PlaceholderText = hint };
-            var b = new Button(); Theme.Secondary(b, "…");
-            b.Click += (_, _) => { using var d = new FolderBrowserDialog { SelectedPath = tb.Text }; if (d.ShowDialog(f) == DialogResult.OK) tb.Text = d.SelectedPath; };
-            t.Controls.Add(new Label { Text = label, AutoSize = true, Margin = new Padding(0, 8, 10, 0) }, 0, row);
-            t.Controls.Add(tb, 1, row); t.Controls.Add(b, 2, row); row++;
-            return tb;
-        }
-        TrackBar Slider(string label, double value)
-        {
-            var tr = new TrackBar { Minimum = 0, Maximum = 100, TickFrequency = 10, Value = (int)Math.Round(value * 100), Dock = DockStyle.Fill };
-            var lbl = new Label { AutoSize = true, Margin = new Padding(6, 8, 0, 0), Text = tr.Value + " %" };
-            tr.ValueChanged += (_, _) => lbl.Text = tr.Value + " %";
-            t.Controls.Add(new Label { Text = label, AutoSize = true, Margin = new Padding(0, 8, 10, 0) }, 0, row);
-            t.Controls.Add(tr, 1, row); t.Controls.Add(lbl, 2, row); row++;
-            return tr;
-        }
-        var outDir = Folder("Dossier des vidéos", s.OutputDir, "par défaut : Vidéos\\Clip Namer");
-        var musicDir = Folder("Dossier musique", s.MusicDir, "mets-y des musiques libres de droits (mp3, m4a…)");
-        var game = Slider("Son du jeu", s.GameVolume);
-        var music = Slider("Musique", s.MusicVolume);
-        var chan = new TextBox { Text = s.Channel, Dock = DockStyle.Fill, PlaceholderText = "ex : @FroZn (affiché à la fin des vidéos)" };
-        t.Controls.Add(new Label { Text = "Ta chaîne", AutoSize = true, Margin = new Padding(0, 8, 10, 0) }, 0, row); t.Controls.Add(chan, 1, row); row++;
-        var total = new NumericUpDown { Minimum = 1, Maximum = 999, Value = Math.Clamp(s.TotalVehicles, 1, 999), Width = 90 };
-        t.Controls.Add(new Label { Text = "Véhicules à trouver", AutoSize = true, Margin = new Padding(0, 8, 10, 0) }, 0, row); t.Controls.Add(total, 1, row); row++;
-        var dur = new NumericUpDown { Minimum = 15, Maximum = 180, DecimalPlaces = 1, Increment = 0.5M, Value = (decimal)Math.Clamp(s.ShortSeconds, 15, 180), Width = 90 };
-        t.Controls.Add(new Label { Text = "Durée des shorts (s)", AutoSize = true, Margin = new Padding(0, 8, 10, 0) }, 0, row); t.Controls.Add(dur, 1, row); row++;
-        // ---- voix off
-        (CheckBox cb, ComboBox combo) VoiceRow(string label, bool on, Lang lang, string current)
-        {
-            var cb = new CheckBox { Text = label, Checked = on, AutoSize = true, Margin = new Padding(0, 8, 10, 0), ForeColor = Fg };
-            var combo = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Fill, BackColor = Theme.Raised, ForeColor = Fg };
-            combo.Items.AddRange(Voices.All.Where(v => v.Lang == lang).Cast<object>().ToArray());
-            combo.SelectedItem = Voices.All.FirstOrDefault(v => v.Id == current) ?? combo.Items[0];
-            var play = new Button(); Theme.Secondary(play, "▶ Écouter");
-            play.Click += async (_, _) => await PreviewVoiceAsync(f, play, ((VoiceOption)combo.SelectedItem!).Id, lang);
-            t.Controls.Add(cb, 0, row); t.Controls.Add(combo, 1, row); t.Controls.Add(play, 2, row); row++;
-            return (cb, combo);
-        }
-        var voiceTitle = new Label { Text = "VOIX OFF — rien de coché : pas de voix  •  les deux : une vidéo FR + une vidéo EN", AutoSize = true, ForeColor = Theme.Gold, Font = Theme.Label(11f), Margin = new Padding(0, 14, 0, 2) };
-        t.Controls.Add(voiceTitle, 0, row); t.SetColumnSpan(voiceTitle, 3); row++;
-        var (vFr, vFrCombo) = VoiceRow("Voix française", s.VoiceFr, Lang.Fr, s.VoiceIdFr);
-        var (vEn, vEnCombo) = VoiceRow("Voix anglaise", s.VoiceEn, Lang.En, s.VoiceIdEn);
-
-        var ok = new Button(); Theme.Primary(ok, "Enregistrer"); ok.DialogResult = DialogResult.OK;
-        t.Controls.Add(ok, 1, row);
-        f.Controls.Add(t); f.AcceptButton = ok;
-        if (f.ShowDialog(this) != DialogResult.OK) return;
-        s.OutputDir = outDir.Text.Trim(); s.MusicDir = musicDir.Text.Trim();
-        s.GameVolume = game.Value / 100.0; s.MusicVolume = music.Value / 100.0;
-        s.Channel = chan.Text.Trim(); s.TotalVehicles = (int)total.Value; s.ShortSeconds = (double)dur.Value;
-        s.VoiceFr = vFr.Checked; s.VoiceEn = vEn.Checked;
-        s.VoiceIdFr = ((VoiceOption)vFrCombo.SelectedItem!).Id; s.VoiceIdEn = ((VoiceOption)vEnCombo.SelectedItem!).Id;
-        _proj.Save();
-        _status.Text = "Réglages enregistrés.";
+        using var f = new SettingsForm(_proj.Settings, () => _proj.Save());
+        if (f.ShowDialog(this) == DialogResult.OK) _status.Text = "Réglages enregistrés.";
     }
 
-    /// <summary>Fait écouter une voix (phrase d'exemple).</summary>
-    async Task PreviewVoiceAsync(Form owner, Button btn, string voiceId, Lang lang)
-    {
-        if (!Voices.Installed)
-        {
-            if (MessageBox.Show(owner, "Pour écouter les voix, le moteur de voix (≈ 30 Mo, gratuit) doit être téléchargé une fois.\n\nInstaller maintenant ?",
-                    "Voix off", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
-        }
-        string old = btn.Text;
-        btn.Enabled = false; btn.Text = "…";
-        try
-        {
-            if (!Voices.Installed)
-                await Task.Run(() => Voices.InstallAsync(new Progress<(double p, string label)>(x => btn.Text = $"{x.p:P0}"), CancellationToken.None));
-            var file = Path.Combine(Path.GetTempPath(), "GtaClipNamer", $"apercu-{voiceId}.mp3");
-            await new Voices().SynthesizeAsync(voiceId, Voices.SampleText(lang), file, CancellationToken.None);
-            var ff = _ff ?? Ffmpeg.Find();
-            if (ff != null)
-            {
-                // lecture directe dans l'appli (sans ouvrir de lecteur)
-                var wav = Path.ChangeExtension(file, ".wav");
-                await ff.RunAsync(new List<string> { "-hide_banner", "-nostdin", "-v", "error", "-y", "-i", file, "-ar", "44100", "-ac", "1", wav }, null, 0, CancellationToken.None);
-                if (File.Exists(wav)) { _player?.Stop(); _player = new System.Media.SoundPlayer(wav); _player.Play(); return; }
-            }
-            Process.Start(new ProcessStartInfo(file) { UseShellExecute = true });
-        }
-        catch (Exception ex) { MessageBox.Show(owner, ex.Message, "Voix off", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
-        finally { btn.Enabled = true; btn.Text = old; }
-    }
 }

@@ -40,8 +40,9 @@ public sealed class MainForm : Form
     readonly Label _lblInfo = new();
     readonly LinkLabel _lnkVersion = new();
     readonly WelcomePanel _welcome = new();
-    readonly Panel _renamePage = new() { Dock = DockStyle.Fill }, _videoPage = new() { Dock = DockStyle.Fill, Visible = false };
-    readonly Button _tabRename = new(), _tabVideo = new(), _btnToVideo = new();
+    readonly Panel _renamePage = new() { Dock = DockStyle.Fill }, _videoPage = new() { Dock = DockStyle.Fill, Visible = false }, _autoPage = new() { Dock = DockStyle.Fill, Visible = false };
+    readonly Button _tabRename = new(), _tabVideo = new(), _tabAuto = new(), _btnToVideo = new();
+    AutoTab? _autoTab;
     VideoTab _videoTab = null!;
     readonly PictureBox _preview = new();
     readonly ComboBox _cbVehicle = new();
@@ -55,7 +56,7 @@ public sealed class MainForm : Form
     public MainForm()
     {
         Text = "GTA VI — Renommeur automatique de clips et captures";
-        Width = 1300; Height = 860; MinimumSize = new Size(820, 580);
+        Width = 1320; Height = 880; MinimumSize = new Size(860, 600);
         Theme.DarkTitleBar(this);
         BackColor = Bg; ForeColor = Fg; Font = Theme.Body(10f);
         Icon = Theme.LoadIcon();
@@ -69,12 +70,25 @@ public sealed class MainForm : Form
     }
 
     // ===================================================================== Onglets
-    internal void ShowTab(bool video)
+    internal void ShowTab(bool video) => ShowTab(video ? 1 : 0);
+
+    /// <summary>0 = Renommer, 1 = Montage véhicules, 2 = Montage auto.</summary>
+    internal void ShowTab(int index)
     {
-        _renamePage.Visible = !video; _videoPage.Visible = video;
-        _tabRename.BackColor = video ? Theme.Surface : Theme.Raised; _tabRename.ForeColor = video ? Muted : Accent;
-        _tabVideo.BackColor = video ? Theme.Raised : Theme.Surface; _tabVideo.ForeColor = video ? Accent : Muted;
-        (video ? (Control)_videoPage : _renamePage).BringToFront();
+        if (index == 2 && _autoTab == null)
+        {
+            _autoTab = new AutoTab();
+            _autoPage.Controls.Add(_autoTab);
+        }
+        var pages = new Control[] { _renamePage, _videoPage, _autoPage };
+        var tabs = new[] { _tabRename, _tabVideo, _tabAuto };
+        for (int i = 0; i < 3; i++)
+        {
+            pages[i].Visible = i == index;
+            tabs[i].BackColor = i == index ? Theme.Raised : Theme.Surface;
+            tabs[i].ForeColor = i == index ? Accent : Muted;
+        }
+        pages[index].BringToFront();
     }
 
     /// <summary>Envoie les clips (renommés de préférence) dans l'onglet Montage.</summary>
@@ -121,13 +135,14 @@ public sealed class MainForm : Form
         _lnkVersion.LinkBehavior = LinkBehavior.HoverUnderline; _lnkVersion.Margin = new Padding(14, 16, 0, 0); _lnkVersion.BackColor = Color.Transparent;
         _lnkVersion.Text = $"v{Updater.CurrentText}";
         _lnkVersion.LinkClicked += async (_, _) => await CheckUpdatesAsync(manual: true);
-        foreach (var (b, text, video) in new[] { (_tabRename, "RENOMMER", false), (_tabVideo, "MONTAGE VIDÉO", true) })
+        foreach (var (b, text, idx) in new[] { (_tabRename, "RENOMMER", 0), (_tabVideo, "MONTAGE VÉHICULES", 1), (_tabAuto, "MONTAGE AUTO", 2) })
         {
             Theme.Style(b, text, Theme.Surface, Muted, Theme.Raised);
             b.Font = Theme.Display(18f); b.Margin = new Padding(6, 2, 0, 2); b.Padding = new Padding(16, 2, 16, 2);
-            b.Click += (_, _) => ShowTab(video);
+            b.Click += (_, _) => ShowTab(idx);
         }
-        header.Controls.AddRange(new Control[] { appIcon, appTitle, appSub, _tabRename, _tabVideo, _lnkVersion });
+        new ToolTip().SetToolTip(_tabAuto, "Rush de gameplay → montage automatique : meilleurs moments, lumière corrigée, vidéo YouTube + shorts avec voix off.");
+        header.Controls.AddRange(new Control[] { appIcon, appTitle, appSub, _tabRename, _tabVideo, _tabAuto, _lnkVersion });
 
         var top = Theme.Toolbar(Bg, new Padding(12, 10, 10, 2));
         Theme.Secondary(_btnAdd, "＋  Ajouter des fichiers…"); _btnAdd.Click += (_, _) => PickFiles();
@@ -234,8 +249,10 @@ public sealed class MainForm : Form
 
         Controls.Add(_renamePage);
         Controls.Add(_videoPage);
+        Controls.Add(_autoPage);
         Controls.Add(new SunsetStrip());
         Controls.Add(header);
+        Theme.DarkInputs(this);
         ShowTab(false);
         ShowSelected();
     }

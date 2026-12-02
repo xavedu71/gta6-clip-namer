@@ -257,6 +257,72 @@ public static class Theme
         split.HandleCreated += (_, _) => Try();
     }
 
+    [System.Runtime.InteropServices.DllImport("uxtheme.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+    static extern int SetWindowTheme(IntPtr hwnd, string? app, string? idList);
+
+    /// <summary>Barres de défilement sombres (thème sombre de Windows 10/11).</summary>
+    public static void DarkScrollbars(Control c)
+    {
+        void Apply() { try { SetWindowTheme(c.Handle, "DarkMode_Explorer", null); } catch { } }
+        if (c.IsHandleCreated) Apply(); else c.HandleCreated += (_, _) => Apply();
+    }
+
+    /// <summary>
+    /// Habille en sombre les champs (texte, nombres, listes déroulantes) et les barres de défilement
+    /// de tout un écran, y compris des contrôles ajoutés plus tard.
+    /// </summary>
+    public static void DarkInputs(Control root)
+    {
+        void One(Control c)
+        {
+            switch (c)
+            {
+                case TextBox tb:
+                    tb.BackColor = Raised; tb.ForeColor = Ink; tb.BorderStyle = BorderStyle.FixedSingle;
+                    if (tb.Multiline) DarkScrollbars(tb);
+                    break;
+                case NumericUpDown nu:
+                    nu.BackColor = Raised; nu.ForeColor = Ink; nu.BorderStyle = BorderStyle.FixedSingle;
+                    break;
+                case ComboBox cb: DarkCombo(cb); break;
+                case DataGridView g: DarkScrollbars(g); foreach (Control sc in g.Controls) DarkScrollbars(sc); break;
+                case ScrollableControl sc when sc.AutoScroll: DarkScrollbars(sc); break;
+                case ListBox lb: lb.BackColor = Raised; lb.ForeColor = Ink; lb.BorderStyle = BorderStyle.FixedSingle; DarkScrollbars(lb); break;
+                case CheckBox ch: ch.ForeColor = Ink; break;
+            }
+            foreach (Control k in c.Controls) One(k);
+        }
+        One(root);
+        void Hook(Control c)
+        {
+            c.ControlAdded += (_, e) => { if (e.Control != null) { One(e.Control); Hook(e.Control); } };
+            foreach (Control k in c.Controls) Hook(k);
+        }
+        Hook(root);
+    }
+
+    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Control, object> Styled = new();
+
+    /// <summary>Liste déroulante sombre (dessinée par l'appli : Windows la laisse blanche sinon).</summary>
+    public static void DarkCombo(ComboBox cb)
+    {
+        if (Styled.TryGetValue(cb, out _)) return;
+        Styled.Add(cb, new object());
+        cb.FlatStyle = FlatStyle.Flat; cb.BackColor = Raised; cb.ForeColor = Ink;
+        if (cb.DropDownStyle != ComboBoxStyle.DropDownList) { DarkScrollbars(cb); return; }
+        cb.DrawMode = DrawMode.OwnerDrawFixed;
+        cb.ItemHeight = Math.Max(cb.ItemHeight, (int)(cb.Font.Height * 1.35));
+        cb.DrawItem += (_, e) =>
+        {
+            bool edit = (e.State & DrawItemState.ComboBoxEdit) != 0, sel = (e.State & DrawItemState.Selected) != 0;
+            using (var br = new SolidBrush(sel && !edit ? Magenta : Raised)) e.Graphics.FillRectangle(br, e.Bounds);
+            if (e.Index >= 0)
+                TextRenderer.DrawText(e.Graphics, cb.GetItemText(cb.Items[e.Index]), cb.Font, new Rectangle(e.Bounds.X + 6, e.Bounds.Y, e.Bounds.Width - 8, e.Bounds.Height),
+                    sel && !edit ? Color.White : Ink, TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+        };
+        DarkScrollbars(cb);
+    }
+
     /// <summary>Barre d'outils qui passe à la ligne quand la fenêtre est étroite (rien n'est caché).</summary>
     public static FlowLayoutPanel Toolbar(Color back, Padding padding) => new()
     {

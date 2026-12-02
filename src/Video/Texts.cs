@@ -86,6 +86,86 @@ public sealed class Txt
         return string.IsNullOrWhiteSpace(hint) ? head : head + " " + hint.TrimEnd('.') + ".";
     }
 
+    // ---- variantes (sans IA) : pour ne pas répéter la même phrase à chaque véhicule
+    public IReadOnlyList<string> HookVariants(Vehicle v) => Lang == Lang.Fr
+        ? new[]
+        {
+            $"Tu cherches {Article(v)}{v.Display} ? Je te montre où {(Feminine(v) ? "la" : "le")} trouver.",
+            $"{Cap(Article(v))}{v.Display}, véhicule unique de GTA 6. Voilà où elle se cache.".Replace("elle se cache", Feminine(v) ? "elle se cache" : "il se cache"),
+            $"Pas besoin de chercher des heures : {Article(v)}{v.Display}, c'est par ici.",
+            $"Direction {Article(v)}{v.Display}. Suis-moi, c'est rapide.",
+            $"Celle-là, peu de gens savent où elle est : {Article(v)}{v.Display}.".Replace("Celle-là", Feminine(v) ? "Celle-là" : "Celui-là").Replace("où elle est", Feminine(v) ? "où elle est" : "où il est"),
+        }
+        : new[]
+        {
+            $"Looking for the {v.Display}? Here's exactly where to find it.",
+            $"The {v.Display}. One of GTA 6's standout vehicles, and here's where it hides.",
+            $"Don't waste hours searching for the {v.Display}. It's right here.",
+            $"Want the {v.Display}? Follow me, this is quick.",
+            $"Most players walk right past the {v.Display}. Not you.",
+        };
+
+    public IReadOnlyList<string> ChapterVariants(Vehicle v, int n) => Lang == Lang.Fr
+        ? new[]
+        {
+            $"Numéro {n} : {Article(v)}{v.Display}.",
+            $"On passe {(n == 1 ? "au premier" : $"au numéro {n}")} : {Article(v)}{v.Display}.",
+            $"Ensuite, {Article(v)}{v.Display}.",
+            $"{Cap(Article(v))}{v.Display}, maintenant.",
+            $"Au tour de {Article(v)}{v.Display}.".Replace("de le ", "du ").Replace("de les ", "des "),
+        }
+        : new[]
+        {
+            $"Number {n}: the {v.Display}.",
+            $"Next up, the {v.Display}.",
+            $"Now for the {v.Display}.",
+            $"Moving on to the {v.Display}.",
+            $"Here comes the {v.Display}.",
+        };
+
+    public IReadOnlyList<string> MapVariants(string region) => Lang == Lang.Fr
+        ? new[]
+        {
+            (string.IsNullOrWhiteSpace(region) ? "" : $"Direction {region}. ") + "Sur la carte, c'est pile sous le repère.",
+            "Ouvre ta carte : c'est exactement là où pointe la flèche.",
+            (string.IsNullOrWhiteSpace(region) ? "Regarde bien la carte" : $"On est à {region}") + ", juste sous le repère.",
+            "Le repère te montre l'endroit précis, zoome dessus.",
+        }
+        : new[]
+        {
+            (string.IsNullOrWhiteSpace(region) ? "" : $"Head to {region}. ") + "On the map, it's right under the marker.",
+            "Open your map: it's exactly where the arrow points.",
+            (string.IsNullOrWhiteSpace(region) ? "Check the map" : $"We're in {region}") + ", right under the marker.",
+            "The marker shows the exact spot, zoom right in.",
+        };
+
+    public string SayReveal(Vehicle v, string hint, int seed)
+    {
+        string[] heads = Lang == Lang.Fr
+            ? (Feminine(v) ? new[] { "Et la voilà !", "La voici.", "Et voilà, elle est là.", "Bingo, la voilà." } : new[] { "Et le voilà !", "Le voici.", "Et voilà, il est là.", "Bingo, le voilà." })
+            : new[] { "And here it is!", "There it is.", "And there she is.", "Found it." };
+        string head = heads[((seed % heads.Length) + heads.Length) % heads.Length];
+        return string.IsNullOrWhiteSpace(hint) ? head : head + " " + hint.TrimEnd('.') + ".";
+    }
+
+    public IReadOnlyList<string> OutroVariants(int total) => Lang == Lang.Fr
+        ? new[]
+        {
+            $"Abonne-toi pour découvrir les {total} véhicules uniques de GTA 6 !",
+            $"Il en reste plein d'autres : abonne-toi pour les {total} véhicules uniques.",
+            "Abonne-toi, le prochain véhicule arrive très vite.",
+            $"Objectif : les {total} véhicules uniques. Abonne-toi pour ne rien rater.",
+        }
+        : new[]
+        {
+            $"Follow for all {total} standout vehicles in GTA 6!",
+            $"Plenty more to find. Follow for all {total} standout vehicles.",
+            "Follow, the next one drops soon.",
+            $"The goal: all {total} standout vehicles. Follow so you don't miss one.",
+        };
+
+    static string Cap(string s) => s.Length == 0 ? s : char.ToUpperInvariant(s[0]) + s[1..];
+
     public string SayOutro(int total) => Lang == Lang.Fr
         ? $"Abonne-toi pour découvrir les {total} véhicules uniques de GTA 6 !"
         : $"Follow for all {total} standout vehicles in GTA 6!";

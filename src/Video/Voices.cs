@@ -177,3 +177,29 @@ public sealed class Voices : ITts
         File.Copy(cached, output, overwrite: true);
     }
 }
+
+/// <summary>Placement des phrases de voix off dans le temps.</summary>
+public static class VoicePlacement
+{
+    /// <summary>
+    /// Place les phrases : chacune à son instant, sans chevauchement, et la dernière finit avant la fin de la
+    /// vidéo (on avance les phrases si besoin au lieu de couper la fin).
+    /// </summary>
+    public static List<(string file, double at)> Place(IList<(string file, double at, double dur)> lines, double total, double gap = 0.15, double tail = 0.4)
+    {
+        int n = lines.Count;
+        var at = new double[n];
+        double prevEnd = 0;
+        for (int i = 0; i < n; i++) { at[i] = Math.Max(lines[i].at, prevEnd + (i == 0 ? 0 : gap)); prevEnd = at[i] + lines[i].dur; }
+        double limit = total - tail;
+        for (int i = n - 1; i >= 0; i--)
+        {
+            if (at[i] + lines[i].dur > limit) at[i] = limit - lines[i].dur;
+            limit = at[i] - gap;
+        }
+        var res = new List<(string, double)>();
+        for (int i = 0; i < n; i++)
+            if (at[i] >= 0) res.Add((lines[i].file, at[i]));   // phrase impossible à caser (vidéo trop courte) : ignorée
+        return res;
+    }
+}

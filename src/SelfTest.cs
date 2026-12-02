@@ -25,17 +25,17 @@ public static class SelfTest
             OverlayRenderer.ShortMap("Vice City", false, Path.Combine(o, "short-map.png"));
             OverlayRenderer.ShortReveal("Inside the parking garage behind the motel, level 2", false, Path.Combine(o, "short-reveal.png"));
             OverlayRenderer.Pin(Path.Combine(o, "pin.png"));
-            OverlayRenderer.ShortOutro(new[] { v }, "@FroZn", 259, Path.Combine(o, "short-outro.png"));
+            OverlayRenderer.ShortOutro(new[] { v }, new Socials("@FroZn", "@frozn.gta"), 259, Path.Combine(o, "short-outro.png"));
             OverlayRenderer.ChapterTitle(v2, 3, 12, "Vice City", Path.Combine(o, "yt-chapter.png"));
             OverlayRenderer.LowerThird(v2, 3, Path.Combine(o, "yt-lower.png"));
             OverlayRenderer.WideReveal("Behind the gas station, next to the dumpsters", Path.Combine(o, "yt-reveal.png"));
             OverlayRenderer.IntroCard("Vice City", 12, Path.Combine(o, "yt-intro.png"));
-            OverlayRenderer.OutroCard("Vice City", "@FroZn", 259, Path.Combine(o, "yt-outro.png"));
+            OverlayRenderer.OutroCard("Vice City", new Socials("@FroZn", "@frozn.gta"), 259, Path.Combine(o, "yt-outro.png"));
             OverlayRenderer.T = Txt.Fr;
             OverlayRenderer.ShortHook(v, "Vice City", Path.Combine(o, "fr-short-hook.png"));
             OverlayRenderer.ShortMap("Vice City", false, Path.Combine(o, "fr-short-map.png"));
             OverlayRenderer.ShortReveal("Dans le parking derrière le motel, niveau 2", false, Path.Combine(o, "fr-short-reveal.png"));
-            OverlayRenderer.ShortOutro(new[] { v }, "@FroZn", 259, Path.Combine(o, "fr-short-outro.png"));
+            OverlayRenderer.ShortOutro(new[] { v }, new Socials("@FroZn", "@frozn.gta"), 259, Path.Combine(o, "fr-short-outro.png"));
             OverlayRenderer.ChapterTitle(v2, 3, 12, "Vice City", Path.Combine(o, "fr-yt-chapter.png"));
             OverlayRenderer.IntroCard("Vice City", 12, Path.Combine(o, "fr-yt-intro.png"));
             OverlayRenderer.T = Txt.En;
@@ -105,7 +105,7 @@ public static class SelfTest
             }
             catch (Exception ex) { fails++; L("ERREUR voix : " + ex.Message); }
 
-            var settings = new VideoSettings { OutputDir = Path.Combine(outDir, "videos"), MusicDir = media, Channel = "@FroZn", VoiceFr = voices, VoiceEn = voices };
+            var settings = new VideoSettings { OutputDir = Path.Combine(outDir, "videos"), MusicDir = media, Channel = "@FroZn", TikTok = "@frozn.gta", VoiceFr = voices, VoiceEn = voices };
             var b = new VideoBuilder(ff, settings, n => vehicles.GetValueOrDefault(n));
             sw.Restart();
             var shorts = b.BuildShortAsync(new[] { c }, null, CancellationToken.None).GetAwaiter().GetResult();
@@ -132,10 +132,79 @@ public static class SelfTest
             foreach (var t in Directory.GetFiles(Path.Combine(outDir, "videos", "Shorts"), "*.txt")) L(File.ReadAllText(t));
         }
         catch (Exception ex) { fails++; L("ERREUR montage : " + ex); }
+        try { fails += AutoMontage(outDir, ff, L, uiOnly: Environment.GetEnvironmentVariable("GTACN_SELFTEST_UI_ONLY") == "1"); }
+        catch (Exception ex) { fails++; L("ERREUR montage auto : " + ex); }
         screens:
         try { Screens(outDir, Path.Combine(outDir, "media", "clip.mp4"), ff, L); }
         catch (Exception ex) { fails++; L("ERREUR captures d'écran : " + ex); }
         L(fails == 0 ? "AUTOTEST OK" : $"AUTOTEST : {fails} échec(s)");
+        return fails;
+    }
+
+    /// <summary>Rush d'essai de 40 s : noir, action, carte, temps mort, action.</summary>
+    public static string MakeRush(Ffmpeg ff, string dir)
+    {
+        var rush = Path.Combine(dir, "rush.mp4");
+        if (File.Exists(rush)) return rush;
+        var a = new List<string> { "-hide_banner", "-v", "error", "-y",
+            "-f", "lavfi", "-i", "color=c=black:s=1280x720:r=30:d=3",
+            "-f", "lavfi", "-i", "testsrc2=s=1280x720:r=30:d=12",
+            "-f", "lavfi", "-i", "color=c=0x2f8a84:s=1280x720:r=30:d=6,drawgrid=w=120:h=90:t=5:c=0xa9a4c8",
+            "-f", "lavfi", "-i", "color=c=0x202028:s=1280x720:r=30:d=8,drawbox=x=500:y=300:w=200:h=120:c=0x303040:t=fill",
+            "-f", "lavfi", "-i", "mandelbrot=s=1280x720:r=30,trim=duration=11,setpts=PTS-STARTPTS",
+            "-f", "lavfi", "-i", "anoisesrc=d=40:c=pink:a=0.02:r=48000",
+            "-f", "lavfi", "-i", "sine=f=330:d=40:r=48000",
+            "-filter_complex",
+            "[0:v][1:v][2:v][3:v][4:v]concat=n=5:v=1:a=0,format=yuv420p[v];" +
+            "[6:a]volume='if(between(t,3,15)+between(t,29,40),0.6,0.0)':eval=frame[s];[5:a][s]amix=inputs=2:normalize=0[a]",
+            "-map", "[v]", "-map", "[a]", "-c:v", "libx264", "-preset", "veryfast", "-crf", "26", "-c:a", "aac", "-t", "40", rush };
+        var r = ff.RunAsync(a, null, 0, CancellationToken.None).GetAwaiter().GetResult();
+        if (r.ExitCode != 0) throw new Exception("rush d'essai : " + r.Log);
+        return rush;
+    }
+
+    /// <summary>Montage auto de bout en bout sur le rush d'essai (sans IA : pas de clé en CI).</summary>
+    static int AutoMontage(string outDir, Ffmpeg ff, Action<string> L, bool uiOnly)
+    {
+        int fails = 0;
+        var media = Path.Combine(outDir, "media");
+        Directory.CreateDirectory(media);
+        var rush = MakeRush(ff, media);
+        var vs = new VideoSettings { OutputDir = Path.Combine(outDir, "videos"), MusicDir = media, Channel = "@FroZn", TikTok = "@frozn.gta", VoiceEn = !uiOnly && Voices.Installed };
+        var aset = new AutoSettings { YouTubeMinutes = 0.3, Shorts = 1 };
+        var b = new AutoBuilder(ff, vs, aset) { Ai = null };
+        var r = new Rush { Path = rush };
+        var sw = Stopwatch.StartNew();
+        b.AnalyzeAsync(r, null, CancellationToken.None).GetAwaiter().GetResult();
+        L($"montage auto : analyse en {sw.Elapsed.TotalSeconds:0.0}s — {r.Status}");
+        foreach (var s in r.Segs) L($"   {s.Start,5:0.0}-{s.End,5:0.0} {s.ClassLabel,-12} {(s.Keep ? "GARDÉ" : "")}");
+        bool okA = r.Segs.Any(s => s.Class == SegClass.Black) && r.Segs.Any(s => s.Class == SegClass.Menu) && !r.Segs.Any(s => s.Keep && s.Class is SegClass.Black or SegClass.Menu);
+        if (!okA) fails++;
+        L($"{(okA ? "OK" : "ECHEC")} montage auto : noir et carte reconnus et coupés");
+        var proj = new AutoProject(); proj.Rushes.Add(r); proj.Save(Path.Combine(outDir, "auto-project.json"));
+        if (uiOnly) return fails;
+
+        sw.Restart();
+        var yt = b.BuildYouTubeAsync(r, null, CancellationToken.None).GetAwaiter().GetResult();
+        foreach (var f in yt)
+        {
+            var c = new VideoClip { Path = f }; ff.ProbeAsync(c, CancellationToken.None).GetAwaiter().GetResult();
+            double expected = b.PlanYouTube(r).Sum(p => p.OutDuration) + 6;
+            bool ok = Math.Abs(c.Duration - expected) < 0.2 && c.Width == 1920 && c.HasAudio;
+            if (!ok) fails++;
+            L($"{(ok ? "OK" : "ECHEC")} montage auto YouTube {Path.GetFileName(f)} : {c.Duration:0.00}s (prévu {expected:0.00}) {c.Width}x{c.Height} en {sw.Elapsed.TotalSeconds:0}s");
+        }
+        sw.Restart();
+        var sh = b.BuildShortsAsync(r, null, CancellationToken.None).GetAwaiter().GetResult();
+        foreach (var f in sh)
+        {
+            var c = new VideoClip { Path = f }; ff.ProbeAsync(c, CancellationToken.None).GetAwaiter().GetResult();
+            bool ok = Math.Abs(c.Duration - 61) < 0.05 && c.Width == 1080 && c.Height == 1920;
+            if (!ok) fails++;
+            L($"{(ok ? "OK" : "ECHEC")} montage auto short {Path.GetFileName(f)} : {c.Duration:0.000}s {c.Width}x{c.Height} en {sw.Elapsed.TotalSeconds:0}s");
+        }
+        if (yt.Count == 0 || sh.Count == 0) { fails++; L("ECHEC montage auto : aucune vidéo"); }
+        foreach (var t in Directory.GetFiles(Path.Combine(outDir, "videos", "Montage auto"), "*.txt", SearchOption.AllDirectories)) L(File.ReadAllText(t));
         return fails;
     }
 
@@ -170,12 +239,38 @@ public static class SelfTest
             using var f = new MainForm { StartPosition = FormStartPosition.Manual, Location = new System.Drawing.Point(0, 0), ShowInTaskbar = false };
             f.Show();
             Pump(2);
-            var sizes = new[] { (1300, 860), (1024, 700), (820, 580) };
+            var sizes = new[] { (1320, 880), (1024, 700), (860, 600) };
             foreach (var (w, h) in sizes) { f.Size = new System.Drawing.Size(w, h); Pump(1.2); Capture(f, Path.Combine(dir, $"renommer-{w}.png")); }
             f.ShowTab(true);
             Pump(1);
             foreach (var (w, h) in sizes) { f.Size = new System.Drawing.Size(w, h); Pump(3); Capture(f, Path.Combine(dir, $"montage-{w}.png")); }
             f.Close();
+
+            // onglet Montage auto avec le rush analysé
+            var autoPath = AutoProject.DefaultPath;
+            string? autoBackup = File.Exists(autoPath) ? File.ReadAllText(autoPath) : null;
+            try
+            {
+                var ap = Path.Combine(outDir, "auto-project.json");
+                if (File.Exists(ap)) { Directory.CreateDirectory(Path.GetDirectoryName(autoPath)!); File.Copy(ap, autoPath, true); }
+                using var f2 = new MainForm { StartPosition = FormStartPosition.Manual, Location = new System.Drawing.Point(0, 0), ShowInTaskbar = false };
+                f2.Show(); Pump(2);
+                f2.ShowTab(2); Pump(2);
+                foreach (var (w, h) in sizes) { f2.Size = new System.Drawing.Size(w, h); Pump(3); Capture(f2, Path.Combine(dir, $"auto-{w}.png")); }
+                f2.Close();
+            }
+            finally { if (autoBackup != null) File.WriteAllText(autoPath, autoBackup); else try { File.Delete(autoPath); } catch { } }
+
+            using (var sf = new SettingsForm(new VideoSettings { Channel = "@FroZn", TikTok = "@frozn.gta", VoiceFr = true }, () => { }) { StartPosition = FormStartPosition.Manual, Location = new System.Drawing.Point(0, 0), ShowInTaskbar = false })
+            {
+                sf.Show(); Pump(1.5); Capture(sf, Path.Combine(dir, "reglages-860.png"));
+                sf.Size = new System.Drawing.Size(600, 520); Pump(1); Capture(sf, Path.Combine(dir, "reglages-600.png"));
+                sf.Close();
+            }
+            using (var mf = new MusicLibraryForm(new VideoSettings(), () => { }) { StartPosition = FormStartPosition.Manual, Location = new System.Drawing.Point(0, 0), ShowInTaskbar = false })
+            {
+                mf.Show(); Pump(1.5); Capture(mf, Path.Combine(dir, "musique.png")); mf.Close();
+            }
 
             var c = new VideoClip { Path = clip, MapStart = 10, MapEnd = 24, PinX = 0.5, PinY = 0.5, FocusX = 0.7 };
             ff.ProbeAsync(c, CancellationToken.None).GetAwaiter().GetResult();

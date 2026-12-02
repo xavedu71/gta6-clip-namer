@@ -1,0 +1,278 @@
+using System.Net;
+using System.Net.Http;
+using System.Net.Http.Headers;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+
+namespace GtaClipNamer;
+
+public enum AiProvider { None, Gemini, Claude }
+
+/// <summary>IA qui voit : on lui donne des images et une consigne, elle répond (en JSON si demandé).</summary>
+public interface IVisionAi
+{
+    string Name { get; }
+    Task<string> AskAsync(string system, string prompt, IReadOnlyList<byte[]> jpegs, bool json, CancellationToken ct);
+}
+
+public sealed class AiException : Exception
+{
+    public AiException(string msg) : base(msg) { }
+}
+
+/// <summary>
+/// Clés API rangées dans le profil Windows de l'utilisateur, chiffrées avec DPAPI
+/// (illisibles depuis un autre compte ou un autre PC).
+/// </summary>
+public static class KeyStore
+{
+    static string Dir => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "GtaClipNamer", "keys");
+
+    public static string Get(string name)
+    {
+        try
+        {
+            var f = Path.Combine(Dir, name + ".bin");
+            if (!File.Exists(f)) return "";
+            var data = File.ReadAllBytes(f);
+            return Encoding.UTF8.GetString(OperatingSystem.IsWindows() ? Unprotect(data) : data);
+        }
+        catch { return ""; }
+    }
+
+    public static void Set(string name, string value)
+    {
+        Directory.CreateDirectory(Dir);
+        var f = Path.Combine(Dir, name + ".bin");
+        if (string.IsNullOrWhiteSpace(value)) { try { File.Delete(f); } catch { } return; }
+        var data = Encoding.UTF8.GetBytes(value.Trim());
+        File.WriteAllBytes(f, OperatingSystem.IsWindows() ? Protect(data) : data);
+    }
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    struct Blob { public int cbData; public IntPtr pbData; }
+
+    [DllImport("crypt32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    static extern bool CryptProtectData(ref Blob pDataIn, string? desc, IntPtr entropy, IntPtr reserved, IntPtr prompt, int flags, ref Blob pDataOut);
+
+    [DllImport("crypt32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    static extern bool CryptUnprotectData(ref Blob pDataIn, IntPtr desc, IntPtr entropy, IntPtr reserved, IntPtr prompt, int flags, ref Blob pDataOut);
+
+    [DllImport("kernel32.dll")]
+    static extern IntPtr LocalFree(IntPtr h);
+
+    static byte[] Run(byte[] input, bool protect)
+    {
+        var inB = new Blob { cbData = input.Length, pbData = Marshal.AllocHGlobal(input.Length) };
+        var outB = new Blob();
+        try
+        {
+            Marshal.Copy(input, 0, inB.pbData, input.Length);
+            bool ok = protect
+                ? CryptProtectData(ref inB, "GtaClipNamer", IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, 1, ref outB)
+                : CryptUnprotectData(ref inB, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, 1, ref outB);
+            if (!ok) throw new InvalidOperationException("DPAPI");
+            var res = new byte[outB.cbData];
+            Marshal.Copy(outB.pbData, res, 0, outB.cbData);
+            return res;
+        }
+        finally
+        {
+            Marshal.FreeHGlobal(inB.pbData);
+            if (outB.pbData != IntPtr.Zero) LocalFree(outB.pbData);
+        }
+    }
+
+    static byte[] Protect(byte[] d) => Run(d, true);
+    static byte[] Unprotect(byte[] d) => Run(d, false);
+}
+
+public static class AiFactory
+{
+    /// <summary>L'IA choisie dans les réglages, ou null si aucune (ou pas de clé).</summary>
+    public static IVisionAi? Create(VideoSettings s)
+    {
+        switch (s.AiProvider)
+        {
+            case AiProvider.Gemini:
+                var g = KeyStore.Get("gemini");
+                return g.Length > 0 ? new GeminiAi(g, s) : null;
+            case AiProvider.Claude:
+                var c = KeyStore.Get("claude");
+                return c.Length > 0 ? new ClaudeAi(c, s) : null;
+            default: return null;
+        }
+    }
+
+    internal static readonly HttpClient Http = new() { Timeout = TimeSpan.FromMinutes(4) };
+
+    /// <summary>Extrait l'objet JSON d'une réponse (enlève les ``` éventuels).</summary>
+    public static JsonNode ParseJson(string text)
+    {
+        var t = text.Trim();
+        if (t.StartsWith("```"))
+        {
+            int nl = t.IndexOf('\n');
+            t = nl >= 0 ? t[(nl + 1)..] : t[3..];
+            int end = t.LastIndexOf("```", StringComparison.Ordinal);
+            if (end >= 0) t = t[..end];
+        }
+        int a = t.IndexOfAny(new[] { '{', '[' });
+        int b = Math.Max(t.LastIndexOf('}'), t.LastIndexOf(']'));
+        if (a < 0 || b <= a) throw new AiException("Réponse de l'IA illisible.");
+        return JsonNode.Parse(t[a..(b + 1)]) ?? throw new AiException("Réponse de l'IA vide.");
+    }
+
+    /// <summary>Envoie une requête et réessaie si le service est saturé (429 / 5xx).</summary>
+    internal static async Task<string> SendAsync(Func<HttpRequestMessage> make, string who, CancellationToken ct)
+    {
+        int[] waits = { 5, 15, 30, 60 };
+        for (int attempt = 0; ; attempt++)
+        {
+            using var req = make();
+            using var resp = await Http.SendAsync(req, ct);
+            var body = await resp.Content.ReadAsStringAsync(ct);
+            if (resp.IsSuccessStatusCode) return body;
+            bool retry = resp.StatusCode == (HttpStatusCode)429 || (int)resp.StatusCode >= 500;
+            if (!retry || attempt >= waits.Length)
+            {
+                string msg = body;
+                try { msg = JsonNode.Parse(body)?["error"]?["message"]?.GetValue<string>() ?? body; } catch { }
+                if (resp.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden || msg.Contains("API key", StringComparison.OrdinalIgnoreCase))
+                    throw new AiException($"{who} : clé API refusée. Vérifie-la dans Réglages → IA.\n({Short(msg)})");
+                throw new AiException($"{who} : erreur {(int)resp.StatusCode}. {Short(msg)}");
+            }
+            await Task.Delay(TimeSpan.FromSeconds(waits[attempt]), ct);
+        }
+    }
+
+    static string Short(string s) => s.Length > 300 ? s[..300] + "…" : s;
+}
+
+/// <summary>Google Gemini (clé gratuite sur aistudio.google.com).</summary>
+public sealed class GeminiAi : IVisionAi
+{
+    readonly string _key;
+    readonly VideoSettings _s;
+    public string Name => "Gemini";
+    const string Base = "https://generativelanguage.googleapis.com/v1beta";
+
+    public GeminiAi(string key, VideoSettings s) { _key = key; _s = s; }
+
+    /// <summary>Choisit le meilleur modèle « Flash » disponible pour cette clé (gratuit, rapide, voit les images).</summary>
+    public async Task<string> ModelAsync(CancellationToken ct)
+    {
+        if (!string.IsNullOrWhiteSpace(_s.GeminiModel)) return _s.GeminiModel;
+        string body = await AiFactory.SendAsync(() =>
+        {
+            var r = new HttpRequestMessage(HttpMethod.Get, Base + "/models?pageSize=200");
+            r.Headers.Add("x-goog-api-key", _key);
+            return r;
+        }, Name, ct);
+        var names = (JsonNode.Parse(body)?["models"]?.AsArray() ?? new JsonArray())
+            .Where(m => m?["supportedGenerationMethods"]?.AsArray().Any(x => x?.GetValue<string>() == "generateContent") == true)
+            .Select(m => m!["name"]!.GetValue<string>().Replace("models/", ""))
+            .ToList();
+        _s.GeminiModel = PickBest(names) ?? "gemini-2.5-flash";
+        return _s.GeminiModel;
+    }
+
+    /// <summary>Le plus récent des modèles « flash » stables (sinon preview), hors lite / live / tts / image / audio.</summary>
+    public static string? PickBest(IEnumerable<string> names)
+    {
+        var bad = new[] { "lite", "live", "tts", "image", "audio", "embedding", "thinking", "exp", "learnlm", "8b", "computer" };
+        var cands = names.Where(n => n.StartsWith("gemini-") && n.Contains("flash") && !bad.Any(b => n.Contains(b))).ToList();
+        static (double v, int stable) Score(string n)
+        {
+            var parts = n.Split('-');
+            double.TryParse(parts.Length > 1 ? parts[1] : "0", System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var v);
+            return (v, n.Contains("preview") ? 0 : 1);
+        }
+        return cands.OrderByDescending(n => Score(n).stable).ThenByDescending(n => Score(n).v).ThenBy(n => n.Length).FirstOrDefault();
+    }
+
+    public async Task<string> AskAsync(string system, string prompt, IReadOnlyList<byte[]> jpegs, bool json, CancellationToken ct)
+    {
+        var model = await ModelAsync(ct);
+        var parts = new JsonArray();
+        foreach (var j in jpegs)
+            parts.Add(new JsonObject { ["inline_data"] = new JsonObject { ["mime_type"] = "image/jpeg", ["data"] = Convert.ToBase64String(j) } });
+        parts.Add(new JsonObject { ["text"] = prompt });
+        var payload = new JsonObject
+        {
+            ["systemInstruction"] = new JsonObject { ["parts"] = new JsonArray(new JsonObject { ["text"] = system }) },
+            ["contents"] = new JsonArray(new JsonObject { ["role"] = "user", ["parts"] = parts }),
+            ["generationConfig"] = json
+                ? new JsonObject { ["temperature"] = 1.0, ["responseMimeType"] = "application/json" }
+                : new JsonObject { ["temperature"] = 1.0 },
+        };
+        string body = await AiFactory.SendAsync(() =>
+        {
+            var r = new HttpRequestMessage(HttpMethod.Post, $"{Base}/models/{model}:generateContent")
+            { Content = new StringContent(payload.ToJsonString(), Encoding.UTF8, "application/json") };
+            r.Headers.Add("x-goog-api-key", _key);
+            return r;
+        }, Name, ct);
+        var cand = JsonNode.Parse(body)?["candidates"]?.AsArray().FirstOrDefault();
+        var text = string.Concat((cand?["content"]?["parts"]?.AsArray() ?? new JsonArray()).Select(p => p?["text"]?.GetValue<string>() ?? ""));
+        if (string.IsNullOrWhiteSpace(text))
+            throw new AiException("Gemini n'a rien répondu (" + (cand?["finishReason"]?.GetValue<string>() ?? "réponse vide") + ").");
+        return text;
+    }
+}
+
+/// <summary>Claude (API Anthropic, clé payante sur console.anthropic.com).</summary>
+public sealed class ClaudeAi : IVisionAi
+{
+    readonly string _key;
+    readonly VideoSettings _s;
+    public string Name => "Claude";
+    const string Base = "https://api.anthropic.com/v1";
+
+    public ClaudeAi(string key, VideoSettings s) { _key = key; _s = s; }
+
+    HttpRequestMessage Req(HttpMethod m, string url, string? json = null)
+    {
+        var r = new HttpRequestMessage(m, url);
+        r.Headers.Add("x-api-key", _key);
+        r.Headers.Add("anthropic-version", "2023-06-01");
+        if (json != null) r.Content = new StringContent(json, Encoding.UTF8, "application/json");
+        return r;
+    }
+
+    /// <summary>Le plus récent des modèles Sonnet (bon équilibre qualité / prix), sinon le plus récent tout court.</summary>
+    public async Task<string> ModelAsync(CancellationToken ct)
+    {
+        if (!string.IsNullOrWhiteSpace(_s.ClaudeModel)) return _s.ClaudeModel;
+        try
+        {
+            string body = await AiFactory.SendAsync(() => Req(HttpMethod.Get, Base + "/models?limit=100"), Name, ct);
+            var ids = (JsonNode.Parse(body)?["data"]?.AsArray() ?? new JsonArray()).Select(m => m?["id"]?.GetValue<string>() ?? "").Where(i => i.Length > 0).ToList();
+            _s.ClaudeModel = ids.FirstOrDefault(i => i.Contains("sonnet")) ?? ids.FirstOrDefault() ?? "claude-sonnet-5-5";
+        }
+        catch (AiException) { throw; }
+        catch { _s.ClaudeModel = "claude-sonnet-5-5"; }
+        return _s.ClaudeModel;
+    }
+
+    public async Task<string> AskAsync(string system, string prompt, IReadOnlyList<byte[]> jpegs, bool json, CancellationToken ct)
+    {
+        var model = await ModelAsync(ct);
+        var content = new JsonArray();
+        foreach (var j in jpegs)
+            content.Add(new JsonObject { ["type"] = "image", ["source"] = new JsonObject { ["type"] = "base64", ["media_type"] = "image/jpeg", ["data"] = Convert.ToBase64String(j) } });
+        content.Add(new JsonObject { ["type"] = "text", ["text"] = prompt + (json ? "\n\nRéponds uniquement avec le JSON demandé, sans texte autour." : "") });
+        var payload = new JsonObject
+        {
+            ["model"] = model, ["max_tokens"] = 4000, ["system"] = system,
+            ["messages"] = new JsonArray(new JsonObject { ["role"] = "user", ["content"] = content }),
+        };
+        string body = await AiFactory.SendAsync(() => Req(HttpMethod.Post, Base + "/messages", payload.ToJsonString()), Name, ct);
+        var text = string.Concat((JsonNode.Parse(body)?["content"]?.AsArray() ?? new JsonArray())
+            .Where(c => c?["type"]?.GetValue<string>() == "text").Select(c => c!["text"]!.GetValue<string>()));
+        if (string.IsNullOrWhiteSpace(text)) throw new AiException("Claude n'a rien répondu.");
+        return text;
+    }
+}

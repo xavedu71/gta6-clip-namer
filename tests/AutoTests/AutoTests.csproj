@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework>
+  <ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable></PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../src/Matcher.cs" />
+    <Compile Include="../../src/Video/VideoModels.cs" />
+    <Compile Include="../../src/Video/Timeline.cs" />
+    <Compile Include="../../src/Video/FfmpegCommands.cs" />
+    <Compile Include="../../src/Video/SegmentDetector.cs" />
+    <Compile Include="../../src/Video/Ffmpeg.cs" />
+    <Compile Include="../../src/Video/Texts.cs" />
+    <Compile Include="../../src/Video/Voices.cs" />
+    <Compile Include="../../src/Ai/AiClient.cs" />
+    <Compile Include="../../src/Ai/Narrator.cs" />
+    <Compile Include="../../src/Auto/Rush.cs" />
+    <Compile Include="../../src/Auto/RushAnalyzer.cs" />
+    <Compile Include="../../src/Auto/AutoCommands.cs" />
+    <Compile Include="../../src/Auto/AutoAi.cs" />
+    <Compile Include="../../src/Video/MusicLibrary.cs" />
+  </ItemGroup>
+</Project>

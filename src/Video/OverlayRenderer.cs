@@ -202,7 +202,7 @@ public static class OverlayRenderer
     public const int PinAnchorX = 150, PinAnchorY = 330;
 
     /// <summary>Fin du short : appel à s'abonner.</summary>
-    public static string ShortOutro(IList<Vehicle> vehicles, string channel, int total, string path)
+    public static string ShortOutro(IList<Vehicle> vehicles, Socials socials, int total, string path)
     {
         var bmp = Canvas(1080, 1920, out var g);
         using (var br = new SolidBrush(Color.FromArgb(185, Theme.Bg))) g.FillRectangle(br, 0, 0, 1080, 1920);
@@ -212,10 +212,63 @@ public static class OverlayRenderer
         y += Text(g, T.ForAllStandout(total), Theme.DisplayFamily, 92, new RectangleF(40, y, 1000, 220), Theme.Ink, outline: 6) + 40;
         foreach (var v in vehicles.Take(3))
             y += Text(g, Up(v.Display) + "  ·  " + Up(v.Set), Theme.LabelFamily, 46, new RectangleF(40, y, 1000, 70), Theme.Gold, outline: 4) + 14;
-        if (!string.IsNullOrWhiteSpace(channel))
-            Text(g, channel, Theme.StrongFamily, 56, new RectangleF(40, 1560, 1000, 90), Theme.Ink, outline: 4);
+        Handles(g, socials, 540, socials.YouTube.Length > 0 && socials.TikTok.Length > 0 ? 1500 : 1560, 64);
         SunsetBar(g, new RectangleF(0, 1700, 1080, 12));
         return Save(bmp, g, path);
+    }
+
+    /// <summary>Pseudos YouTube / TikTok centrés, chacun précédé de son icône (une ligne par réseau).</summary>
+    static void Handles(Graphics g, Socials so, float cx, float y, float size)
+    {
+        var rows = new List<(string handle, string logo, bool tiktok)>();
+        if (so.YouTube.Length > 0) rows.Add((so.YouTube, so.YouTubeLogo, false));
+        if (so.TikTok.Length > 0) rows.Add((so.TikTok, so.TikTokLogo, true));
+        foreach (var (handle, logo, tiktok) in rows)
+        {
+            float tw;
+            using (var f = new Font(Theme.StrongFamily, size * 0.82f, FontStyle.Regular, GraphicsUnit.Pixel))
+                tw = g.MeasureString(handle, f).Width;
+            float total = size + 22 + tw, x = cx - total / 2;
+            var icon = new RectangleF(x, y + 4, size, size);
+            if (!string.IsNullOrWhiteSpace(logo) && File.Exists(logo))
+            {
+                try
+                {
+                    using var img = Image.FromFile(logo);
+                    float k = Math.Min(size / img.Width, size / img.Height);
+                    g.DrawImage(img, icon.X + (size - img.Width * k) / 2, icon.Y + (size - img.Height * k) / 2, img.Width * k, img.Height * k);
+                }
+                catch { GenericIcon(g, icon, tiktok); }
+            }
+            else GenericIcon(g, icon, tiktok);
+            Text(g, handle, Theme.StrongFamily, size * 0.82f, new RectangleF(x + size + 22, y, tw + 40, size + 12), Theme.Ink, StringAlignment.Near, outline: 4, wrap: false);
+            y += size + 26;
+        }
+    }
+
+    /// <summary>Icône générique (pas le logo officiel) : lecture vidéo pour YouTube, note de musique pour TikTok.</summary>
+    static void GenericIcon(Graphics g, RectangleF r, bool tiktok)
+    {
+        using (var p = Theme.Rounded(r, r.Width * 0.26f))
+        using (var br = new LinearGradientBrush(r, tiktok ? Theme.Teal : Theme.Magenta, tiktok ? Theme.Cobalt : Theme.Orange, LinearGradientMode.ForwardDiagonal))
+            g.FillPath(br, p);
+        using var w = new SolidBrush(Color.White);
+        if (!tiktok)
+        {
+            float s = r.Width * 0.36f, cx = r.X + r.Width * 0.54f, cy = r.Y + r.Height / 2;
+            g.FillPolygon(w, new[] { new PointF(cx - s * 0.55f, cy - s * 0.62f), new PointF(cx + s * 0.6f, cy), new PointF(cx - s * 0.55f, cy + s * 0.62f) });
+        }
+        else
+        {
+            // note de musique dessinée (tête + hampe + crochet)
+            float u = r.Width / 10f;
+            g.FillEllipse(w, r.X + 2.4f * u, r.Y + 6.0f * u, 3.0f * u, 2.4f * u);
+            g.FillRectangle(w, r.X + 4.6f * u, r.Y + 2.0f * u, 1.0f * u, 5.4f * u);
+            using var hook = new System.Drawing.Drawing2D.GraphicsPath();
+            hook.AddBezier(r.X + 5.6f * u, r.Y + 2.0f * u, r.X + 6.2f * u, r.Y + 3.4f * u, r.X + 7.8f * u, r.Y + 3.2f * u, r.X + 7.6f * u, r.Y + 5.0f * u);
+            using var pen = new Pen(Color.White, 1.0f * u);
+            g.DrawPath(pen, hook);
+        }
     }
 
     // ------------------------------------------------------------------ YOUTUBE (1920 x 1080)
@@ -283,16 +336,90 @@ public static class OverlayRenderer
         return Save(bmp, g, path);
     }
 
-    public static string OutroCard(string region, string channel, int total, string path)
+    public static string OutroCard(string region, Socials socials, int total, string path)
     {
         var bmp = Backdrop(out var g);
         Text(g, T.Subscribe, Theme.DisplayFamily, 210, new RectangleF(60, 230, 1800, 240), Theme.Pink, glow: Theme.Pink, outline: 9);
         Text(g, T.ForEveryRegion(total), Theme.DisplayFamily, 70, new RectangleF(100, 480, 1720, 100), Theme.Ink, outline: 6);
         SunsetBar(g, new RectangleF(660, 600, 600, 10));
         Text(g, T.ShortForEach, Theme.StrongFamily, 46, new RectangleF(100, 640, 1720, 70), Theme.Gold, outline: 4);
-        if (!string.IsNullOrWhiteSpace(channel))
-            Text(g, channel, Theme.StrongFamily, 60, new RectangleF(100, 760, 1720, 90), Theme.Ink, outline: 4);
+        Handles(g, socials, 960, 760, 70);
         return Save(bmp, g, path);
+    }
+
+    // ------------------------------------------------------------------ MONTAGE AUTO
+    /// <summary>Titre du montage auto, en bas de l'image pendant les premières secondes.</summary>
+    public static string AutoTitle(string title, string subtitle, bool vertical, string path)
+    {
+        int W = vertical ? 1080 : 1920, H = vertical ? 1920 : 1080;
+        var bmp = Canvas(W, H, out var g);
+        if (vertical)
+        {
+            Shade(g, new RectangleF(0, 0, W, 560), fromTop: true, alpha: 220);
+            SunsetBar(g, new RectangleF(80, 420, 520, 8));
+            Text(g, Up(subtitle), Theme.LabelFamily, 46, new RectangleF(60, 120, 960, 70), Theme.Pink, outline: 4, wrap: false);
+            Text(g, Up(title), Theme.DisplayFamily, 104, new RectangleF(50, 180, 980, 240), Theme.Gold, glow: Theme.Orange, outline: 7, minSize: 56);
+        }
+        else
+        {
+            Shade(g, new RectangleF(0, 640, W, 440), fromTop: false, alpha: 230);
+            SunsetBar(g, new RectangleF(80, 860, 560, 8));
+            Text(g, Up(subtitle), Theme.LabelFamily, 46, new RectangleF(82, 790, 1700, 70), Theme.Pink, StringAlignment.Near, outline: 4, wrap: false);
+            Text(g, Up(title), Theme.DisplayFamily, 112, new RectangleF(76, 870, 1760, 150), Theme.Gold, StringAlignment.Near, glow: Theme.Orange, outline: 7, wrap: false, minSize: 56);
+        }
+        return Save(bmp, g, path);
+    }
+
+    /// <summary>Fin du montage auto : appel à s'abonner + pseudos YouTube / TikTok.</summary>
+    public static string AutoOutro(Socials so, bool vertical, string path)
+    {
+        int W = vertical ? 1080 : 1920, H = vertical ? 1920 : 1080;
+        Graphics g; Bitmap bmp;
+        if (vertical) bmp = Canvas(W, H, out g); else bmp = Backdrop(out g);
+        if (vertical)
+        {
+            using (var br = new SolidBrush(Color.FromArgb(185, Theme.Bg))) g.FillRectangle(br, 0, 0, W, H);
+            SunsetBar(g, new RectangleF(0, 640, 1080, 12));
+            Text(g, T.Follow, Theme.DisplayFamily, 190, new RectangleF(40, 700, 1000, 210), Theme.Pink, glow: Theme.Pink, outline: 8);
+            Handles(g, so, 540, 960, 64);
+            SunsetBar(g, new RectangleF(0, 1260, 1080, 12));
+        }
+        else
+        {
+            Text(g, T.Subscribe, Theme.DisplayFamily, 210, new RectangleF(60, 260, 1800, 240), Theme.Pink, glow: Theme.Pink, outline: 9);
+            SunsetBar(g, new RectangleF(660, 540, 600, 10));
+            Handles(g, so, 960, 610, 70);
+        }
+        return Save(bmp, g, path);
+    }
+
+    /// <summary>Miniature du montage auto : image du meilleur moment + titre.</summary>
+    public static string AutoThumbnail(string framePath, string title, string game, string path)
+    {
+        var bmp = new Bitmap(1280, 720, PixelFormat.Format24bppRgb);
+        using (var g = Graphics.FromImage(bmp))
+        {
+            g.SmoothingMode = SmoothingMode.AntiAlias; g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+            g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
+            g.Clear(Theme.Bg);
+            if (File.Exists(framePath))
+            {
+                using var img = Image.FromFile(framePath);
+                float s = Math.Max(1280f / img.Width, 720f / img.Height);
+                g.DrawImage(img, (1280 - img.Width * s) / 2, (720 - img.Height * s) / 2, img.Width * s, img.Height * s);
+            }
+            using (var br = new LinearGradientBrush(new RectangleF(0, 300, 1280, 420), Color.FromArgb(0, Theme.Bg), Color.FromArgb(235, Theme.Bg), LinearGradientMode.Vertical))
+                g.FillRectangle(br, 0, 300, 1280, 420);
+            Text(g, Up(game), Theme.DisplayFamily, 70, new RectangleF(50, 440, 700, 80), Theme.Pink, StringAlignment.Near, glow: Theme.Pink, outline: 6);
+            Text(g, Up(title), Theme.DisplayFamily, 104, new RectangleF(44, 510, 1190, 200), Theme.Gold, StringAlignment.Near, glow: Theme.Orange, outline: 8, minSize: 50);
+        }
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        var enc = ImageCodecInfo.GetImageEncoders().First(e => e.FormatID == ImageFormat.Jpeg.Guid);
+        using var ep = new EncoderParameters(1);
+        ep.Param[0] = new EncoderParameter(System.Drawing.Imaging.Encoder.Quality, 92L);
+        bmp.Save(path, enc, ep);
+        bmp.Dispose();
+        return path;
     }
 
     /// <summary>Miniature YouTube 1280x720 à partir d'une image du jeu.</summary>
