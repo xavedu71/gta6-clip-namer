@@ -14,6 +14,8 @@ public sealed class Vehicle
     internal string[] Keys = Array.Empty<string>();
     internal HashSet<string>[] KeyBigrams = Array.Empty<HashSet<string>>();
     internal string[] Words = Array.Empty<string>();
+    internal string Model = "";                       // dernier mot du nom = modèle de base (BMX, Erode, Mallard…)
+    internal string[] MakeWords = Array.Empty<string>();
 
     /// <summary>Marque + nom, en anglais comme dans le jeu (ex. "Willard Thirsty Grouse").</summary>
     public string Display => string.IsNullOrWhiteSpace(Make) ? Name : Make + " " + Name;
@@ -73,6 +75,8 @@ public sealed class Matcher
     public const double FuzzyThreshold = 0.80;
     public const double WordThreshold = 0.78;   // un mot est "lu" s'il ressemble à 78 % ou plus
     static readonly HashSet<string> StopWords = new() { "the", "and", "of", "de", "des", "les", "la", "le" };
+    // mots trop courants pour désigner un modèle à eux seuls
+    static readonly HashSet<string> GenericWords = new() { "car", "kit", "bike", "boat", "plane", "set", "new", "one" };
 
     public IReadOnlyList<Vehicle> Vehicles => _vehicles;
 
@@ -85,6 +89,9 @@ public sealed class Matcher
                 .Where(k => k.Length >= 5).Distinct().ToArray();
             v.KeyBigrams = v.Keys.Select(Bigrams).ToArray();
             v.Words = Tokens(v.Name).Where(w => w.Length >= 3 && !StopWords.Contains(w)).Distinct().ToArray();
+            var last = Tokens(v.Name).LastOrDefault() ?? "";
+            v.Model = last.Length >= 3 && last.Any(char.IsLetter) && !GenericWords.Contains(last) ? last : "";
+            v.MakeWords = Tokens(v.Make).Where(w => w.Length >= 3).ToArray();
         }
     }
 
@@ -190,9 +197,11 @@ public sealed class Matcher
     public Dictionary<Vehicle, double> WordScores(IList<string> ocrLines)
     {
         var toks = new HashSet<string>();
+        var shortToks = new HashSet<string>();   // mots des lignes courtes (étiquette de nom de véhicule)
         foreach (var line in ocrLines)
         {
             var t = Tokens(line).ToList();
+            if (t.Count is > 0 and <= 4) foreach (var x in t) shortToks.Add(x);
             foreach (var x in t) if (x.Length >= 2) toks.Add(x);
             for (int i = 0; i + 1 < t.Count; i++) toks.Add(t[i] + t[i + 1]);   // mot coupé en deux par l'OCR
         }
@@ -210,6 +219,13 @@ public sealed class Matcher
                 if (s >= WordThreshold) got += w.Length * s;
             }
             double score = got / total;
+            // Le jeu n'affiche parfois que le modèle de base (« Tuff BMX », « Erode ») : on propose
+            // alors les véhicules uniques de ce modèle, sans être sûr (l'utilisateur choisit).
+            if (v.Model.Length > 0 && shortToks.Contains(v.Model))
+            {
+                bool make = v.MakeWords.Length > 0 && v.MakeWords.All(shortToks.Contains);
+                score = Math.Max(score, make ? 0.68 : 0.62);
+            }
             if (score >= 0.45) res[v] = score;
         }
         return res;

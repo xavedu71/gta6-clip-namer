@@ -42,10 +42,10 @@ BASE = {
  "Maverick":("Buckingham","Helicopter"),"Volatus":("Buckingham","Helicopter"),
  "Supervolito":("Buckingham","Helicopter"),"Sea Sparrow":("","Helicopter"),
  "Shamal":("Buckingham","Plane"),"Nimbus":("Buckingham","Plane"),"Mammatus":("Lapwing","Plane"),
- "300-H":("","Plane"),"Duster":("","Plane"),"Dibnah":("","Plane"),
- "Squalo":("Shitzu","Boat"),"CB69":("Calder","Boat"),"Tao":("Nagasaki","Boat"),"L20S":("","Boat"),
+ "300-H":("Lapwing","Plane"),"Duster":("","Plane"),"Dibnah":("","Plane"),"Mallard":("Lapwing","Plane"),
+ "Squalo":("Shitzu","Boat"),"CB69":("Calder","Boat"),"Tao":("Nagasaki","Boat"),"L20S":("","Boat"),"Torlan":("Calder","Boat"),"L35P":("Lure Predator","Boat"),
  "Airboat":("","Boat"),"Azure":("Seashark","Personal Watercraft"),
- "BMX":("","Bicycle"),"Cruiser":("","Bicycle"),"Scorcher":("","Bicycle"),"Erode":("","Bicycle"),
+ "BMX":("Tuff","Bicycle"),"Cruiser":("Walter","Bicycle"),"Scorcher":("Del Perro","Bicycle"),"Erode":("Del Perro","Bicycle"),
 }
 # Types confirmed by a source page (GTABase fiche / wiki class column)
 CONFIRMED = {"Dirt Rocket Zombie Bobber":"Chopper","Tactical Caddy":"Utility",
@@ -80,8 +80,9 @@ for line in open("tools/raw.txt",encoding="utf-8"):
     for k in sorted(BASE,key=len,reverse=True):
         if name==k or name.endswith(" "+k): base=k;break
     manu,typ = BASE.get(base,("","")) if base else ("","")
-    sure = name in CONFIRMED
-    if sure: typ = CONFIRMED[name]
+    # vélos, bateaux, jet-skis, avions, hélicos : la classe ne fait pas de doute
+    sure = name in CONFIRMED or typ in ("Bicycle","Boat","Personal Watercraft","Plane","Helicopter")
+    if name in CONFIRMED: typ = CONFIRMED[name]
     check=[]
     if not sure: check.append("type")
     if set_=="Ultimate Edition": check.append("set")

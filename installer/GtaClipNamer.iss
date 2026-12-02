@@ -1,6 +1,6 @@
 ﻿; Installateur Inno Setup de GTA VI Clip Namer (compilé automatiquement par GitHub Actions)
 #ifndef MyAppVersion
-  #define MyAppVersion "2.0.0"
+  #define MyAppVersion "2.0.1"
 #endif
 #define MyAppName "GTA VI Clip Namer"
 #define MyAppExe "GtaClipNamer.exe"

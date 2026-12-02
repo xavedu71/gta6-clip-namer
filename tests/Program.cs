@@ -28,8 +28,27 @@ T("mots collés", new[]{"WillardThirstyGrouse"}, "Thirsty Grouse");
 T("& vs and", new[]{"Shrimp & Save Shifter"}, "Shrimp and Save Shifter");
 T("apostrophe", new[]{"Andrew Nodes Thrax"}, "Andrew Node's Thrax");
 T("nom seul du modèle", new[]{"Emerus"}, null);
+T("vélo nom complet", new[]{"Tuff Immortal BMX"}, "Immortal BMX");
+T("vélo nom seul", new[]{"Candyman Scorcher"}, "Candyman Scorcher");
+T("vélo OCR abîmé", new[]{"Mldsummer Er0de"}, "Midsummer Erode");
+T("vélo modèle seul (Tuff BMX)", new[]{"Tuff BMX"}, null);
+T("vélo modèle seul (Cruiser)", new[]{"Walter Cruiser"}, null);
+T("bateau", new[]{"Calder Ambergris Torlan"}, "Ambergris Torlan");
+T("bateau L35P", new[]{"Cold Case L35P"}, "Cold Case L35P");
+T("airboat", new[]{"Naughty Boy Airboat"}, "Naughty Boy Airboat");
+T("jet-ski", new[]{"Seashark Westbound Azure"}, "Westbound Azure");
+T("avion", new[]{"Lapwing Kyle's Mallard"}, "Kyle's Mallard");
+T("avion 300-H", new[]{"Stolen Valor 300-H"}, "Stolen Valor 300-H");
+T("hélico", new[]{"Bogskimmer Sea Sparrow"}, "Bogskimmer Sea Sparrow");
 T("texte sans voiture", new[]{"Appuyez sur Triangle pour entrer","Vice City","Leonida Keys"}, null);
 T("bruit HUD", new[]{"Hold L1 for vehicle controls","Speed 120 mph","$12,450"}, null);
+foreach (var (txt, want) in new[]{("Tuff BMX", new[]{"Immortal BMX","Millionaire BMX"}), ("Erode", new[]{"Glacier Erode","Midsummer Erode"}), ("Walter Cruiser", new[]{"Ghost Cruiser"})})
+{
+  var vv = new ClipVote(); vv.Add(m.MatchFrame(new[]{txt}), m.WordScores(new[]{txt})); var rr = vv.Result();
+  bool ok2 = rr.Vehicle != null && !rr.Sure && want.All(w => rr.Suggestions.Any(x => x.Name == w));
+  if (!ok2) fails++;
+  Console.WriteLine($"{(ok2?"OK  ":"FAIL")} modèle seul « {txt} » -> proposé à vérifier : {string.Join(", ", rr.Suggestions.Take(3).Select(x => x.Name))}");
+}
 var sw = System.Diagnostics.Stopwatch.StartNew();
 var noise = new[]{"Press X to enter vehicle","Hold L1 for quick options","Vice City Beach","Leonida Keys","$12,450","Mission complete","Lucia","Jason","Some random long text appearing on screen here"};
 for(int i=0;i<20;i++){ m.MatchFrame(noise); m.WordScores(noise);} 

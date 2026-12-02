@@ -1,5 +1,10 @@
 # Nouveautés
 
+## 2.0.1
+- **Vélos** mieux reconnus : marques ajoutées (Tuff BMX, Walter Cruiser, Del Perro Scorcher/Erode). Si le jeu n'affiche que le modèle (« Tuff BMX », « Erode »), l'appli propose maintenant les vélos uniques de ce modèle à vérifier au lieu de ne rien trouver.
+- **Avions et bateaux** complétés : les 4 Lapwing Mallard (Blazing, Kyle's, Silver Bullet, Black Dragon), le Lapwing 300-H, le Calder Ambergris Torlan et le Lure Predator Cold Case L35P ont maintenant leur marque et leur type (ils sortaient sans type dans le nom).
+- Base : 6 vélos, 13 bateaux, 2 jet-skis, 12 avions, 6 hélicoptères.
+
 ## 2.0.0
 - Nouvel onglet **Montage vidéo** : transforme tes clips de véhicules en tutos prêts à publier.
 - **Shorts / TikTok** verticaux de **1:01 pile** (monétisation), un par véhicule, ou 2–3 véhicules dans un même short : accroche avec le nom du véhicule et son set, carte du jeu en grand, repère animé sur le véhicule + ton indice, fin « Follow » ; textes en anglais, musique.

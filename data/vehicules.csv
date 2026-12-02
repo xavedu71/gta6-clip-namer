@@ -6,14 +6,14 @@ Andrew Node's Thrax;Truffade;Ultra-Luxe;Super;Super;
 Dante's Vitello;Pegassi;Ultra-Luxe;Super;Super;type
 Fatstaks Dubsta;Benefactor;Ultra-Luxe;SUV;SUV;type
 Dolce Vita RSX;Grotti;Ultra-Luxe;Sport;Sport;type
-Atlantic Volatus;Buckingham;Ultra-Luxe;Helicopter;Hélicoptère;type
-Dragonfly Volatus;Buckingham;Ultra-Luxe;Helicopter;Hélicoptère;type
-Cellerica Shamal;Buckingham;Ultra-Luxe;Plane;Avion;type
+Atlantic Volatus;Buckingham;Ultra-Luxe;Helicopter;Hélicoptère;
+Dragonfly Volatus;Buckingham;Ultra-Luxe;Helicopter;Hélicoptère;
+Cellerica Shamal;Buckingham;Ultra-Luxe;Plane;Avion;
 Dragon Gate Furia;Grotti;Ultra-Luxe;Super;Super;type
-Mosaic Dibnah;;Ultra-Luxe;Plane;Avion;type,marque
+Mosaic Dibnah;;Ultra-Luxe;Plane;Avion;marque
 Diamond Jubilee;Enus;Ultra-Luxe;SUV;SUV;type
 Gentrifier Comet;Pfister;Ultra-Luxe;Sport;Sport;type
-Avalanche Supervolito;Buckingham;Ultra-Luxe;Helicopter;Hélicoptère;type
+Avalanche Supervolito;Buckingham;Ultra-Luxe;Helicopter;Hélicoptère;
 1010 Cheetah;Grotti;Ultra-Luxe;Super;Super;type
 Raul's Tempesta;Pegassi;Ultra-Luxe;Super;Super;type
 Nightlight Schafter;Benefactor;Street Racer;Sedan;Berline;type
@@ -77,7 +77,7 @@ Blood Fever Sovereign;Western;Hot Rods;Chopper;Chopper;type
 Turbo Ruiner;Imponte;Hot Rods;Muscle;Muscle;type
 Rocket Slamvan;Vapid;Hot Rods;Muscle;Muscle;type
 Rampant Stallion;Classique;Hot Rods;Muscle;Muscle;type
-Blazing Mallard;;Hot Rods;;;type,marque
+Blazing Mallard;Lapwing;Hot Rods;Plane;Avion;
 Brimstone Golfer;;Hot Rods;Utility;Utilitaire;marque
 Caliente Picador;Cheval;Hot Rods;Muscle;Muscle;
 Broken Oak Bobcat;Declasse;Hot Rods;Pickup;Pick-up;type
@@ -95,23 +95,23 @@ Revenant Gauntlet;Bravado;Ripped & Shredded;Muscle;Muscle;type
 Emancipator Stallion;Classique;Ripped & Shredded;Muscle;Muscle;
 Soaring Phoenix;Imponte;Ripped & Shredded;Muscle;Muscle;type
 Sal's Chino;Dundreary;Retro;Muscle;Muscle;type
-Stolen Valor 300-H;;Retro;Plane;Avion;marque
+Stolen Valor 300-H;Lapwing;Retro;Plane;Avion;
 Magma Cliffhanger;Western;Retro;Dirtbike;Moto tout-terrain;
 Class Act Comet;Pfister;Retro;Sport;Sport;
 Holdout Sungrazer;;Retro;Sedan;Berline;marque
 Applesauce Bobcat;Declasse;Retro;Pickup;Pick-up;type
 Beast Chino;Dundreary;Retro;Muscle;Muscle;type
 Dogfight FCR;Pegassi;Retro;Motorcycle;Moto;type
-Kyle's Mallard;;Retro;;;type,marque
+Kyle's Mallard;Lapwing;Retro;Plane;Avion;
 Obsidian Sovereign;Western;Retro;Chopper;Chopper;type
 Oubliette Coquette;Invetero;Retro;Sport;Sport;type
 Peacock Sovereign;Western;Retro;Chopper;Chopper;type
 Raul's Coquette Classic;Invetero;Retro;Sport Classic;Sport classique;type
-Silver Bullet Mallard;;Retro;;;type,marque
+Silver Bullet Mallard;Lapwing;Retro;Plane;Avion;
 Springtime Sungrazer;;Retro;Sedan;Berline;type,marque
 Spiderweb Coquette;Invetero;Retro;Sport;Sport;type
 Grady's Slamvan;Vapid;Retro;Muscle;Muscle;
-Meteor Duster;;Retro;Plane;Avion;type,marque
+Meteor Duster;;Retro;Plane;Avion;marque
 Smuggler Caracara;Vapid;All-Terrain;Off-Road;Tout-terrain;type
 Cultivator Sandking;Vapid;All-Terrain;Off-Road;Tout-terrain;type
 Bret's Rebel;Karin;All-Terrain;Off-Road;Tout-terrain;type
@@ -150,7 +150,7 @@ Shrimp and Save Shifter;Vapid;Topper;Van;Van;
 Fruit Outlet Walton;;Topper;Pickup;Pick-up;marque
 Red Apple Orchard Rancher;Declasse;Topper;Pickup;Pick-up;
 Gold Rope Infernus;Pegassi;Blinged Up;Super;Super;
-Ambergris Torlan;;Blinged Up;;;type,marque
+Ambergris Torlan;Calder;Blinged Up;Boat;Bateau;
 Big Shot Baller ST-D;Gallivanter;Blinged Up;SUV;SUV;type
 Booty FCR 1000;Pegassi;Blinged Up;Motorcycle;Moto;type
 Buttermilk Comet Retro;Pfister;Blinged Up;Sport Classic;Sport classique;type
@@ -168,7 +168,7 @@ Beach Candy Bobcat;Declasse;Girlypop;Pickup;Pick-up;
 Bubblegum Growler;Pfister;Girlypop;Sport;Sport;type
 Cotton Candy Devanity;Albany;Girlypop;Muscle;Muscle;type
 GILF Windsor;Buckingham;Girlypop;Coupe;Coupé;type
-Ocean Pearl CB69;Calder;Girlypop;Boat;Bateau;type
+Ocean Pearl CB69;Calder;Girlypop;Boat;Bateau;
 Party Girl Penumbra;Maibatsu;Girlypop;Sport;Sport;type
 Pink Licorice Astron;Pfister;Girlypop;SUV;SUV;type
 Princess Jubilee;Enus;Girlypop;SUV;SUV;type
@@ -177,7 +177,7 @@ Vanessa's Growler;Pfister;Girlypop;Sport;Sport;type
 Azalea Street Blazer;Nagasaki;Girlypop;Quad Bike;Quad;type
 Pink Champagne Caddy;Maibatsu;Girlypop;Utility;Utilitaire;type
 Glitterbomb APOC;Ubermacht;Girlypop;SUV;SUV;type
-Pussycat Mammatus;Lapwing;Girlypop;Plane;Avion;type
+Pussycat Mammatus;Lapwing;Girlypop;Plane;Avion;
 Lipgloss Vitello;Pegassi;Girlypop;Super;Super;type
 Seashell Boomazoom;Maibatsu;Girlypop;Scooter;Scooter;type
 Truth & Justice Caracara;Vapid;Patriot;Off-Road;Tout-terrain;type
@@ -185,24 +185,24 @@ Beer Buggy Bandito;BF;Patriot;Off-Road;Tout-terrain;type
 Henshaw Rhode;Rugger;Patriot;Off-Road;Tout-terrain;type
 Old Glory Caracara;Vapid;Patriot;Off-Road;Tout-terrain;type
 1776 Phantom;JoBuilt;Patriot;Commercial;Commercial;type
-Revolutionary Azure;Seashark;Patriot;Personal Watercraft;Jet-ski;type
-Shining Sea Squalo;Shitzu;Patriot;Boat;Bateau;type
+Revolutionary Azure;Seashark;Patriot;Personal Watercraft;Jet-ski;
+Shining Sea Squalo;Shitzu;Patriot;Boat;Bateau;
 Allegiance Dorado;Bravado;Patriot;SUV;SUV;type
 Sweet Land Caddy;Maibatsu;Patriot;Utility;Utilitaire;type
 Independence Boomazoom;Maibatsu;Patriot;Scooter;Scooter;type
 Beer Monster Marshall;Vapid;Patriot;Off-Road;Tout-terrain;type
 Dr Sheehan's Airboat;;Swamp Style;Boat;Bateau;marque
 Naughty Boy Airboat;;Swamp Style;Boat;Bateau;marque
-Big Game Airboat;;Swamp Style;Boat;Bateau;type,marque
-Bogskimmer Sea Sparrow;;Swamp Style;Helicopter;Hélicoptère;type,marque
+Big Game Airboat;;Swamp Style;Boat;Bateau;marque
+Bogskimmer Sea Sparrow;;Swamp Style;Helicopter;Hélicoptère;marque
 Gator Shack Bison;Bravado;Swamp Style;Pickup;Pick-up;type
-Kowaachobee Airboat;;Swamp Style;Boat;Bateau;type,marque
+Kowaachobee Airboat;;Swamp Style;Boat;Bateau;marque
 Swampy Sal's Caddy;Maibatsu;Swamp Style;Utility;Utilitaire;type
 Camo Caddy;Maibatsu;Swamp Style;Utility;Utilitaire;type
-Will O' The Wisp Airboat;;Swamp Style;Boat;Bateau;type,marque
+Will O' The Wisp Airboat;;Swamp Style;Boat;Bateau;marque
 Spec Ops Boomazoom;Maibatsu;Swamp Style;Scooter;Scooter;type
-Black Dragon Mallard;;Leonida Man;;;type,marque
-Black Dragon Maverick;Buckingham;Leonida Man;Helicopter;Hélicoptère;type
+Black Dragon Mallard;Lapwing;Leonida Man;Plane;Avion;
+Black Dragon Maverick;Buckingham;Leonida Man;Helicopter;Hélicoptère;
 Westbound Azure;Seashark;Leonida Man;Personal Watercraft;Jet-ski;
 Speedy Boomazoom;Maibatsu;Leonida Man;Scooter;Scooter;
 Rudolph Tao;Nagasaki;Leonida Man;Boat;Bateau;
@@ -236,7 +236,7 @@ Hung Carbon RS;Nagasaki;Fine Art;Superbike;Moto sportive;
 Tropic Dawn Youga;Bravado;Fine Art;Van;Van;
 Elven Queen Youga;Bravado;Fine Art;Van;Van;
 Acid Youga;Bravado;Fine Art;Van;Van;type
-Dot Matrix Dibnah;;Fine Art;Plane;Avion;type,marque
+Dot Matrix Dibnah;;Fine Art;Plane;Avion;marque
 Flower Child Woodland;Schyster;Fine Art;Van;Van;type
 Interdimensional Youga;Bravado;Fine Art;Van;Van;type
 King of Swing Youga;Bravado;Fine Art;Van;Van;type
@@ -246,33 +246,33 @@ Tap-Tap Walton;;Fine Art;Pickup;Pick-up;type,marque
 Trippin' Picador;Cheval;Fine Art;Muscle;Muscle;type
 Circles of Hell Youga;Bravado;Fine Art;Van;Van;
 Third Eye Youga;Bravado;Fine Art;Van;Van;
-Street Art Squalo;Shitzu;Fine Art;Boat;Bateau;type
+Street Art Squalo;Shitzu;Fine Art;Boat;Bateau;
 Flower Powered Rancher;Declasse;Fine Art;Pickup;Pick-up;
 Enforcer Coquette;Invetero;Law & Order;Sport;Sport;
 Valiant Tempesta;Pegassi;Law & Order;Super;Super;
-Cold Case L35P;;Law & Order;;;type,marque
-Lacewing Maverick;Buckingham;Law & Order;Helicopter;Hélicoptère;type
+Cold Case L35P;Lure Predator;Law & Order;Boat;Bateau;
+Lacewing Maverick;Buckingham;Law & Order;Helicopter;Hélicoptère;
 Alpha Bison;Bravado;Law & Order;Pickup;Pick-up;type
 Rainbow Ripple L20S;;Clout Chaser;Boat;Bateau;marque
 Copperheads Gauntlet;Bravado;Clout Chaser;Muscle;Muscle;
 Booty Bang Cavalcade;Albany;Clout Chaser;SUV;SUV;type
-Booty Bang Nimbus;Buckingham;Clout Chaser;Plane;Avion;type
+Booty Bang Nimbus;Buckingham;Clout Chaser;Plane;Avion;
 DWNPLY's Schutzen;;Clout Chaser;Sport;Sport;type,marque
 Jackals Caracara;Vapid;Clout Chaser;Off-Road;Tout-terrain;type
 Narcos Cavalcade;Albany;Clout Chaser;SUV;SUV;type
 Jackals Sanchez;Maibatsu;Clout Chaser;Dirtbike;Moto tout-terrain;type
-Immortal BMX;;Pedal Power;Bicycle;Vélo;marque
-Ghost Cruiser;;Pedal Power;Bicycle;Vélo;marque
-Candyman Scorcher;;Pedal Power;Bicycle;Vélo;marque
-Glacier Erode;;Pedal Power;Bicycle;Vélo;type,marque
-Millionaire BMX;;Pedal Power;Bicycle;Vélo;type,marque
-Midsummer Erode;;Pedal Power;Bicycle;Vélo;marque
+Immortal BMX;Tuff;Pedal Power;Bicycle;Vélo;
+Ghost Cruiser;Walter;Pedal Power;Bicycle;Vélo;
+Candyman Scorcher;Del Perro;Pedal Power;Bicycle;Vélo;
+Glacier Erode;Del Perro;Pedal Power;Bicycle;Vélo;
+Millionaire BMX;Tuff;Pedal Power;Bicycle;Vélo;
+Midsummer Erode;Del Perro;Pedal Power;Bicycle;Vélo;
 Malibu Zombie Bobber;Western;Throwback;Chopper;Chopper;type
 Bugstars Burrito;Declasse;Throwback;Van;Van;
 Cuban Hermes;Albany;Throwback;Muscle;Muscle;type
-Love Fist Shamal;Buckingham;Throwback;Plane;Avion;type
+Love Fist Shamal;Buckingham;Throwback;Plane;Avion;
 Love Fist Youga;Bravado;Throwback;Van;Van;type
-Typhoon Squalo;Shitzu;Ultimate Edition;Boat;Bateau;type,set
+Typhoon Squalo;Shitzu;Ultimate Edition;Boat;Bateau;set
 Preziosa Cheetah;Grotti;Ultimate Edition;Super;Super;type,set
 Wyman's '67 Dominator Buggy;Vapid;Ultimate Edition;Off-Road;Tout-terrain;type,set
 Axanthic Transgressor;;Ultimate Edition;Motorcycle;Moto;type,set,marque
