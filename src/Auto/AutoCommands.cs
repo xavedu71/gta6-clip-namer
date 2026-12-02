@@ -39,7 +39,10 @@ public static class AutoCommands
         var look = new List<string> { $"setpts=(PTS-STARTPTS)/{F(speed)}" };
         if (gamma > 1.001 || colorBoost)
             look.Add($"eq=gamma={F(Math.Max(1, gamma))}:saturation={F(colorBoost ? 1.08 : 1)}:contrast={F(colorBoost ? 1.03 : 1)}");
-        g.Append($"[0:v]{string.Join(",", look)},fps={fps}[src];");
+        // image figée en fin de passage si la sortie dure plus longtemps que la source (avant les incrustations,
+        // pour qu'elles restent visibles pendant l'arrêt sur image)
+        double pad = Math.Max(2, outDur - srcDur / Math.Max(0.01, speed) + 1);
+        g.Append($"[0:v]{string.Join(",", look)},fps={fps},tpad=stop_mode=clone:stop_duration={F(pad)}[src];");
         if (!vertical)
             g.Append("[src]scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:(ow-iw)/2:(oh-ih)/2,setsar=1[base];");
         else if (blurBg)
@@ -56,8 +59,7 @@ public static class AutoCommands
             g.Append($"[{cur}][o{i}]overlay=x={o.X}:y={o.Y}:enable='between(t,{F(o.Start)},{F(o.End)})':eof_action=pass[v{i}];");
             cur = $"v{i}";
         }
-        double pad = Math.Max(2, outDur - srcDur / Math.Max(0.01, speed) + 1);
-        g.Append($"[{cur}]tpad=stop_mode=clone:stop_duration={F(pad)},format=yuv420p[vout];");
+        g.Append($"[{cur}]format=yuv420p[vout];");
         string ain = hasAudio ? "[0:a]" : "[1:a]";
         g.Append($"{ain}{Atempo(hasAudio ? speed : 1)}{AudioFmt},afade=t=in:st=0:d=0.06,apad[aout]");
 

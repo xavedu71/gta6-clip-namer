@@ -69,6 +69,18 @@ var jc = new VideoClip { Path = joined }; await ff.ProbeAsync(jc, CancellationTo
 Check(Math.Abs(jc.Duration - 8.0) < 0.05, $"assemblage sans réencodage : {jc.Duration:0.000}s");
 
 // plan d'un short plus long que le rush gardé : complété, durée exacte
+// incrustation visible pendant l'arrêt sur image (sortie plus longue que la source)
+var png = Path.Combine(dir, "ov.png");
+await ff.RunOrThrowAsync(new List<string> { "-hide_banner", "-v", "error", "-y", "-f", "lavfi", "-i", "color=c=0xff00ff:s=400x300:d=1", "-frames:v", "1", png }, null, 0, CancellationToken.None);
+var held = Path.Combine(dir, "held.mp4");
+await ff.RunOrThrowAsync(AutoCommands.Part(rush, true, 30, 3, 1, 1, false, false, false,
+    new List<Overlay> { new() { Path = png, Start = 6, End = 9, X = 100, Y = 100, Fade = false } }, ff.VideoCodec, 60, 8, held), null, 8, CancellationToken.None);
+var hc = new VideoClip { Path = held }; await ff.ProbeAsync(hc, CancellationToken.None);
+var px = Path.Combine(dir, "px.rgb");
+await ff.RunOrThrowAsync(new List<string> { "-hide_banner", "-v", "error", "-y", "-ss", "7", "-i", held, "-frames:v", "1", "-vf", "crop=10:10:250:200", "-f", "rawvideo", "-pix_fmt", "rgb24", px }, null, 0, CancellationToken.None);
+var pb = File.ReadAllBytes(px);
+Check(Math.Abs(hc.Duration - 8) < 0.05 && pb.Length >= 3 && pb[0] > 200 && pb[1] < 60 && pb[2] > 200, $"arrêt sur image de 5 s avec incrustation visible : {hc.Duration:0.000}s, pixel {pb[0]},{pb[1]},{pb[2]}");
+
 var pl = VoicePlacement.Place(new List<(string, double, double)> { ("a", 0.3, 3), ("b", 10, 4), ("c", 58.5, 3.5) }, 61);
 Check(pl.Count == 3 && pl[2].Item2 + 3.5 <= 61 - 0.39, $"dernière phrase finit avant la fin : {pl[2].Item2:0.00}+3,5 ≤ 60,6");
 // IA : choix du modèle Gemini, phrases coupées proprement, variété sans IA

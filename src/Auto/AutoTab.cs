@@ -150,6 +150,8 @@ public sealed class AutoTab : UserControl
         AddCol(_segGrid, "debut", "Début", 9); AddCol(_segGrid, "duree", "Durée", 8); AddCol(_segGrid, "type", "Type", 12); AddCol(_segGrid, "interet", "Intérêt", 9);
         AddCol(_segGrid, "desc", "Ce qu'on voit", 54);
         _segGrid.Columns["keep"].ReadOnly = false;
+        foreach (var (col, w) in new[] { ("keep", 64), ("debut", 64), ("duree", 66), ("type", 104), ("interet", 66), ("desc", 160) })
+            _segGrid.Columns[col].MinimumWidth = w;
         _segGrid.CurrentCellDirtyStateChanged += (_, _) => { if (_segGrid.IsCurrentCellDirty) _segGrid.CommitEdit(DataGridViewDataErrorContexts.Commit); };
         _segGrid.CellValueChanged += (_, e) =>
         {
