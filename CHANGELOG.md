@@ -5,6 +5,7 @@
 - **Moments clés ★** : l'appli lit les textes du jeu à l'écran (OCR Windows, sans IA) ; un objet ramassé, une arme obtenue, une récompense ou un mot de ton but devient un moment clé, toujours gardé avec le passage qui y mène, jamais accéléré, et mis en tête des shorts.
 - **Trajets** (taxi, conduite pour se rendre quelque part : mouvement régulier sans rien de nouveau) reconnus, en orange sur la frise, gardés en dernier et accélérés si tu les gardes.
 - **Coupes propres** : les morceaux sont recollés quand ils se suivent, un petit trou entre deux moments gardés est gardé, et chaque coupe tombe sur un instant calme (pas au milieu d'un bruit ou d'un mouvement brusque).
+- **Son décalé corrigé** : les morceaux sont assemblés avec un son sans compression (PCM) puis encodés une seule fois à la fin ; avant, chaque morceau ajoutait ~2 centièmes de silence et le son prenait du retard sur les longues vidéos (aussi corrigé pour les vidéos YouTube par région).
 - **IA** : 2 images par long passage, barème clair (objet ramassé / découverte = 9-10, trajet = 0-2), elle peut marquer un moment clé ; durée automatique = tout ce qui est intéressant, sans remplissage.
 ## 3.0.2
 - **Tester l'IA** ne reste plus bloqué sur « Test en cours » : compteur de secondes, réponse ou message d'erreur clair en 45 s maximum.

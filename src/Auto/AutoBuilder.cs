@@ -125,7 +125,7 @@ public sealed class AutoBuilder
         for (int i = 0; i < plan.Count; i++)
         {
             var p = plan[i];
-            var file = Path.Combine(tmp, $"part{i:0000}.mp4");
+            var file = Path.Combine(tmp, $"part{i:0000}.mkv");
             double srcDur = Math.Min(p.Seg.Duration, p.OutDuration * p.Speed);
             var args = AutoCommands.Part(r.Path, r.HasAudio, p.Seg.Start, srcDur, p.Speed, p.Gamma, _as.FixLight, vertical, _as.ShortBlurBackground,
                 overlaysFor(i), _ff.VideoCodec, Fps, p.OutDuration, file);
@@ -195,12 +195,12 @@ public sealed class AutoBuilder
                 var parts = await RenderPartsAsync(r, plan, false, tmp,
                     i => i == 0 ? new List<Overlay> { new() { Path = title, Start = 0.3, End = Math.Min(plan[0].OutDuration, 5), Fade = true } } : new List<Overlay>(),
                     new Progress<double>(x => progress?.Report(w0 + w1 * x * 0.9)), ct);
-                var card = Path.Combine(tmp, "zz-outro.mp4");
+                var card = Path.Combine(tmp, "zz-outro.mkv");
                 await _ff.RunOrThrowAsync(AutoCommands.Card(OverlayRenderer.AutoOutro(_vs.Socials, false, Path.Combine(tmp, "outro.png")), outro, false, _ff.VideoCodec, Fps, card), null, outro, ct);
                 parts.Add(card);
                 var list = Path.Combine(tmp, "list.txt");
                 File.WriteAllText(list, FfmpegCommands.ConcatList(parts));
-                var joined = Path.Combine(tmp, "joined.mp4");
+                var joined = Path.Combine(tmp, "joined.mkv");
                 await _ff.RunOrThrowAsync(FfmpegCommands.Concat(list, joined), null, 0, ct);
                 var name = VideoBuilder.SafeName(edit.Title.Length > 0 ? edit.Title : r.Name) + (outputs.Count > 1 || lang == Lang.Fr ? $" ({Txt.Of(lang).Suffix})" : "");
                 var output = Path.Combine(dir, name + ".mp4");
@@ -257,7 +257,7 @@ public sealed class AutoBuilder
                     }, new Progress<double>(x => progress?.Report(w0 + w1 * x * 0.9)), ct);
                     var list = Path.Combine(tmp, "list.txt");
                     File.WriteAllText(list, FfmpegCommands.ConcatList(parts));
-                    var joined = Path.Combine(tmp, "joined.mp4");
+                    var joined = Path.Combine(tmp, "joined.mkv");
                     await _ff.RunOrThrowAsync(FfmpegCommands.Concat(list, joined), null, 0, ct);
                     var name = $"Short {n + 1} - " + VideoBuilder.SafeName(edit.Title.Length > 0 ? edit.Title : r.Name) + (outputs.Count > 1 || lang == Lang.Fr ? $" ({Txt.Of(lang).Suffix})" : "");
                     var output = Path.Combine(dir, name + ".mp4");

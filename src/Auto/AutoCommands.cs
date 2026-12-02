@@ -61,14 +61,24 @@ public static class AutoCommands
         }
         g.Append($"[{cur}]format=yuv420p[vout];");
         string ain = hasAudio ? "[0:a]" : "[1:a]";
-        g.Append($"{ain}{Atempo(hasAudio ? speed : 1)}{AudioFmt},afade=t=in:st=0:d=0.06,apad[aout]");
+        // son recalé sur l'image (départ à 0, sans dérive) ; morceaux en PCM pour que l'assemblage ne décale rien
+        g.Append($"{ain}asetpts=PTS-STARTPTS,aresample=async=1000:first_pts=0,{Atempo(hasAudio ? speed : 1)}{AudioFmt},afade=t=in:st=0:d=0.06,apad[aout]");
 
         a.AddRange(new[] { "-filter_complex", g.ToString(), "-map", "[vout]", "-map", "[aout]" });
         a.AddRange(videoCodec);
-        a.AddRange(new[] { "-pix_fmt", "yuv420p", "-r", fps.ToString(CultureInfo.InvariantCulture),
-            "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-t", F(outDur), "-movflags", "+faststart", output });
+        a.AddRange(new[] { "-pix_fmt", "yuv420p", "-r", fps.ToString(CultureInfo.InvariantCulture) });
+        a.AddRange(AudioOut(output));
+        a.AddRange(new[] { "-t", F(outDur), output });
         return a;
     }
+
+    /// <summary>
+    /// Son des morceaux : PCM dans un .mkv (aucun décalage quand on les met bout à bout) ; AAC si on vise un .mp4.
+    /// L'AAC ajoute un petit silence au début de chaque morceau : sur 50 morceaux, le son finissait en retard.
+    /// </summary>
+    static string[] AudioOut(string output) => output.EndsWith(".mkv", StringComparison.OrdinalIgnoreCase)
+        ? new[] { "-c:a", "pcm_s16le", "-ar", "48000" }
+        : new[] { "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-movflags", "+faststart" };
 
     /// <summary>Carte fixe (fin de vidéo) en 16:9 ou en vertical.</summary>
     public static List<string> Card(string png, double seconds, bool vertical, string[] videoCodec, int fps, string output)
@@ -83,8 +93,9 @@ public static class AutoCommands
             "-map", "[v]", "-map", "1:a",
         };
         a.AddRange(videoCodec);
-        a.AddRange(new[] { "-pix_fmt", "yuv420p", "-r", fps.ToString(CultureInfo.InvariantCulture),
-            "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-t", F(seconds), "-movflags", "+faststart", output });
+        a.AddRange(new[] { "-pix_fmt", "yuv420p", "-r", fps.ToString(CultureInfo.InvariantCulture) });
+        a.AddRange(AudioOut(output));
+        a.AddRange(new[] { "-t", F(seconds), output });
         return a;
     }
 }

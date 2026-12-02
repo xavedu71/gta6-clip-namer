@@ -293,7 +293,7 @@ public sealed class VideoBuilder
             var lines = voice ? await VoiceLinesAsync(lang, say, tmp, plannedTotal, ct) : null;
 
             var parts = new List<string>();
-            var introFile = Path.Combine(tmp, "00-intro.mp4");
+            var introFile = Path.Combine(tmp, "00-intro.mkv");
             await _ff.RunOrThrowAsync(FfmpegCommands.Card(OverlayRenderer.IntroCard(region, clips.Count, Path.Combine(tmp, "intro.png")), intro, _ff.VideoCodec, fps, introFile), Step(intro), intro, ct);
             parts.Add(introFile); done += intro;
 
@@ -320,7 +320,7 @@ public sealed class VideoBuilder
                 {
                     ov.Add(new Overlay { Path = OverlayRenderer.WideReveal(ShownHint(T, c, scripts[i]), Path.Combine(tmp, $"rv{i}.png")), Start = reveal.OutStart + 0.2, End = Math.Min(plan.Total, reveal.OutStart + 7) });
                 }
-                var partFile = Path.Combine(tmp, $"{i + 1:000}-part.mp4");
+                var partFile = Path.Combine(tmp, $"{i + 1:000}-part.mkv");
                 await _ff.RunOrThrowAsync(FfmpegCommands.Render(plan, new[] { c }, ov, null, Math.Min(1.0, _s.GameVolume * 1.8), 0, _ff.VideoCodec, fps, partFile, vertical: false),
                     Step(plan.Total), plan.Total, ct);
                 parts.Add(partFile);
@@ -328,7 +328,7 @@ public sealed class VideoBuilder
                 t += plan.Total; done += plan.Total;
             }
 
-            var outroFile = Path.Combine(tmp, "999-outro.mp4");
+            var outroFile = Path.Combine(tmp, "999-outro.mkv");
             await _ff.RunOrThrowAsync(FfmpegCommands.Card(OverlayRenderer.OutroCard(region, _s.Socials, _s.TotalVehicles, Path.Combine(tmp, "outro.png")), outro, _ff.VideoCodec, fps, outroFile), Step(outro), outro, ct);
             parts.Add(outroFile); done += outro;
             double total = t + outro;
@@ -340,7 +340,7 @@ public sealed class VideoBuilder
                 : $"GTA 6 - All {clips.Count} Standout Vehicles in {region}") + LangSuffix(lang);
             var list = Path.Combine(tmp, "list.txt");
             File.WriteAllText(list, FfmpegCommands.ConcatList(parts));
-            var joined = Path.Combine(tmp, "joined.mp4");
+            var joined = Path.Combine(tmp, "joined.mkv");
             await _ff.RunOrThrowAsync(FfmpegCommands.Concat(list, joined), null, 0, ct);
 
             var output = Path.Combine(dir, baseName + ".mp4");
@@ -349,7 +349,7 @@ public sealed class VideoBuilder
             if (music != null)
                 await _ff.RunOrThrowAsync(FfmpegCommands.AddMusic(joined, total, music, _s.MusicVolume * 0.6, withMusic), null, total, ct);
             else
-                File.Copy(joined, withMusic, overwrite: true);
+                await _ff.RunOrThrowAsync(FfmpegCommands.TrimAudio(joined, total, withMusic), null, total, ct);
             if (lines != null)
                 await _ff.RunOrThrowAsync(FfmpegCommands.MixVoice(withMusic, total, lines, VoiceVolume, output), null, total, ct);
 

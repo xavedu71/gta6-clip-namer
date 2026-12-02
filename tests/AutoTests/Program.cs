@@ -85,6 +85,36 @@ var jc = new VideoClip { Path = joined }; await ff.ProbeAsync(jc, CancellationTo
 Check(Math.Abs(jc.Duration - 8.0) < 0.05, $"assemblage sans réencodage : {jc.Duration:0.000}s");
 
 // plan d'un short plus long que le rush gardé : complété, durée exacte
+// pas de décalage du son : 24 morceaux d'1 s mis bout à bout (PCM en .mkv), puis son final en AAC
+var many = new List<string>();
+for (int i = 0; i < 24; i++)
+{
+    var pf = Path.Combine(dir, $"m{i:00}.mkv");
+    await ff.RunOrThrowAsync(AutoCommands.Part(rush, true, 3 + i * 0.5, 1.0, 1, 1, false, false, false, new List<Overlay>(), ff.VideoCodec, 60, 1.0, pf), null, 1, CancellationToken.None);
+    many.Add(pf);
+}
+var ml = Path.Combine(dir, "many.txt"); File.WriteAllText(ml, FfmpegCommands.ConcatList(many));
+var mj = Path.Combine(dir, "many.mkv");
+await ff.RunOrThrowAsync(FfmpegCommands.Concat(ml, mj), null, 0, CancellationToken.None);
+var mfinal = Path.Combine(dir, "many.mp4");
+await ff.RunOrThrowAsync(FfmpegCommands.TrimAudio(mj, 24, mfinal), null, 24, CancellationToken.None);
+async Task<(double v, double a)> Streams(string file)
+{
+    var psi = new ProcessStartInfo(ff.FfprobePath) { RedirectStandardOutput = true, UseShellExecute = false };
+    foreach (var x in new[] { "-v", "error", "-show_entries", "stream=codec_type,duration", "-of", "csv=p=0", file }) psi.ArgumentList.Add(x);
+    var p = Process.Start(psi)!; var o = await p.StandardOutput.ReadToEndAsync(); p.WaitForExit();
+    double v = 0, a = 0;
+    foreach (var line in o.Split('\n', StringSplitOptions.RemoveEmptyEntries))
+    {
+        var parts = line.Split(',');
+        if (parts.Length < 2 || !double.TryParse(parts[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var d)) continue;
+        if (parts[0] == "video") v = d; else a = d;
+    }
+    return (v, a);
+}
+var (vd, ad) = await Streams(mfinal);
+Check(Math.Abs(vd - 24) < 0.03 && Math.Abs(ad - vd) < 0.06, $"24 morceaux assemblés sans décalage : image {vd:0.000}s, son {ad:0.000}s");
+
 // incrustation visible pendant l'arrêt sur image (sortie plus longue que la source)
 var png = Path.Combine(dir, "ov.png");
 await ff.RunOrThrowAsync(new List<string> { "-hide_banner", "-v", "error", "-y", "-f", "lavfi", "-i", "color=c=0xff00ff:s=400x300:d=1", "-frames:v", "1", png }, null, 0, CancellationToken.None);

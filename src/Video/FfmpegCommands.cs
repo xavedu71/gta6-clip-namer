@@ -154,7 +154,9 @@ public static class FfmpegCommands
         args.AddRange(new[] { "-map", "[vout]", "-map", "[aout]" });
         args.AddRange(videoCodec);
         args.AddRange(new[] { "-pix_fmt", "yuv420p", "-r", fps.ToString(CultureInfo.InvariantCulture),
-            "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-t", F(T), "-movflags", "+faststart", output });
+            "-t", F(T) });
+        args.AddRange(AudioOut(output));
+        args.Add(output);
         return args;
     }
 
@@ -200,18 +202,30 @@ public static class FfmpegCommands
         a.AddRange(new[]
         {
             "-pix_fmt", "yuv420p", "-r", fps.ToString(CultureInfo.InvariantCulture),
-            "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-t", F(seconds), "-movflags", "+faststart", output
+            "-t", F(seconds)
         });
+        a.AddRange(AudioOut(output));
+        a.Add(output);
         return a;
     }
+
+    /// <summary>Son : PCM dans un .mkv intermédiaire (pas de décalage à l'assemblage), AAC dans un .mp4.</summary>
+    public static string[] AudioOut(string output) => output.EndsWith(".mkv", StringComparison.OrdinalIgnoreCase)
+        ? new[] { "-c:a", "pcm_s16le", "-ar", "48000" }
+        : new[] { "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-movflags", "+faststart" };
 
     /// <summary>Liste pour le "concat demuxer" (chemins entre apostrophes, échappées).</summary>
     public static string ConcatList(IEnumerable<string> files)
         => string.Join("\n", files.Select(f => "file '" + f.Replace("\\", "/").Replace("'", "'\\''") + "'")) + "\n";
 
     public static List<string> Concat(string listFile, string output)
-        => new() { "-hide_banner", "-nostdin", "-y", "-progress", "pipe:1", "-nostats",
-                   "-f", "concat", "-safe", "0", "-i", listFile, "-c", "copy", "-movflags", "+faststart", output };
+    {
+        var a = new List<string> { "-hide_banner", "-nostdin", "-y", "-progress", "pipe:1", "-nostats",
+                                   "-f", "concat", "-safe", "0", "-i", listFile, "-c", "copy" };
+        if (!output.EndsWith(".mkv", StringComparison.OrdinalIgnoreCase)) a.AddRange(new[] { "-movflags", "+faststart" });
+        a.Add(output);
+        return a;
+    }
 
     /// <summary>Ajoute la musique sous le son du jeu (vidéo copiée sans réencodage).</summary>
     public static List<string> AddMusic(string video, double total, string music, double musicVolume, string output)
