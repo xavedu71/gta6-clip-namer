@@ -5,7 +5,7 @@ name: Build et Release
 # crée le tag vX.Y.Z et publie l'installateur + la version portable dans "Releases".
 on:
   push:
-    branches: [main]
+    branches: [main, dev]
     paths: ['src/**', 'data/**', 'installer/**', 'tests/**', 'assets/**', 'fonts/**', 'CHANGELOG.md', 'GtaClipNamer.csproj', '.github/workflows/release.yml']
   workflow_dispatch:
 
@@ -30,7 +30,8 @@ jobs:
           if (-not $v) { $v = "0.0.0" }
           $exists = git ls-remote --tags origin "refs/tags/v$v"
           "version=$v" >> $env:GITHUB_OUTPUT
-          "release=$(if ($exists) { 'false' } else { 'true' })" >> $env:GITHUB_OUTPUT
+          $isMain = "${{ github.ref }}" -eq "refs/heads/main"
+          "release=$(if ($exists -or -not $isMain) { 'false' } else { 'true' })" >> $env:GITHUB_OUTPUT
           Write-Host "Version $v - nouvelle release : $(-not $exists)"
 
       - name: Tests de la reconnaissance des noms

@@ -1,0 +1,279 @@
+using System.Globalization;
+using System.Text;
+
+namespace GtaClipNamer;
+
+/// <summary>Image PNG (transparente) posée sur la vidéo entre Start et End, en position X/Y.</summary>
+public sealed class Overlay
+{
+    public string Path = "";
+    public double Start, End;
+    public int X, Y;
+    public bool Fade = true;
+}
+
+/// <summary>Construit les commandes ffmpeg du montage (indépendant de Windows : testable partout).</summary>
+public static class FfmpegCommands
+{
+    public static readonly string[] X264 = { "-c:v", "libx264", "-preset", "veryfast", "-crf", "20" };
+    public static readonly string[] Nvenc = { "-c:v", "h264_nvenc", "-preset", "p5", "-rc", "vbr", "-cq", "21", "-b:v", "0" };
+
+    public static string F(double v) => v.ToString("0.###", CultureInfo.InvariantCulture);
+
+    static readonly string AudioFmt = "aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo";
+
+    static string Atempo(double speed)
+    {
+        if (Math.Abs(speed - 1) < 0.001) return "";
+        var parts = new List<string>();
+        double s = speed;
+        while (s > 2.0) { parts.Add("atempo=2.0"); s /= 2.0; }
+        while (s < 0.5) { parts.Add("atempo=0.5"); s /= 0.5; }
+        parts.Add("atempo=" + F(s));
+        return "," + string.Join(",", parts);
+    }
+
+    /// <summary>
+    /// Une vidéo montée à partir d'un plan : morceaux de clips + incrustations + musique.
+    /// vertical = short 9:16 (1080x1920) ; sinon 16:9 (1920x1080).
+    /// </summary>
+    public static List<string> Render(Plan plan, IList<VideoClip> clips, IList<Overlay> overlays, string? music,
+        double gameVolume, double musicVolume, string[] videoCodec, int fps, string output, bool vertical)
+    {
+        int W = vertical ? 1080 : 1920, H = vertical ? 1920 : 1080;
+        double T = plan.Total;
+        var args = new List<string> { "-hide_banner", "-nostdin", "-y", "-progress", "pipe:1", "-nostats" };
+
+        foreach (var c in clips) { args.Add("-i"); args.Add(c.Path); }
+        int ovBase = clips.Count;
+        foreach (var o in overlays)
+        {
+            args.AddRange(new[] { "-loop", "1", "-framerate", fps.ToString(CultureInfo.InvariantCulture), "-t", F(T), "-i", o.Path });
+        }
+        int musicIndex = -1;
+        if (!string.IsNullOrEmpty(music))
+        {
+            musicIndex = ovBase + overlays.Count;
+            args.AddRange(new[] { "-stream_loop", "-1", "-i", music });
+        }
+
+        var g = new StringBuilder();
+        // découpe des entrées (une copie par morceau utilisé)
+        var perClip = plan.Segs.GroupBy(s => s.ClipIndex).ToDictionary(k => k.Key, v => v.ToList());
+        var vLabel = new Dictionary<Seg, string>();
+        var aLabel = new Dictionary<Seg, string>();
+        foreach (var (ci, segs) in perClip)
+        {
+            int k = segs.Count;
+            if (k == 1) { vLabel[segs[0]] = $"{ci}:v"; }
+            else
+            {
+                g.Append($"[{ci}:v]split={k}");
+                for (int j = 0; j < k; j++) { g.Append($"[c{ci}v{j}]"); vLabel[segs[j]] = $"c{ci}v{j}"; }
+                g.Append(";\n");
+            }
+            if (clips[ci].HasAudio)
+            {
+                if (k == 1) aLabel[segs[0]] = $"{ci}:a";
+                else
+                {
+                    g.Append($"[{ci}:a]asplit={k}");
+                    for (int j = 0; j < k; j++) { g.Append($"[c{ci}a{j}]"); aLabel[segs[j]] = $"c{ci}a{j}"; }
+                    g.Append(";\n");
+                }
+            }
+        }
+
+        // chaque morceau : coupe, vitesse, mise en page
+        for (int n = 0; n < plan.Segs.Count; n++)
+        {
+            var s = plan.Segs[n];
+            var c = clips[s.ClipIndex];
+            string trim = $"trim=start={F(s.SrcStart)}:end={F(s.SrcEnd)},setpts=(PTS-STARTPTS)/{F(s.Speed)},fps={fps}";
+            if (vertical && s.Kind == SegKind.Map)
+            {
+                // carte : grande vignette carrée au centre sur fond flouté
+                int y = (H - W) / 2;
+                g.Append($"[{vLabel[s]}]{trim},split=2[mb{n}][mf{n}];\n");
+                g.Append($"[mb{n}]scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},boxblur=24:2,eq=brightness=-0.18[mbb{n}];\n");
+                g.Append($"[mf{n}]crop=ih:ih,scale={W}:{W}[mff{n}];\n");
+                g.Append($"[mbb{n}][mff{n}]overlay=0:{y},setsar=1,format=yuv420p[v{n}];\n");
+            }
+            else if (vertical)
+            {
+                // jeu : recadrage 9:16 centré sur le véhicule (repère) pour la partie "véhicule"
+                double fx = s.Kind == SegKind.Reveal ? CropFraction(c, c.PinX) : 0.5;
+                g.Append($"[{vLabel[s]}]{trim},crop=ih*9/16:ih:(iw-ih*9/16)*{F(fx)}:0,scale={W}:{H},setsar=1,format=yuv420p[v{n}];\n");
+            }
+            else
+            {
+                g.Append($"[{vLabel[s]}]{trim},scale={W}:{H}:force_original_aspect_ratio=decrease,pad={W}:{H}:(ow-iw)/2:(oh-ih)/2,setsar=1,format=yuv420p[v{n}];\n");
+            }
+
+            if (aLabel.TryGetValue(s, out var al))
+                g.Append($"[{al}]atrim=start={F(s.SrcStart)}:end={F(s.SrcEnd)},asetpts=PTS-STARTPTS{Atempo(s.Speed)},volume={F(gameVolume)},{AudioFmt}[a{n}];\n");
+            else
+                g.Append($"anullsrc=channel_layout=stereo:sample_rate=48000,atrim=duration={F(s.OutDuration)},{AudioFmt}[a{n}];\n");
+        }
+
+        // assemblage
+        for (int n = 0; n < plan.Segs.Count; n++) g.Append($"[v{n}][a{n}]");
+        g.Append($"concat=n={plan.Segs.Count}:v=1:a=1[cv][ca];\n");
+        string baseLabel = "cv";
+        if (plan.Hold > 0.01)
+        {
+            g.Append($"[cv]tpad=stop_mode=clone:stop_duration={F(plan.Hold + 0.5)}[b0];\n");
+            baseLabel = "b0";
+        }
+        g.Append($"[ca]apad=whole_dur={F(T)}[ga];\n");
+
+        // incrustations
+        for (int k = 0; k < overlays.Count; k++)
+        {
+            var o = overlays[k];
+            double a = Math.Max(0, o.Start), b = Math.Min(T, o.End);
+            string fade = o.Fade
+                ? $",fade=t=in:st={F(a)}:d=0.3:alpha=1,fade=t=out:st={F(Math.Max(a, b - 0.3))}:d=0.3:alpha=1"
+                : "";
+            g.Append($"[{ovBase + k}:v]format=rgba{fade}[ov{k}];\n");
+            string next = $"o{k}";
+            g.Append($"[{baseLabel}][ov{k}]overlay=x={o.X}:y={o.Y}:enable='between(t,{F(a)},{F(b)})':eof_action=pass[{next}];\n");
+            baseLabel = next;
+        }
+        g.Append($"[{baseLabel}]trim=duration={F(T)},setpts=PTS-STARTPTS,format=yuv420p[vout];\n");
+
+        if (musicIndex >= 0)
+        {
+            g.Append($"[{musicIndex}:a]atrim=duration={F(T)},asetpts=PTS-STARTPTS,{AudioFmt},volume={F(musicVolume)},");
+            g.Append($"afade=t=in:st=0:d=1.5,afade=t=out:st={F(Math.Max(0, T - 2.5))}:d=2.5[mus];\n");
+            g.Append($"[ga][mus]amix=inputs=2:duration=first:dropout_transition=0:normalize=0,atrim=duration={F(T)}[aout]");
+        }
+        else g.Append($"[ga]atrim=duration={F(T)}[aout]");
+
+        args.Add("-filter_complex"); args.Add(g.ToString());
+        args.AddRange(new[] { "-map", "[vout]", "-map", "[aout]" });
+        args.AddRange(videoCodec);
+        args.AddRange(new[] { "-pix_fmt", "yuv420p", "-r", fps.ToString(CultureInfo.InvariantCulture),
+            "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-t", F(T), "-movflags", "+faststart", output });
+        return args;
+    }
+
+    /// <summary>Position horizontale (0..1) du recadrage 9:16 pour garder le repère du véhicule dans l'image.</summary>
+    public static double CropFraction(VideoClip c, double pinX)
+    {
+        double w = c.Width > 0 ? c.Width : 1920, h = c.Height > 0 ? c.Height : 1080;
+        double cw = h * 9.0 / 16.0;
+        if (w <= cw) return 0.5;
+        double x = pinX * w - cw / 2;
+        return Math.Clamp(x / (w - cw), 0, 1);
+    }
+
+    /// <summary>Position du repère (pixels) dans la vidéo finale.</summary>
+    public static (int x, int y) PinPosition(VideoClip c, bool vertical)
+    {
+        double w = c.Width > 0 ? c.Width : 1920, h = c.Height > 0 ? c.Height : 1080;
+        if (!vertical) return ((int)(c.PinX * 1920), (int)(c.PinY * 1080));
+        double cw = h * 9.0 / 16.0;
+        double x0 = (w - cw) * CropFraction(c, c.PinX);
+        double px = (c.PinX * w - x0) / cw * 1080;
+        return ((int)Math.Clamp(px, 60, 1020), (int)(c.PinY * 1920));
+    }
+
+    /// <summary>Carte plein écran (intro / fin) avec un son silencieux, aux mêmes réglages que les parties.</summary>
+    public static List<string> Card(string png, double seconds, string[] videoCodec, int fps, string output)
+    {
+        var a = new List<string>
+        {
+            "-hide_banner", "-nostdin", "-y", "-progress", "pipe:1", "-nostats",
+            "-loop", "1", "-framerate", fps.ToString(CultureInfo.InvariantCulture), "-t", F(seconds), "-i", png,
+            "-f", "lavfi", "-t", F(seconds), "-i", "anullsrc=channel_layout=stereo:sample_rate=48000",
+            "-filter_complex", $"[0:v]scale=1920:1080,setsar=1,format=yuv420p,fade=t=in:st=0:d=0.5,fade=t=out:st={F(Math.Max(0, seconds - 0.5))}:d=0.5[v]",
+            "-map", "[v]", "-map", "1:a",
+        };
+        a.AddRange(videoCodec);
+        a.AddRange(new[]
+        {
+            "-pix_fmt", "yuv420p", "-r", fps.ToString(CultureInfo.InvariantCulture),
+            "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-t", F(seconds), "-movflags", "+faststart", output
+        });
+        return a;
+    }
+
+    /// <summary>Liste pour le "concat demuxer" (chemins entre apostrophes, échappées).</summary>
+    public static string ConcatList(IEnumerable<string> files)
+        => string.Join("\n", files.Select(f => "file '" + f.Replace("\\", "/").Replace("'", "'\\''") + "'")) + "\n";
+
+    public static List<string> Concat(string listFile, string output)
+        => new() { "-hide_banner", "-nostdin", "-y", "-progress", "pipe:1", "-nostats",
+                   "-f", "concat", "-safe", "0", "-i", listFile, "-c", "copy", "-movflags", "+faststart", output };
+
+    /// <summary>Ajoute la musique sous le son du jeu (vidéo copiée sans réencodage).</summary>
+    public static List<string> AddMusic(string video, double total, string music, double musicVolume, string output)
+        => new()
+        {
+            "-hide_banner", "-nostdin", "-y", "-progress", "pipe:1", "-nostats",
+            "-i", video, "-stream_loop", "-1", "-i", music,
+            "-filter_complex",
+            $"[1:a]atrim=duration={F(total)},asetpts=PTS-STARTPTS,{AudioFmt},volume={F(musicVolume)},afade=t=in:st=0:d=2,afade=t=out:st={F(Math.Max(0, total - 4))}:d=4[mus];" +
+            $"[0:a][mus]amix=inputs=2:duration=first:dropout_transition=0:normalize=0[aout]",
+            "-map", "0:v", "-map", "[aout]", "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-ar", "48000",
+            "-movflags", "+faststart", output
+        };
+
+    public static List<string> ExtractFrame(string clip, double time, string output, int width = 1280)
+        => new() { "-hide_banner", "-nostdin", "-y", "-ss", F(Math.Max(0, time)), "-i", clip, "-frames:v", "1",
+                   "-vf", $"scale={width}:-2", "-q:v", "3", output };
+
+    /// <summary>Petites images en niveaux de gris (2 par seconde) pour repérer les changements de plan.</summary>
+    public static List<string> GrayFrames(string clip, int w = 96, int h = 54, double perSecond = 2)
+        => new() { "-hide_banner", "-nostdin", "-v", "error", "-i", clip,
+                   "-vf", $"fps={F(perSecond)},scale={w}:{h},format=gray", "-f", "rawvideo", "-pix_fmt", "gray", "-" };
+
+    public static List<string> Probe(string file)
+        => new() { "-v", "error", "-print_format", "json", "-show_streams", "-show_format", file };
+}
+
+/// <summary>Textes à publier : titre, description, chapitres, hashtags.</summary>
+public static class PublishText
+{
+    public static string ShortCaption(IList<Vehicle> vehicles, string region)
+    {
+        var v = vehicles[0];
+        string names = string.Join(" + ", vehicles.Select(x => x.Display));
+        string where = string.IsNullOrWhiteSpace(region) ? "" : $" in {region}";
+        var sb = new StringBuilder();
+        sb.AppendLine("TITLE (YouTube Shorts / TikTok):");
+        sb.AppendLine(vehicles.Count == 1
+            ? $"Where to find the {v.Display}{where} – GTA 6 Standout Vehicle"
+            : $"{vehicles.Count} GTA 6 Standout Vehicles{where}: {names}");
+        sb.AppendLine();
+        sb.AppendLine("DESCRIPTION:");
+        foreach (var x in vehicles)
+            sb.AppendLine($"📍 {x.Display} — Set: {x.Set} · Type: {x.TypeEn}{where}");
+        sb.AppendLine("Follow for every GTA 6 standout vehicle location! 🚗");
+        sb.AppendLine();
+        sb.AppendLine("#gta6 #gtavi #gta6cars #gta6standout #leonida #vicecity #gaming #shorts");
+        return sb.ToString();
+    }
+
+    public static string YouTubeDescription(string region, IList<(Vehicle v, double start)> chapters, double introLength, string channel)
+    {
+        var sb = new StringBuilder();
+        sb.AppendLine("TITLE:");
+        sb.AppendLine($"GTA 6 – All {chapters.Count} Standout Vehicles in {region} (Locations Guide)");
+        sb.AppendLine();
+        sb.AppendLine("DESCRIPTION:");
+        sb.AppendLine($"Every standout vehicle (yellow icon) in {region}, GTA 6. For each one: where it is on the map, then exactly where it is parked or hidden.");
+        if (!string.IsNullOrWhiteSpace(channel)) sb.AppendLine($"Subscribe {channel} for every region of Leonida!");
+        sb.AppendLine();
+        sb.AppendLine("CHAPTERS:");
+        sb.AppendLine("0:00 Intro");
+        int i = 1;
+        foreach (var (v, start) in chapters)
+            sb.AppendLine($"{Timeline.Stamp(start)} #{i++} {v.Display} ({v.Set})");
+        sb.AppendLine();
+        sb.AppendLine("TAGS:");
+        sb.AppendLine($"gta 6, gta vi, gta 6 cars, gta 6 standout vehicles, gta 6 rare cars, {region.ToLowerInvariant()}, leonida, gta 6 vehicle locations, gta 6 map");
+        return sb.ToString();
+    }
+}

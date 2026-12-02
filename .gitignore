@@ -5,3 +5,4 @@ Programme/
 journal.txt
 *.user
 .vs/
+tests/**/nuget.config

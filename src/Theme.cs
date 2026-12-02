@@ -59,6 +59,17 @@ public static class Theme
         catch { return new Font(fallback, size, style); }
     }
 
+    /// <summary>Famille de police (pour dessiner du texte en contour/halo dans les images de montage).</summary>
+    public static FontFamily Family(string name, string fallback = "Segoe UI")
+    {
+        var fam = Pfc.Families.FirstOrDefault(f => f.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+        if (fam != null) return fam;
+        try { return new FontFamily(fallback); } catch { return FontFamily.GenericSansSerif; }
+    }
+    public static FontFamily DisplayFamily => Family("Bebas Neue", "Impact");
+    public static FontFamily StrongFamily => Family("Barlow SemiBold", "Segoe UI Semibold");
+    public static FontFamily LabelFamily => Family("Barlow Condensed SemiBold", "Segoe UI Semibold");
+
     /// <summary>Titres (Bebas Neue, toujours en majuscules).</summary>
     public static Font Display(float size) => Make("Bebas Neue", size, FontStyle.Regular, "Segoe UI Semibold");
     public static Font Body(float size) => Make("Barlow", size, FontStyle.Regular, "Segoe UI");

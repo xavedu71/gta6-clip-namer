@@ -166,6 +166,61 @@ public sealed class ClipAnalyzer
         return res;
     }
 
+    // ---------------------------------------------------------------- montage
+    /// <summary>
+    /// Lit le texte de tout le clip, une image par seconde (pour repérer la carte et la région).
+    /// Si <paramref name="withVehicle"/>, cherche aussi le nom du véhicule (coin bas-droite agrandi en plus).
+    /// </summary>
+    public async Task<(List<OcrFrame> frames, AnalysisResult? vehicle)> ReadTimelineAsync(string path, bool withVehicle,
+        IProgress<double>? progress, CancellationToken ct)
+    {
+        var file = await StorageFile.GetFileFromPathAsync(path);
+        var clip = await MediaClip.CreateFromFileAsync(file);
+        var comp = new MediaComposition();
+        comp.Clips.Add(clip);
+        var props = clip.GetVideoEncodingProperties();
+        int w = (int)props.Width, h = (int)props.Height;
+        if (w <= 0 || h <= 0) { w = 1920; h = 1080; }
+        if (w > 3840) { h = (int)(h * 3840.0 / w); w = 3840; }
+
+        double d = clip.OriginalDuration.TotalSeconds;
+        var frames = new List<OcrFrame>();
+        var vote = new ClipVote();
+        var allText = new List<string>();
+        int n = Math.Max(1, (int)Math.Floor(d));
+        for (int i = 0; i < n; i++)
+        {
+            ct.ThrowIfCancellationRequested();
+            progress?.Report((double)i / n);
+            double t = Math.Min(d - 0.1, i + 0.5);
+            ImageStream? stream = null;
+            BitmapDecoder dec;
+            try
+            {
+                stream = await comp.GetThumbnailAsync(TimeSpan.FromSeconds(t), w, h, VideoFramePrecision.NearestFrame);
+                dec = await BitmapDecoder.CreateAsync(stream);
+            }
+            catch { stream?.Dispose(); continue; }
+            using (stream)
+            {
+                var lines = new List<string>(await OcrRegionAsync(dec, VideoRegions[0]));
+                if (withVehicle) lines.AddRange(await OcrRegionAsync(dec, VideoRegions[1]));
+                if (withVehicle) vote.Add(_matcher.MatchFrame(lines), _matcher.WordScores(lines));
+                frames.Add(new OcrFrame(t, lines));
+                if (lines.Count > 0) allText.Add($"[{TimeSpan.FromSeconds(t):mm\\:ss}] " + string.Join("  |  ", lines));
+            }
+        }
+        progress?.Report(1);
+        AnalysisResult? res = null;
+        if (withVehicle)
+        {
+            var r = vote.Result();
+            res = new AnalysisResult { Vehicle = r.Vehicle, Sure = r.Sure, Detail = r.Detail, Suggestions = r.Suggestions,
+                OcrText = string.Join(Environment.NewLine, allText) };
+        }
+        return (frames, res);
+    }
+
     // ---------------------------------------------------------------- outils
     private async Task<AnalysisResult> BuildResultAsync(ClipVote vote, List<string> allText, SoftwareBitmap? preview)
     {

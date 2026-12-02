@@ -40,6 +40,9 @@ public sealed class MainForm : Form
     readonly Label _lblInfo = new();
     readonly LinkLabel _lnkVersion = new();
     readonly WelcomePanel _welcome = new();
+    readonly Panel _renamePage = new() { Dock = DockStyle.Fill }, _videoPage = new() { Dock = DockStyle.Fill, Visible = false };
+    readonly Button _tabRename = new(), _tabVideo = new(), _btnToVideo = new();
+    VideoTab _videoTab = null!;
     readonly PictureBox _preview = new();
     readonly ComboBox _cbVehicle = new();
     readonly TextBox _txtOcr = new();
@@ -62,6 +65,29 @@ public sealed class MainForm : Form
         BuildUi();
         LoadDb();
         Shown += async (_, _) => await CheckUpdatesAsync(manual: false);
+    }
+
+    // ===================================================================== Onglets
+    void ShowTab(bool video)
+    {
+        _renamePage.Visible = !video; _videoPage.Visible = video;
+        _tabRename.BackColor = video ? Theme.Surface : Theme.Raised; _tabRename.ForeColor = video ? Muted : Accent;
+        _tabVideo.BackColor = video ? Theme.Raised : Theme.Surface; _tabVideo.ForeColor = video ? Accent : Muted;
+        (video ? (Control)_videoPage : _renamePage).BringToFront();
+    }
+
+    /// <summary>Envoie les clips (renommés de préférence) dans l'onglet Montage.</summary>
+    void SendToVideo()
+    {
+        var clips = _items.Where(i => ClipAnalyzer.IsVideo(i.Path) && i.Renamed).Select(i => i.Path).ToList();
+        if (clips.Count == 0) clips = _items.Where(i => ClipAnalyzer.IsVideo(i.Path) && i.Row.Cells["ok"].Value is true).Select(i => i.Path).ToList();
+        if (clips.Count == 0)
+        {
+            MessageBox.Show(this, "Aucun clip renommé à envoyer. Renomme d'abord tes clips, ou glisse-les directement dans l'onglet Montage vidéo.", Text);
+            return;
+        }
+        _videoTab.AddFiles(clips);
+        ShowTab(true);
     }
 
     // ===================================================================== Mises à jour
@@ -92,7 +118,13 @@ public sealed class MainForm : Form
         _lnkVersion.LinkBehavior = LinkBehavior.HoverUnderline; _lnkVersion.Margin = new Padding(0, 16, 0, 0);
         _lnkVersion.Text = $"v{Updater.CurrentText}";
         _lnkVersion.LinkClicked += async (_, _) => await CheckUpdatesAsync(manual: true);
-        header.Controls.AddRange(new Control[] { appTitle, appSub, _lnkVersion });
+        foreach (var (b, text, video) in new[] { (_tabRename, "RENOMMER", false), (_tabVideo, "MONTAGE VIDÉO", true) })
+        {
+            Theme.Style(b, text, Theme.Surface, Muted, Theme.Raised);
+            b.Font = Theme.Display(18f); b.Margin = new Padding(6, 4, 0, 0); b.Padding = new Padding(12, 0, 12, 0);
+            b.Click += (_, _) => ShowTab(video);
+        }
+        header.Controls.AddRange(new Control[] { appTitle, appSub, _tabRename, _tabVideo, _lnkVersion });
 
         var top = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 50, Padding = new Padding(12, 9, 10, 0), BackColor = Bg, WrapContents = false };
         Theme.Secondary(_btnAdd, "＋  Ajouter des fichiers…"); _btnAdd.Click += (_, _) => PickFiles();
@@ -100,11 +132,12 @@ public sealed class MainForm : Form
         Theme.Secondary(_btnRename, "✏  Renommer les cochés"); _btnRename.Click += (_, _) => RenameChecked(ask: true);
         Theme.Secondary(_btnClear, "Vider la liste"); _btnClear.Click += (_, _) => ClearList();
         Theme.Secondary(_btnDb, "Base des véhicules…"); _btnDb.Click += (_, _) => OpenDb();
+        Theme.Secondary(_btnToVideo, "🎬  Envoyer au montage"); _btnToVideo.Click += (_, _) => SendToVideo();
         _chkAuto.Text = "⚡ Tout automatique"; _chkAuto.Checked = true; _chkAuto.AutoSize = true;
         _chkAuto.ForeColor = Accent; _chkAuto.Font = Theme.BodyStrong(10.5f); _chkAuto.Margin = new Padding(6, 6, 0, 0);
         new ToolTip().SetToolTip(_chkAuto, "Analyse dès que tu déposes des fichiers et renomme tout seul ceux reconnus avec certitude.\nLes autres restent en orange/rouge pour que tu choisisses.");
         _lblInfo.AutoSize = true; _lblInfo.ForeColor = Muted; _lblInfo.Margin = new Padding(14, 8, 0, 0);
-        top.Controls.AddRange(new Control[] { _btnAdd, _btnAnalyze, _btnRename, _btnClear, _btnDb, _chkAuto, _lblInfo });
+        top.Controls.AddRange(new Control[] { _btnAdd, _btnAnalyze, _btnRename, _btnClear, _btnDb, _btnToVideo, _chkAuto, _lblInfo });
 
         // écran d'accueil (liste vide) : panorama + enseigne, on peut y déposer ou cliquer
         _welcome.AllowDrop = true; _welcome.DragEnter += OnDragEnter; _welcome.DragDrop += OnDragDrop;
@@ -184,11 +217,17 @@ public sealed class MainForm : Form
         gridHost.Controls.Add(_welcome);
         _welcome.BringToFront();
 
-        Controls.Add(gridHost);
-        Controls.Add(bottom);
-        Controls.Add(top);
+        _renamePage.Controls.Add(gridHost);
+        _renamePage.Controls.Add(bottom);
+        _renamePage.Controls.Add(top);
+        _videoTab = new VideoTab(() => _vehicles, () => _matcher);
+        _videoPage.Controls.Add(_videoTab);
+
+        Controls.Add(_renamePage);
+        Controls.Add(_videoPage);
         Controls.Add(new SunsetStrip());
         Controls.Add(header);
+        ShowTab(false);
         ShowSelected();
     }
 
@@ -219,6 +258,7 @@ public sealed class MainForm : Form
             MessageBox.Show(this, "Impossible de lire la base des véhicules :\n" + ex.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
         _matcher = new Matcher(_vehicles);
+        _videoTab?.RefreshAll();
         _cbVehicle.Items.Clear();
         _cbVehicle.Items.AddRange(_vehicles.OrderBy(v => v.Name).Cast<object>().ToArray());
         UpdateInfo();
