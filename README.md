@@ -9,7 +9,7 @@ Grand Theft Auto VI_20261201220151.mp4   →   [Set DEMOLITION DERBY][SEDAN] Wil
 Grand Theft Auto VI_20261201221530.jpg   →   [Set ULTRA-LUXE][SUPER] Progen Royal Ruby Emerus.jpg
 ```
 
-**Nouveau (v2) : atelier de montage** — à partir des mêmes clips, le logiciel fabrique les **shorts / TikTok de 1:01** (un par véhicule) et la **vidéo YouTube de toute une région** de Leonida, avec carte du jeu, repère sur le véhicule, textes en anglais, musique, chapitres et miniature.
+**Nouveau (v2) : atelier de montage** — à partir des mêmes clips, le logiciel fabrique les **shorts / TikTok de 1:01** (un par véhicule) et la **vidéo YouTube de toute une région** de Leonida, avec carte du jeu et repère posé au curseur, textes et **voix off en français et/ou en anglais**, musique, chapitres et miniature.
 
 Fini le renommage à la main des 280 véhicules à collectionner : tu glisses tes fichiers dans la fenêtre et **tout se fait tout seul**. Le logiciel lit le nom du véhicule affiché à l'écran quand tu montes dedans, retrouve son **set** et son **type** dans sa base, et renomme. Le nom final est toujours en anglais ; le jeu peut être en français ou en anglais.
 
@@ -105,7 +105,7 @@ installer/            Script de l'installateur (Inno Setup)
 
 ## Statut
 
-Version 2.0 : atelier de montage (shorts 1:01, vidéos YouTube par région). Historique complet dans [CHANGELOG.md](CHANGELOG.md). La reconnaissance des noms est testée ; la partie Windows (extraction d'images, OCR) est encore à éprouver sur de vrais clips.
+Version 2.1 : atelier de montage (shorts 1:01, vidéos YouTube par région, voix off FR/EN, grand éditeur de cadrage). Historique complet dans [CHANGELOG.md](CHANGELOG.md). La reconnaissance des noms est testée ; la partie Windows (extraction d'images, OCR) est encore à éprouver sur de vrais clips.
 
 ---
 

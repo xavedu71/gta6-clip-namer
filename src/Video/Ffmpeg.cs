@@ -185,10 +185,28 @@ public sealed class Ffmpeg
     }
 
     /// <summary>Petites images grises du clip (pour les changements de plan).</summary>
-    public async Task<byte[]> GrayFramesAsync(string clip, int w, int h, double perSecond, CancellationToken ct)
+    public Task<byte[]> GrayFramesAsync(string clip, int w, int h, double perSecond, CancellationToken ct)
+        => RawAsync(FfmpegCommands.GrayFrames(clip, w, h, perSecond), ct);
+
+    /// <summary>Petites images couleur (RVB 24 bits) du clip (pour reconnaître la carte du jeu).</summary>
+    public Task<byte[]> RgbFramesAsync(string clip, int w, int h, double perSecond, CancellationToken ct)
+        => RawAsync(FfmpegCommands.RgbFrames(clip, w, h, perSecond), ct);
+
+    /// <summary>Durée d'un fichier audio ou vidéo (secondes).</summary>
+    public async Task<double> MediaDurationAsync(string file, CancellationToken ct)
+    {
+        var psi = new ProcessStartInfo(FfprobePath) { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true };
+        foreach (var a in new[] { "-v", "error", "-show_entries", "format=duration", "-of", "default=nw=1:nk=1", file }) psi.ArgumentList.Add(a);
+        using var p = Process.Start(psi)!;
+        var txt = await p.StandardOutput.ReadToEndAsync(ct);
+        await p.WaitForExitAsync(ct);
+        return double.TryParse(txt.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var d) ? d : 0;
+    }
+
+    async Task<byte[]> RawAsync(List<string> args, CancellationToken ct)
     {
         var psi = new ProcessStartInfo(FfmpegPath) { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true };
-        foreach (var a in FfmpegCommands.GrayFrames(clip, w, h, perSecond)) psi.ArgumentList.Add(a);
+        foreach (var a in args) psi.ArgumentList.Add(a);
         using var p = Process.Start(psi)!;
         using var ms = new MemoryStream();
         var err = p.StandardError.ReadToEndAsync(ct);

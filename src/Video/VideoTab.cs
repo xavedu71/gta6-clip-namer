@@ -23,12 +23,13 @@ public sealed class VideoTab : UserControl
     readonly PictureBox _picArrival = new(), _picMap = new(), _picReveal = new();
     readonly Label _capArrival = new(), _capMap = new(), _capReveal = new();
     readonly ComboBox _cbVehicle = new(), _cbRegion = new();
-    readonly NumericUpDown _numStart = new(), _numEnd = new(), _numPin = new();
-    readonly TextBox _txtHint = new();
+    readonly NumericUpDown _numStart = new(), _numEnd = new();
+    readonly TextBox _txtHint = new(), _txtHintFr = new();
     readonly Label _lblTitle = new(), _lblSeg = new();
-    readonly Button _btnRedetect = new(), _btnOneShort = new();
+    readonly Button _btnRedetect = new(), _btnOneShort = new(), _btnBig = new();
     readonly System.Windows.Forms.Timer _thumbTimer = new() { Interval = 350 };
     bool _loading;
+    System.Media.SoundPlayer? _player;
 
     public VideoTab(Func<List<Vehicle>> vehicles, Func<Matcher> matcher)
     {
@@ -89,16 +90,19 @@ public sealed class VideoTab : UserControl
         var pics = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 3, RowCount = 2 };
         for (int i = 0; i < 3; i++) pics.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 33.3f));
         pics.RowStyles.Add(new RowStyle(SizeType.AutoSize)); pics.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        foreach (var (pic, cap, text) in new[] { (_picArrival, _capArrival, "1 · ARRIVÉE"), (_picMap, _capMap, "2 · CARTE"), (_picReveal, _capReveal, "3 · VÉHICULE (clique dessus pour placer le repère)") })
+        foreach (var (pic, cap, text) in new[] { (_picArrival, _capArrival, "1 · ARRIVÉE"), (_picMap, _capMap, "2 · CARTE · clic = repère"), (_picReveal, _capReveal, "3 · VÉHICULE · clic = cadrage") })
         {
             cap.Text = text; cap.AutoSize = true; cap.ForeColor = Theme.Gold; cap.Font = Theme.Label(10.5f); cap.Margin = new Padding(4, 2, 4, 2);
             pic.Dock = DockStyle.Fill; pic.SizeMode = PictureBoxSizeMode.Zoom; pic.BackColor = Color.Black; pic.Margin = new Padding(4);
         }
         pics.Controls.Add(_capArrival, 0, 0); pics.Controls.Add(_capMap, 1, 0); pics.Controls.Add(_capReveal, 2, 0);
         pics.Controls.Add(_picArrival, 0, 1); pics.Controls.Add(_picMap, 1, 1); pics.Controls.Add(_picReveal, 2, 1);
-        _picReveal.Cursor = Cursors.Cross;
-        _picReveal.MouseClick += (_, e) => PlacePin(e.Location);
-        _picReveal.Paint += (_, e) => DrawPinMarker(e.Graphics);
+        _picMap.Cursor = Cursors.Cross; _picReveal.Cursor = Cursors.Cross;
+        _picMap.MouseClick += (_, e) => { if (e.Button == MouseButtons.Left && e.Clicks == 1) PlaceOnPreview(_picMap, e.Location, map: true); };
+        _picReveal.MouseClick += (_, e) => { if (e.Button == MouseButtons.Left && e.Clicks == 1) PlaceOnPreview(_picReveal, e.Location, map: false); };
+        _picMap.Paint += (_, e) => { if (Current is VideoClip c && _picMap.Image != null) FramingEditor.DrawMapGuides(e.Graphics, ImageRect(_picMap), c, small: true); };
+        _picReveal.Paint += (_, e) => { if (Current is VideoClip c && _picReveal.Image != null) FramingEditor.DrawVehicleGuides(e.Graphics, ImageRect(_picReveal), c); };
+        foreach (var pb in new[] { _picArrival, _picMap, _picReveal }) { var me = pb; me.DoubleClick += (_, _) => OpenBigEditor(me == _picReveal); }
 
         var right = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, Padding = new Padding(10, 0, 0, 0) };
         right.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize)); right.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
@@ -113,7 +117,7 @@ public sealed class VideoTab : UserControl
         _cbVehicle.SelectedIndexChanged += (_, _) => { if (!_loading && Current is VideoClip c && _cbVehicle.SelectedItem is Vehicle v) { c.VehicleName = v.Name; ApplyRegionMemory(c); Changed(c); } };
         _cbRegion.DropDownStyle = ComboBoxStyle.DropDownList; _cbRegion.Items.AddRange(Regions.All); _cbRegion.Dock = DockStyle.Fill;
         _cbRegion.SelectedIndexChanged += (_, _) => { if (!_loading && Current is VideoClip c && _cbRegion.SelectedItem is string r) { c.Region = r; if (c.VehicleName.Length > 0) _proj.VehicleRegions[c.VehicleName] = r; Changed(c); } };
-        foreach (var n in new[] { _numStart, _numEnd, _numPin })
+        foreach (var n in new[] { _numStart, _numEnd })
         {
             n.DecimalPlaces = 1; n.Increment = 0.5M; n.Minimum = 0; n.Maximum = 36000; n.Width = 90; n.Font = Theme.Body(11f);
             n.ValueChanged += (_, _) => OnTimeChanged();
@@ -124,20 +128,21 @@ public sealed class VideoTab : UserControl
             new Label { Text = "s", AutoSize = true, ForeColor = Muted, Margin = new Padding(4, 7, 0, 0) } });
         _txtHint.Dock = DockStyle.Fill; _txtHint.Font = Theme.Body(11f); _txtHint.PlaceholderText = "ex : Inside the parking garage, level 2";
         _txtHint.TextChanged += (_, _) => { if (!_loading && Current is VideoClip c) { c.Hint = _txtHint.Text; _proj.Save(); } };
+        _txtHintFr.Dock = DockStyle.Fill; _txtHintFr.Font = Theme.Body(11f); _txtHintFr.PlaceholderText = "ex : Dans le parking derrière le motel, niveau 2";
+        _txtHintFr.TextChanged += (_, _) => { if (!_loading && Current is VideoClip c) { c.HintFr = _txtHintFr.Text; _proj.Save(); } };
+        Theme.Secondary(_btnBig, "🔍 Ajuster en grand"); _btnBig.Click += (_, _) => OpenBigEditor(false);
         Theme.Secondary(_btnRedetect, "↺ Re-détecter la carte"); _btnRedetect.Click += async (_, _) => { if (Current is VideoClip c) { c.Analyzed = false; await AnalyzeOrStop(only: c); } };
         Theme.Secondary(_btnOneShort, "🎬 Short de ce véhicule"); _btnOneShort.Click += async (_, _) => { if (Current is VideoClip c) await BuildShortsAsync(false, new List<VideoClip> { c }); };
         var btns = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new Padding(0, 8, 0, 0) };
-        btns.Controls.AddRange(new Control[] { _btnRedetect, _btnOneShort });
+        btns.Controls.AddRange(new Control[] { _btnBig, _btnRedetect, _btnOneShort });
 
         int row = 2;
         void AddRow(string label, Control c) { right.Controls.Add(L(label), 0, row); right.Controls.Add(c, 1, row); row++; }
         AddRow("Véhicule", _cbVehicle);
         AddRow("Région", _cbRegion);
         AddRow("Carte (s)", times);
-        var pinRow = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new Padding(0) };
-        pinRow.Controls.AddRange(new Control[] { _numPin, new Label { Text = "s  (image où tu montres le véhicule)", AutoSize = true, ForeColor = Muted, Margin = new Padding(6, 7, 0, 0) } });
-        AddRow("Repère à", pinRow);
         AddRow("Indice (EN)", _txtHint);
+        AddRow("Indice (FR)", _txtHintFr);
         right.Controls.Add(btns, 1, row);
 
         bottom.Controls.Add(pics, 0, 0); bottom.Controls.Add(right, 1, 0);
@@ -266,7 +271,7 @@ public sealed class VideoTab : UserControl
 
     void SetDetailEnabled(bool on)
     {
-        foreach (var c in new Control[] { _cbVehicle, _cbRegion, _numStart, _numEnd, _numPin, _txtHint, _btnRedetect, _btnOneShort }) c.Enabled = on;
+        foreach (var c in new Control[] { _cbVehicle, _cbRegion, _numStart, _numEnd, _txtHint, _txtHintFr, _btnBig, _btnRedetect, _btnOneShort }) c.Enabled = on;
     }
 
     void ShowSelected()
@@ -288,11 +293,11 @@ public sealed class VideoTab : UserControl
             if (v == null) _cbVehicle.Text = "";
             _cbRegion.SelectedItem = Regions.All.Contains(c.Region) ? c.Region : null;
             decimal max = (decimal)Math.Max(1, c.Duration > 0 ? c.Duration : 36000);
-            foreach (var n in new[] { _numStart, _numEnd, _numPin }) n.Maximum = max;
+            foreach (var n in new[] { _numStart, _numEnd }) n.Maximum = max;
             _numStart.Value = Clamp((decimal)Math.Max(0, c.MapStart), max);
             _numEnd.Value = Clamp((decimal)Math.Max(0, c.MapEnd), max);
-            _numPin.Value = Clamp((decimal)Math.Max(0, c.HasSegments ? c.EffectivePinTime : 0), max);
             _txtHint.Text = c.Hint;
+            _txtHintFr.Text = c.HintFr;
             UpdateSegLabel(c);
         }
         finally { _loading = false; }
@@ -313,7 +318,6 @@ public sealed class VideoTab : UserControl
         if (_loading || Current is not VideoClip c) return;
         c.MapStart = (double)_numStart.Value;
         c.MapEnd = Math.Max(c.MapStart + 0.5, (double)_numEnd.Value);
-        c.PinTime = (double)_numPin.Value;
         c.SegmentsSure = true;   // réglé à la main
         Changed(c);
         _thumbTimer.Stop(); _thumbTimer.Start();
@@ -326,7 +330,7 @@ public sealed class VideoTab : UserControl
     {
         if (Current is not VideoClip c || !c.HasSegments) return;
         if (!await EnsureFfmpegAsync(ask: false)) return;
-        var times = new[] { Math.Max(0, c.MapStart - 1.0), Math.Min(c.MapEnd - 0.5, c.MapStart + Math.Min(3, (c.MapEnd - c.MapStart) / 2)), c.EffectivePinTime };
+        var times = new[] { Math.Max(0, c.MapStart - 1.0), Math.Min(c.MapEnd - 0.5, c.MapStart + Math.Min(3, (c.MapEnd - c.MapStart) / 2)), c.VehicleShotTime };
         var pics = new[] { _picArrival, _picMap, _picReveal };
         for (int i = 0; i < 3; i++)
         {
@@ -345,44 +349,33 @@ public sealed class VideoTab : UserControl
             }
             catch { }
         }
-        _picReveal.Invalidate();
+        _picMap.Invalidate(); _picReveal.Invalidate();
     }
 
-    RectangleF ImageRect(PictureBox p)
-    {
-        if (p.Image == null) return RectangleF.Empty;
-        float s = Math.Min((float)p.Width / p.Image.Width, (float)p.Height / p.Image.Height);
-        float w = p.Image.Width * s, h = p.Image.Height * s;
-        return new RectangleF((p.Width - w) / 2, (p.Height - h) / 2, w, h);
-    }
+    static RectangleF ImageRect(PictureBox p) => FramingEditor.ImageRect(p);
 
-    void PlacePin(Point pt)
+    void PlaceOnPreview(PictureBox pb, Point pt, bool map)
     {
-        if (Current is not VideoClip c || _picReveal.Image == null) return;
-        var r = ImageRect(_picReveal);
+        if (Current is not VideoClip c || pb.Image == null) return;
+        var r = ImageRect(pb);
         if (!r.Contains(pt)) return;
-        c.PinX = (pt.X - r.X) / r.Width; c.PinY = (pt.Y - r.Y) / r.Height;
-        c.PinTime = (double)_numPin.Value;
+        double fx = (pt.X - r.X) / r.Width, fy = (pt.Y - r.Y) / r.Height;
+        if (map) { c.PinX = fx; c.PinY = fy; } else c.FocusX = fx;
         Changed(c);
-        _picReveal.Invalidate();
+        pb.Invalidate();
     }
 
-    void DrawPinMarker(Graphics g)
+    async void OpenBigEditor(bool vehicle)
     {
-        if (Current is not VideoClip c || _picReveal.Image == null) return;
-        var r = ImageRect(_picReveal);
-        float x = r.X + (float)c.PinX * r.Width, y = r.Y + (float)c.PinY * r.Height;
-        g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-        using var pen = new Pen(Theme.Gold, 3);
-        g.DrawEllipse(pen, x - 14, y - 14, 28, 28);
-        using var pink = new Pen(Theme.Pink, 3);
-        g.DrawLine(pink, x, y - 40, x, y - 18);
-        // zone gardée dans le short vertical (recadrage 9:16)
-        double cw = c.Height > 0 ? c.Height * 9.0 / 16.0 / Math.Max(1, c.Width) : 0.316;
-        float fx = (float)FfmpegCommands.CropFraction(c, c.PinX);
-        float left = r.X + (float)((1 - cw) * fx) * r.Width, width = (float)cw * r.Width;
-        using var dash = new Pen(Color.FromArgb(160, Theme.Ink), 1) { DashStyle = System.Drawing.Drawing2D.DashStyle.Dash };
-        g.DrawRectangle(dash, left, r.Y, width, r.Height - 1);
+        if (Current is not VideoClip c || !c.HasSegments) return;
+        if (!await EnsureFfmpegAsync()) return;
+        using var f = new FramingEditor(c, _ff!, vehicle);
+        if (f.ShowDialog(this) == DialogResult.OK)
+        {
+            c.SegmentsSure = true;
+            Changed(c);
+            ShowSelected();
+        }
     }
 
     // ===================================================================== moteur vidéo
@@ -411,9 +404,33 @@ public sealed class VideoTab : UserControl
         }
     }
 
+    /// <summary>Installe le moteur de voix (une fois) si une voix off est cochée dans les réglages.</summary>
+    async Task<bool> EnsureVoicesAsync()
+    {
+        var s = _proj.Settings;
+        if (!s.VoiceFr && !s.VoiceEn) return true;
+        if (Voices.Installed) return true;
+        if (MessageBox.Show(this, "La voix off utilise les voix gratuites de Microsoft Edge (outil libre edge-tts).\n" +
+                "Un petit Python portable + edge-tts (environ 30 Mo) va être téléchargé une seule fois dans ton profil.\n\nInstaller maintenant ?",
+                "Voix off", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return false;
+        try
+        {
+            var prog = new Progress<(double p, string label)>(x => { _bar.Value = (int)(Math.Clamp(x.p, 0, 1) * 1000); _status.Text = x.label; });
+            await Task.Run(() => Voices.InstallAsync(prog, CancellationToken.None));
+            _bar.Value = 0;
+            return true;
+        }
+        catch (Exception ex)
+        {
+            _bar.Value = 0;
+            MessageBox.Show(this, ex.Message, "Voix off", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            return false;
+        }
+    }
+
     void Busy(bool on, string label = "")
     {
-        foreach (var b in new Control[] { _btnAdd, _btnShorts, _btnRegion, _btnSettings, _btnRemove, _btnRedetect, _btnOneShort }) b.Enabled = !on;
+        foreach (var b in new Control[] { _btnAdd, _btnShorts, _btnRegion, _btnSettings, _btnRemove, _btnRedetect, _btnOneShort, _btnBig }) b.Enabled = !on;
         _btnAnalyze.Text = on ? "⏹  Arrêter" : "🔍  Analyser";
         if (!on) { _bar.Value = 0; }
         if (label.Length > 0) _status.Text = label;
@@ -445,11 +462,13 @@ public sealed class VideoTab : UserControl
                 await _ff!.ProbeAsync(c, tok);
                 var raw = await _ff.GrayFramesAsync(c.Path, 96, 54, 2, tok);
                 var (times, diffs) = SegmentDetector.Diffs(raw, 96, 54, 2);
+                var rgb = await _ff.RgbFramesAsync(c.Path, 64, 36, 4, tok);
+                var colors = SegmentDetector.MapColorScores(rgb, 64, 36);
                 bool needVehicle = FindVehicle(c.VehicleName) == null;
                 var (frames, veh) = await Task.Run(() => analyzer.ReadTimelineAsync(c.Path, needVehicle, prog, tok));
-                var seg = SegmentDetector.Detect(c.Duration, times, diffs, frames);
+                var seg = SegmentDetector.Detect(c.Duration, times, diffs, frames, colors, 4);
                 c.MapStart = Math.Round(seg.MapStart, 1); c.MapEnd = Math.Round(seg.MapEnd, 1); c.SegmentsSure = seg.Sure;
-                c.PinTime = -1;
+                c.PinTime = -1; c.PinX = 0.5; c.PinY = 0.5;   // curseur du jeu : centre de l'écran
                 if (needVehicle && veh?.Vehicle != null) c.VehicleName = veh.Vehicle.Name;
                 ApplyRegionMemory(c);
                 if (string.IsNullOrWhiteSpace(c.Region) && seg.Region != null) c.Region = seg.Region;
@@ -480,6 +499,7 @@ public sealed class VideoTab : UserControl
         if (combine && (list.Count < 2 || list.Count > 3)) { MessageBox.Show(this, "Pour un short à plusieurs véhicules, coche 2 ou 3 clips."); return; }
         if (!await EnsureFfmpegAsync()) return;
 
+        if (!await EnsureVoicesAsync()) return;
         var builder = new VideoBuilder(_ff!, _proj.Settings, FindVehicle);
         if (builder.PickMusic() == null &&
             MessageBox.Show(this, "Aucune musique trouvée (Réglages → dossier musique).\nContinuer avec le son du jeu seulement ?", "Montage vidéo",
@@ -500,9 +520,9 @@ public sealed class VideoTab : UserControl
                 var prog = new Progress<double>(p => _bar.Value = (int)(Math.Clamp(p, 0, 1) * 1000));
                 try
                 {
-                    var file = await Task.Run(() => builder.BuildShortAsync(g, prog, _cts.Token));
-                    made.Add(file);
-                    foreach (var c in g) { c.ShortStatus = "✔ " + DateTime.Now.ToString("dd/MM HH:mm"); c.ShortPath = file; Changed(c); }
+                    var files = await Task.Run(() => builder.BuildShortAsync(g, prog, _cts.Token));
+                    made.AddRange(files);
+                    foreach (var c in g) { c.ShortStatus = "✔ " + DateTime.Now.ToString("dd/MM HH:mm") + (files.Count > 1 ? $" ({files.Count} langues)" : ""); c.ShortPath = files[0]; Changed(c); }
                 }
                 catch (OperationCanceledException) { foreach (var c in g) { c.ShortStatus = ""; Changed(c); } throw; }
                 catch (Exception ex) { foreach (var c in g) { c.ShortStatus = "✖ erreur"; Changed(c); } Log(ex); }
@@ -528,6 +548,7 @@ public sealed class VideoTab : UserControl
                 "Vidéo YouTube", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
         if (!await EnsureFfmpegAsync()) return;
 
+        if (!await EnsureVoicesAsync()) return;
         var builder = new VideoBuilder(_ff!, _proj.Settings, FindVehicle);
         _cts = new CancellationTokenSource();
         Busy(true, $"Vidéo YouTube {region} : {clips.Count} véhicule(s)… (encodeur {_ff!.EncoderName})");
@@ -535,8 +556,8 @@ public sealed class VideoTab : UserControl
         {
             var prog = new Progress<double>(p => _bar.Value = (int)(Math.Clamp(p, 0, 1) * 1000));
             var res = await Task.Run(() => builder.BuildRegionAsync(region, clips, prog, _cts.Token));
-            _status.Text = $"Vidéo YouTube créée ({Timeline.Stamp(res.Duration)}) + description avec chapitres + miniature.";
-            OpenFolder(Path.GetDirectoryName(res.Video));
+            _status.Text = $"{res.Count} vidéo(s) YouTube créée(s) ({Timeline.Stamp(res[0].Duration)}) + description avec chapitres + miniature.";
+            OpenFolder(Path.GetDirectoryName(res[0].Video));
         }
         catch (OperationCanceledException) { _status.Text = "Création arrêtée."; }
         catch (Exception ex) { Log(ex); }
@@ -567,7 +588,7 @@ public sealed class VideoTab : UserControl
         using var f = new Form
         {
             Text = "Réglages du montage", StartPosition = FormStartPosition.CenterParent, FormBorderStyle = FormBorderStyle.FixedDialog,
-            MaximizeBox = false, MinimizeBox = false, ClientSize = new Size(640, 400), BackColor = Bg, ForeColor = Fg, Font = Theme.Body(10.5f),
+            MaximizeBox = false, MinimizeBox = false, ClientSize = new Size(720, 520), BackColor = Bg, ForeColor = Fg, Font = Theme.Body(10.5f),
             Icon = Theme.LoadIcon()
         };
         var t = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 3, Padding = new Padding(16) };
@@ -601,6 +622,23 @@ public sealed class VideoTab : UserControl
         t.Controls.Add(new Label { Text = "Véhicules à trouver", AutoSize = true, Margin = new Padding(0, 8, 10, 0) }, 0, row); t.Controls.Add(total, 1, row); row++;
         var dur = new NumericUpDown { Minimum = 15, Maximum = 180, DecimalPlaces = 1, Increment = 0.5M, Value = (decimal)Math.Clamp(s.ShortSeconds, 15, 180), Width = 90 };
         t.Controls.Add(new Label { Text = "Durée des shorts (s)", AutoSize = true, Margin = new Padding(0, 8, 10, 0) }, 0, row); t.Controls.Add(dur, 1, row); row++;
+        // ---- voix off
+        (CheckBox cb, ComboBox combo) VoiceRow(string label, bool on, Lang lang, string current)
+        {
+            var cb = new CheckBox { Text = label, Checked = on, AutoSize = true, Margin = new Padding(0, 8, 10, 0), ForeColor = Fg };
+            var combo = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Fill, BackColor = Theme.Raised, ForeColor = Fg };
+            combo.Items.AddRange(Voices.All.Where(v => v.Lang == lang).Cast<object>().ToArray());
+            combo.SelectedItem = Voices.All.FirstOrDefault(v => v.Id == current) ?? combo.Items[0];
+            var play = new Button(); Theme.Secondary(play, "▶ Écouter");
+            play.Click += async (_, _) => await PreviewVoiceAsync(f, play, ((VoiceOption)combo.SelectedItem!).Id, lang);
+            t.Controls.Add(cb, 0, row); t.Controls.Add(combo, 1, row); t.Controls.Add(play, 2, row); row++;
+            return (cb, combo);
+        }
+        var voiceTitle = new Label { Text = "VOIX OFF — rien de coché : pas de voix  •  les deux : une vidéo FR + une vidéo EN", AutoSize = true, ForeColor = Theme.Gold, Font = Theme.Label(11f), Margin = new Padding(0, 14, 0, 2) };
+        t.Controls.Add(voiceTitle, 0, row); t.SetColumnSpan(voiceTitle, 3); row++;
+        var (vFr, vFrCombo) = VoiceRow("Voix française", s.VoiceFr, Lang.Fr, s.VoiceIdFr);
+        var (vEn, vEnCombo) = VoiceRow("Voix anglaise", s.VoiceEn, Lang.En, s.VoiceIdEn);
+
         var ok = new Button(); Theme.Primary(ok, "Enregistrer"); ok.DialogResult = DialogResult.OK;
         t.Controls.Add(ok, 1, row);
         f.Controls.Add(t); f.AcceptButton = ok;
@@ -608,7 +646,39 @@ public sealed class VideoTab : UserControl
         s.OutputDir = outDir.Text.Trim(); s.MusicDir = musicDir.Text.Trim();
         s.GameVolume = game.Value / 100.0; s.MusicVolume = music.Value / 100.0;
         s.Channel = chan.Text.Trim(); s.TotalVehicles = (int)total.Value; s.ShortSeconds = (double)dur.Value;
+        s.VoiceFr = vFr.Checked; s.VoiceEn = vEn.Checked;
+        s.VoiceIdFr = ((VoiceOption)vFrCombo.SelectedItem!).Id; s.VoiceIdEn = ((VoiceOption)vEnCombo.SelectedItem!).Id;
         _proj.Save();
         _status.Text = "Réglages enregistrés.";
+    }
+
+    /// <summary>Fait écouter une voix (phrase d'exemple).</summary>
+    async Task PreviewVoiceAsync(Form owner, Button btn, string voiceId, Lang lang)
+    {
+        if (!Voices.Installed)
+        {
+            if (MessageBox.Show(owner, "Pour écouter les voix, le moteur de voix (≈ 30 Mo, gratuit) doit être téléchargé une fois.\n\nInstaller maintenant ?",
+                    "Voix off", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+        }
+        string old = btn.Text;
+        btn.Enabled = false; btn.Text = "…";
+        try
+        {
+            if (!Voices.Installed)
+                await Task.Run(() => Voices.InstallAsync(new Progress<(double p, string label)>(x => btn.Text = $"{x.p:P0}"), CancellationToken.None));
+            var file = Path.Combine(Path.GetTempPath(), "GtaClipNamer", $"apercu-{voiceId}.mp3");
+            await new Voices().SynthesizeAsync(voiceId, Voices.SampleText(lang), file, CancellationToken.None);
+            var ff = _ff ?? Ffmpeg.Find();
+            if (ff != null)
+            {
+                // lecture directe dans l'appli (sans ouvrir de lecteur)
+                var wav = Path.ChangeExtension(file, ".wav");
+                await ff.RunAsync(new List<string> { "-hide_banner", "-nostdin", "-v", "error", "-y", "-i", file, "-ar", "44100", "-ac", "1", wav }, null, 0, CancellationToken.None);
+                if (File.Exists(wav)) { _player?.Stop(); _player = new System.Media.SoundPlayer(wav); _player.Play(); return; }
+            }
+            Process.Start(new ProcessStartInfo(file) { UseShellExecute = true });
+        }
+        catch (Exception ex) { MessageBox.Show(owner, ex.Message, "Voix off", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
+        finally { btn.Enabled = true; btn.Text = old; }
     }
 }

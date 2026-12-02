@@ -11,6 +11,9 @@ namespace GtaClipNamer;
 /// </summary>
 public static class OverlayRenderer
 {
+    /// <summary>Langue des textes incrustés (réglée par VideoBuilder avant chaque vidéo).</summary>
+    public static Txt T = Txt.En;
+
     // ------------------------------------------------------------------ outils de dessin
     static Bitmap Canvas(int w, int h, out Graphics g)
     {
@@ -121,11 +124,11 @@ public static class OverlayRenderer
         Shade(g, new RectangleF(0, 0, 1080, 760), fromTop: true, alpha: 235);
         SunsetBar(g, new RectangleF(0, 0, 1080, 12));
         float y = 90;
-        y += Text(g, "WHERE TO FIND THE", Theme.DisplayFamily, 84, new RectangleF(50, y, 980, 100), Theme.Ink, outline: 5) + 14;
+        y += Text(g, T.WhereToFind, Theme.DisplayFamily, 84, new RectangleF(50, y, 980, 100), Theme.Ink, outline: 5) + 14;
         y += Text(g, Up(v.Display), Theme.DisplayFamily, 150, new RectangleF(40, y, 1000, 330), Theme.Gold, glow: Theme.Orange, outline: 8, minSize: 70) + 34;
-        Pill(g, "SET: " + Up(v.Set), Theme.LabelFamily, 44, new PointF(540, y + 30), Theme.Pink, Theme.OnAccent);
+        Pill(g, T.Set + ": " + Up(v.Set), Theme.LabelFamily, 44, new PointF(540, y + 30), Theme.Pink, Theme.OnAccent);
         if (!string.IsNullOrWhiteSpace(region))
-            Text(g, "IN " + Up(region), Theme.LabelFamily, 46, new RectangleF(50, y + 80, 980, 70), Theme.Ink, outline: 4);
+            Text(g, T.In + " " + Up(region), Theme.LabelFamily, 46, new RectangleF(50, y + 80, 980, 70), Theme.Ink, outline: 4);
         return Save(bmp, g, path);
     }
 
@@ -133,11 +136,11 @@ public static class OverlayRenderer
     public static string ShortMap(string region, bool replay, string path)
     {
         var bmp = Canvas(1080, 1920, out var g);
-        Text(g, replay ? "ONE MORE LOOK AT THE MAP" : "LOCATION ON THE MAP", Theme.DisplayFamily, 78, new RectangleF(40, 150, 1000, 110), Theme.Ink, glow: Theme.Pink, outline: 5);
+        Text(g, replay ? T.OneMoreLook : T.LocationOnMap, Theme.DisplayFamily, 78, new RectangleF(40, 150, 1000, 110), Theme.Ink, glow: Theme.Pink, outline: 5);
         if (!string.IsNullOrWhiteSpace(region))
             Text(g, Up(region), Theme.DisplayFamily, 110, new RectangleF(40, 255, 1000, 140), Theme.Gold, glow: Theme.Orange, outline: 6);
         SunsetBar(g, new RectangleF(0, 1508, 1080, 8));
-        Text(g, "Follow the marker on the map", Theme.StrongFamily, 46, new RectangleF(60, 1560, 960, 80), Theme.Ink, outline: 4);
+        Text(g, T.FollowMarker, Theme.StrongFamily, 46, new RectangleF(60, 1560, 960, 80), Theme.Ink, outline: 4);
         return Save(bmp, g, path);
     }
 
@@ -146,7 +149,7 @@ public static class OverlayRenderer
     {
         var bmp = Canvas(1080, 1920, out var g);
         Shade(g, new RectangleF(0, 0, 1080, 420), fromTop: true, alpha: 170);
-        Text(g, replay ? "ONE MORE TIME" : "HERE IT IS!", Theme.DisplayFamily, 150, new RectangleF(40, 110, 1000, 190), Theme.Pink, glow: Theme.Pink, outline: 8);
+        Text(g, replay ? T.OneMoreTime : T.HereItIs, Theme.DisplayFamily, 150, new RectangleF(40, 110, 1000, 190), Theme.Pink, glow: Theme.Pink, outline: 8);
         DrawHintPanel(g, hint, new RectangleF(60, 1500, 960, 300), 52);
         return Save(bmp, g, path);
     }
@@ -205,8 +208,8 @@ public static class OverlayRenderer
         using (var br = new SolidBrush(Color.FromArgb(185, Theme.Bg))) g.FillRectangle(br, 0, 0, 1080, 1920);
         SunsetBar(g, new RectangleF(0, 560, 1080, 12));
         float y = 620;
-        y += Text(g, "FOLLOW", Theme.DisplayFamily, 190, new RectangleF(40, y, 1000, 210), Theme.Pink, glow: Theme.Pink, outline: 8) + 10;
-        y += Text(g, $"FOR ALL {total} STANDOUT VEHICLES", Theme.DisplayFamily, 92, new RectangleF(40, y, 1000, 220), Theme.Ink, outline: 6) + 40;
+        y += Text(g, T.Follow, Theme.DisplayFamily, 190, new RectangleF(40, y, 1000, 210), Theme.Pink, glow: Theme.Pink, outline: 8) + 10;
+        y += Text(g, T.ForAllStandout(total), Theme.DisplayFamily, 92, new RectangleF(40, y, 1000, 220), Theme.Ink, outline: 6) + 40;
         foreach (var v in vehicles.Take(3))
             y += Text(g, Up(v.Display) + "  ·  " + Up(v.Set), Theme.LabelFamily, 46, new RectangleF(40, y, 1000, 70), Theme.Gold, outline: 4) + 14;
         if (!string.IsNullOrWhiteSpace(channel))
@@ -224,7 +227,7 @@ public static class OverlayRenderer
         SunsetBar(g, new RectangleF(80, 788, 520, 8));
         Text(g, $"#{number} / {count}", Theme.DisplayFamily, 84, new RectangleF(80, 690, 900, 100), Theme.Pink, StringAlignment.Near, glow: Theme.Pink, outline: 5);
         Text(g, Up(v.Display), Theme.DisplayFamily, 130, new RectangleF(76, 808, 1700, 150), Theme.Gold, StringAlignment.Near, glow: Theme.Orange, outline: 7, wrap: false, minSize: 60);
-        Text(g, $"SET: {Up(v.Set)}   •   {Up(v.TypeEn)}   •   {Up(region)}", Theme.LabelFamily, 46, new RectangleF(82, 960, 1700, 70), Theme.Ink, StringAlignment.Near, outline: 4, wrap: false);
+        Text(g, $"{T.Set}: {Up(v.Set)}   •   {Up(T.Lang == Lang.Fr ? v.TypeFr : v.TypeEn)}   •   {Up(region)}", Theme.LabelFamily, 46, new RectangleF(82, 960, 1700, 70), Theme.Ink, StringAlignment.Near, outline: 4, wrap: false);
         return Save(bmp, g, path);
     }
 
@@ -240,7 +243,7 @@ public static class OverlayRenderer
         using (var p = Theme.Rounded(r, 18)) using (var br = new SolidBrush(Color.FromArgb(205, Theme.Bg))) g.FillPath(br, p);
         SunsetBar(g, new RectangleF(40, 1032, w, 8));
         Text(g, name, Theme.DisplayFamily, 54, new RectangleF(64, 938, w - 40, 64), Theme.Gold, StringAlignment.Near, outline: 0, wrap: false, minSize: 26);
-        Text(g, "SET: " + Up(v.Set), Theme.LabelFamily, 30, new RectangleF(66, 994, w - 40, 40), Theme.Muted, StringAlignment.Near, outline: 0, wrap: false);
+        Text(g, T.Set + ": " + Up(v.Set), Theme.LabelFamily, 30, new RectangleF(66, 994, w - 40, 40), Theme.Muted, StringAlignment.Near, outline: 0, wrap: false);
         return Save(bmp, g, path);
     }
 
@@ -248,7 +251,7 @@ public static class OverlayRenderer
     public static string WideReveal(string hint, string path)
     {
         var bmp = Canvas(1920, 1080, out var g);
-        Text(g, "HERE IT IS!", Theme.DisplayFamily, 120, new RectangleF(100, 60, 1720, 150), Theme.Pink, glow: Theme.Pink, outline: 7);
+        Text(g, T.HereItIs, Theme.DisplayFamily, 120, new RectangleF(100, 60, 1720, 150), Theme.Pink, glow: Theme.Pink, outline: 7);
         DrawHintPanel(g, hint, new RectangleF(860, 760, 1000, 260), 44);
         return Save(bmp, g, path);
     }
@@ -272,21 +275,21 @@ public static class OverlayRenderer
     public static string IntroCard(string region, int count, string path)
     {
         var bmp = Backdrop(out var g);
-        Text(g, "GTA 6  •  STANDOUT VEHICLES", Theme.LabelFamily, 54, new RectangleF(100, 210, 1720, 80), Theme.Pink, outline: 4);
-        Text(g, $"ALL {count} IN", Theme.DisplayFamily, 120, new RectangleF(100, 290, 1720, 150), Theme.Ink, glow: Theme.Pink, outline: 7);
+        Text(g, T.GtaStandout, Theme.LabelFamily, 54, new RectangleF(100, 210, 1720, 80), Theme.Pink, outline: 4);
+        Text(g, T.AllNIn(count), Theme.DisplayFamily, 120, new RectangleF(100, 290, 1720, 150), Theme.Ink, glow: Theme.Pink, outline: 7);
         Text(g, Up(region), Theme.DisplayFamily, 230, new RectangleF(60, 420, 1800, 260), Theme.Gold, glow: Theme.Orange, outline: 9, minSize: 80);
         SunsetBar(g, new RectangleF(660, 700, 600, 10));
-        Text(g, "Map location + exact spot for every vehicle", Theme.StrongFamily, 46, new RectangleF(100, 740, 1720, 70), Theme.Ink, outline: 4);
+        Text(g, T.MapPlusSpot, Theme.StrongFamily, 46, new RectangleF(100, 740, 1720, 70), Theme.Ink, outline: 4);
         return Save(bmp, g, path);
     }
 
     public static string OutroCard(string region, string channel, int total, string path)
     {
         var bmp = Backdrop(out var g);
-        Text(g, "SUBSCRIBE", Theme.DisplayFamily, 210, new RectangleF(60, 230, 1800, 240), Theme.Pink, glow: Theme.Pink, outline: 9);
-        Text(g, $"FOR EVERY REGION OF LEONIDA  •  ALL {total} STANDOUT VEHICLES", Theme.DisplayFamily, 70, new RectangleF(100, 480, 1720, 100), Theme.Ink, outline: 6);
+        Text(g, T.Subscribe, Theme.DisplayFamily, 210, new RectangleF(60, 230, 1800, 240), Theme.Pink, glow: Theme.Pink, outline: 9);
+        Text(g, T.ForEveryRegion(total), Theme.DisplayFamily, 70, new RectangleF(100, 480, 1720, 100), Theme.Ink, outline: 6);
         SunsetBar(g, new RectangleF(660, 600, 600, 10));
-        Text(g, "A Short for each vehicle on the channel", Theme.StrongFamily, 46, new RectangleF(100, 640, 1720, 70), Theme.Gold, outline: 4);
+        Text(g, T.ShortForEach, Theme.StrongFamily, 46, new RectangleF(100, 640, 1720, 70), Theme.Gold, outline: 4);
         if (!string.IsNullOrWhiteSpace(channel))
             Text(g, channel, Theme.StrongFamily, 60, new RectangleF(100, 760, 1720, 90), Theme.Ink, outline: 4);
         return Save(bmp, g, path);
@@ -310,7 +313,7 @@ public static class OverlayRenderer
             using (var br = new LinearGradientBrush(new RectangleF(0, 0, 820, 720), Color.FromArgb(235, Theme.Bg), Color.FromArgb(0, Theme.Bg), LinearGradientMode.Horizontal))
                 g.FillRectangle(br, 0, 0, 820, 720);
             Text(g, "GTA 6", Theme.DisplayFamily, 90, new RectangleF(50, 60, 700, 100), Theme.Pink, StringAlignment.Near, glow: Theme.Pink, outline: 6);
-            Text(g, $"ALL {count} STANDOUT VEHICLES", Theme.DisplayFamily, 96, new RectangleF(48, 160, 720, 230), Theme.Ink, StringAlignment.Near, outline: 7);
+            Text(g, T.ThumbAll(count), Theme.DisplayFamily, 96, new RectangleF(48, 160, 720, 230), Theme.Ink, StringAlignment.Near, outline: 7);
             Text(g, Up(region), Theme.DisplayFamily, 150, new RectangleF(44, 400, 760, 190), Theme.Gold, StringAlignment.Near, glow: Theme.Orange, outline: 8, minSize: 70);
             SunsetBar(g, new RectangleF(50, 610, 520, 12));
         }

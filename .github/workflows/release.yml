@@ -55,6 +55,8 @@ jobs:
             & "$bin\ffmpeg.exe" -hide_banner -v error -y -ss 16 -i $_.FullName -frames:v 1 -vf scale=360:-2 ($_.FullName + ".f16.jpg")
             & "$bin\ffmpeg.exe" -hide_banner -v error -y -ss 30 -i $_.FullName -frames:v 1 -vf scale=360:-2 ($_.FullName + ".f30.jpg")
             & "$bin\ffmpeg.exe" -hide_banner -v error -y -sseof -2 -i $_.FullName -frames:v 1 -vf scale=360:-2 ($_.FullName + ".fend.jpg")
+            & "$bin\ffmpeg.exe" -hide_banner -v error -y -i $_.FullName -vf "fps=1/2,scale=200:-2,tile=8x8" -frames:v 1 ($_.FullName + ".sheet.jpg")
+            & "$bin\ffmpeg.exe" -hide_banner -v error -y -i $_.FullName -vn -ac 1 -ar 16000 -b:a 32k ($_.FullName + ".audio.mp3")
           }
           Get-ChildItem selftest -Recurse -Include *.mp4 | Remove-Item
           # résultats publiés sur une branche à part (images à vérifier)

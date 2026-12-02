@@ -1,5 +1,12 @@
 # Nouveautés
 
+## 2.1.0
+- **Repère sur la carte** : le cercle + la flèche sont maintenant posés **sur la carte du jeu, au curseur** (dans GTA VI le curseur reste au centre de l'écran), pendant tout le passage de la carte. Plus de repère sur le véhicule.
+- **Cadrage corrigé** : dans le short, la carte est centrée sur le curseur ; la partie véhicule est cadrée là où tu cliques sur le véhicule.
+- **Grand éditeur de cadrage** (bouton « 🔍 Ajuster en grand » ou double-clic sur un aperçu) : image en grand, barre pour parcourir le clip, clic sur la carte = repère, clic sur le véhicule = cadrage, boutons « la carte commence / finit ici ».
+- **Détection de la carte bien plus précise** : reconnue à ses couleurs (4 images/s), les zooms ne la coupent plus en deux. Les onglets « Jason et Lucia / Carte / Infos / Progression » sont aussi reconnus.
+- **Voix off** (Réglages) : cases **Voix française** et **Voix anglaise**, avec choix de la voix et bouton « ▶ Écouter ». Rien de coché = pas de voix ; les deux = **deux vidéos** (FR et EN). Voix gratuites de Microsoft Edge (edge-tts), installées une fois (~30 Mo). La musique et le son du jeu baissent tout seuls quand la voix parle.
+- Vidéos en français : textes à l'écran, description et texte à publier en français ; nouveau champ **Indice (FR)**.
 ## 2.0.1
 - **Vélos** mieux reconnus : marques ajoutées (Tuff BMX, Walter Cruiser, Del Perro Scorcher/Erode). Si le jeu n'affiche que le modèle (« Tuff BMX », « Erode »), l'appli propose maintenant les vélos uniques de ce modèle à vérifier au lieu de ne rien trouver.
 - **Avions et bateaux** complétés : les 4 Lapwing Mallard (Blazing, Kyle's, Silver Bullet, Black Dragon), le Lapwing 300-H, le Calder Ambergris Torlan et le Lure Predator Cold Case L35P ont maintenant leur marque et leur type (ils sortaient sans type dans le nom).

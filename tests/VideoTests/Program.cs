@@ -48,6 +48,44 @@ Check(Math.Abs(segNoOcr.MapStart - 12) <= 0.6 && Math.Abs(segNoOcr.MapEnd - 26) 
 Check(SegmentDetector.MapScore(new[] { "Carte", "Légende", "Placer un point de passage" }) >= 2, "mots du menu carte en français");
 Check(SegmentDetector.MapScore(new[] { "Willard Thirsty Grouse", "Berline" }) == 0, "pas de faux positif sur un nom de véhicule");
 
+// ---------- 2b. Repère sur la carte / cadrage ----------
+var cc = new VideoClip { Width = 1920, Height = 1080, PinX = 0.5, PinY = 0.5 };
+Check(FfmpegCommands.MapSquareX(cc) == 420 && FfmpegCommands.MapPinPosition(cc, true) == (540, 960) && FfmpegCommands.MapPinPosition(cc, false) == (960, 540),
+      $"repère au curseur (centre) : carré x={FfmpegCommands.MapSquareX(cc)}, short {FfmpegCommands.MapPinPosition(cc, true)}, YouTube {FfmpegCommands.MapPinPosition(cc, false)}");
+cc.PinX = 0.95; cc.PinY = 0.3;
+var pp95 = FfmpegCommands.MapPinPosition(cc, true);
+Check(FfmpegCommands.MapSquareX(cc) == 840 && pp95.x > 900 && pp95.x <= 1080 && pp95.y == 420 + 324, $"repère près du bord : carré x={FfmpegCommands.MapSquareX(cc)}, short {pp95}");
+var cf = new VideoClip { Width = 1920, Height = 1080, FocusX = 0.2 };
+Check(Math.Abs(FfmpegCommands.CropFraction(cf, cf.FocusX) - 0.0611) < 0.005, $"cadrage véhicule à gauche : {FfmpegCommands.CropFraction(cf, cf.FocusX):0.000}");
+
+// ---------- 2c. Couleurs de la carte (vrai short GTA VI fourni : carte de ~13,5 s à ~27,5 s) ----------
+var real = args.Length > 1 ? args[1] : "/mnt/user-data/uploads/Declasse_Martha_s_Vamos.mp4";
+var ffc = Ffmpeg.Find();
+if (ffc != null && File.Exists(real))
+{
+    var rgb = await ffc.RgbFramesAsync(real, 64, 36, 4, CancellationToken.None);
+    var sc = SegmentDetector.MapColorScores(rgb, 64, 36);
+    var blk = SegmentDetector.MapColorBlock(sc, 4);
+    Check(blk != null && Math.Abs(blk.Value.start - 13.5) < 0.8 && Math.Abs(blk.Value.end - 27.3) < 0.8,
+          $"carte GTA VI reconnue à ses couleurs : {blk?.start:0.00}-{blk?.end:0.00} s (max hors carte {sc.Where((x, i) => i / 4.0 < 13 || i / 4.0 > 28).DefaultIfEmpty(0).Max():0.00})");
+    var segc = SegmentDetector.Detect(61, new List<double>(), new List<double>(), new List<OcrFrame>(), sc, 4);
+    Check(segc.Sure && segc.Method.Contains("couleurs"), $"détection prioritaire par couleurs : {segc.MapStart:0.0}-{segc.MapEnd:0.0} ({segc.Method})");
+}
+Check(SegmentDetector.MapScore(new[] { "JASON ET LUCIA", "CARTE", "INFOS", "PROGRESSION" }) >= 2, "onglets du menu GTA VI en français reconnus");
+Check(SegmentDetector.MapScore(new[] { "JASON AND LUCIA", "MAP", "INFO", "PROGRESS" }) >= 2, "onglets du menu GTA VI en anglais reconnus");
+
+// ---------- 2d. Textes FR / EN ----------
+var vVamos = new Vehicle { Name = "Martha's Vamos", Make = "Declasse", Set = "Ripped & Shredded", Type = "Muscle" };
+var vBmx = new Vehicle { Name = "Immortal BMX", Make = "Tuff", Set = "Pedal Power", Type = "Bicycle" };
+Console.WriteLine("  " + Txt.Fr.SayHook(vVamos) + " | " + Txt.Fr.SayHook(vBmx) + " | " + Txt.Fr.SayReveal(vBmx, "") + " | " + Txt.En.SayHook(vVamos));
+Check(Txt.Fr.SayHook(vVamos).Contains("la Declasse") && Txt.Fr.SayHook(vBmx).Contains("le Tuff") && Txt.Fr.SayReveal(vBmx, "").StartsWith("Et le voilà"), "accords en français (la voiture / le vélo)");
+var vc = new VideoClip { Hint = "Behind the motel", HintFr = "" };
+Check(Txt.Fr.HintOf(vc, false) == "Behind the motel" && Txt.Fr.HintOf(vc, true) == "" && Txt.En.HintOf(vc, true) == "Behind the motel", "indice FR absent : texte anglais à l'écran, rien à la voix");
+var st = new VideoSettings();
+Check(st.Outputs.Count == 1 && !st.Outputs[0].voice, "aucune voix cochée : une vidéo sans voix");
+st.VoiceFr = true; st.VoiceEn = true;
+Check(st.Outputs.Count == 2 && st.Outputs.All(o => o.voice), "FR + EN cochés : deux vidéos avec voix");
+
 // ---------- 3. Rendu réel ----------
 await ff.DetectEncoderAsync();
 Console.WriteLine("Encodeur : " + ff.EncoderName);
@@ -64,12 +102,12 @@ async Task<(double dur, int w, int h, bool audio)> Info(string f)
 
 // Short 1 véhicule
 var plan = Timeline.Short(new[] { cA });
-var pin = FfmpegCommands.PinPosition(cA, true);
-var pinOut = Timeline.MapTime(plan, 0, cA.EffectivePinTime) ?? plan.FootageEnd - 1;
+var pin = FfmpegCommands.MapPinPosition(cA, true);
+var mapSeg = plan.Segs.First(s => s.Kind == SegKind.Map);
 var ovs = new List<Overlay> {
     new() { Path = Path.Combine(dir, "hook.png"), Start = 0, End = 3 },
-    new() { Path = Path.Combine(dir, "maplabel.png"), Start = plan.Segs.First(s => s.Kind == SegKind.Map).OutStart, End = plan.Segs.First(s => s.Kind == SegKind.Map).OutEnd },
-    new() { Path = Path.Combine(dir, "pin.png"), Start = pinOut, End = pinOut + 3, X = pin.x - 100, Y = pin.y - 100 },
+    new() { Path = Path.Combine(dir, "maplabel.png"), Start = mapSeg.OutStart, End = mapSeg.OutEnd },
+    new() { Path = Path.Combine(dir, "pin.png"), Start = mapSeg.OutStart + 0.3, End = mapSeg.OutEnd, X = pin.x - 100, Y = pin.y - 100 },
     new() { Path = Path.Combine(dir, "outro.png"), Start = plan.Total - Timeline.OutroSeconds, End = plan.Total, Fade = true },
 };
 var outShort = Path.Combine(outDir, "short.mp4");
@@ -121,6 +159,21 @@ var desc = PublishText.YouTubeDescription("Vice City", new List<(Vehicle, double
 Console.WriteLine(desc);
 Check(desc.Contains("0:05 #1 Willard Thirsty Grouse"), "chapitres YouTube");
 Console.WriteLine(PublishText.ShortCaption(new[] { vA }, "Vice City"));
+
+// voix off posée sur le short (phrases d'essai = bips), le son du jeu baisse pendant la voix
+var vlines = new List<(string, double)>();
+for (int k = 0; k < 3; k++)
+{
+    var f = Path.Combine(outDir, $"voice{k}.mp3");
+    await ff.RunOrThrowAsync(new List<string> { "-hide_banner", "-v", "error", "-y", "-f", "lavfi", "-i", $"sine=frequency={600 + k * 200}:sample_rate=24000:d=2.5", "-c:a", "libmp3lame", "-b:a", "48k", f }, null, 0, CancellationToken.None);
+    vlines.Add((f, 1 + k * 20));
+}
+Check(Math.Abs(await ff.MediaDurationAsync(vlines[0].Item1, CancellationToken.None) - 2.5) < 0.1, "durée d'une phrase lue avec ffprobe");
+var voiced = Path.Combine(outDir, "short-voice.mp4");
+sw.Restart();
+await ff.RunOrThrowAsync(FfmpegCommands.MixVoice(outShort, 61, vlines, 1.0, voiced), null, 61, CancellationToken.None);
+var iv = await Info(voiced);
+Check(Math.Abs(iv.dur - 61.0) < 0.05 && iv.w == 1080 && iv.audio, $"SHORT + VOIX : {iv.dur:0.000}s {iv.w}x{iv.h} son={iv.audio} ({sw.Elapsed.TotalSeconds:0.0}s, vidéo copiée)");
 
 // frame extraite
 var jpg = Path.Combine(outDir, "frame.jpg");

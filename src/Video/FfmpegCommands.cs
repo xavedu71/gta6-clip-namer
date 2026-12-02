@@ -96,13 +96,13 @@ public static class FfmpegCommands
                 int y = (H - W) / 2;
                 g.Append($"[{vLabel[s]}]{trim},split=2[mb{n}][mf{n}];\n");
                 g.Append($"[mb{n}]scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},boxblur=24:2,eq=brightness=-0.18[mbb{n}];\n");
-                g.Append($"[mf{n}]crop=ih:ih,scale={W}:{W}[mff{n}];\n");
+                g.Append($"[mf{n}]crop=ih:ih:{MapSquareX(c)}:0,scale={W}:{W}[mff{n}];\n");
                 g.Append($"[mbb{n}][mff{n}]overlay=0:{y},setsar=1,format=yuv420p[v{n}];\n");
             }
             else if (vertical)
             {
-                // jeu : recadrage 9:16 centré sur le véhicule (repère) pour la partie "véhicule"
-                double fx = s.Kind == SegKind.Reveal ? CropFraction(c, c.PinX) : 0.5;
+                // jeu : recadrage 9:16 ; pour la partie "véhicule", centré là où l'utilisateur a cadré
+                double fx = s.Kind == SegKind.Reveal ? CropFraction(c, c.FocusX) : 0.5;
                 g.Append($"[{vLabel[s]}]{trim},crop=ih*9/16:ih:(iw-ih*9/16)*{F(fx)}:0,scale={W}:{H},setsar=1,format=yuv420p[v{n}];\n");
             }
             else
@@ -168,15 +168,21 @@ public static class FfmpegCommands
         return Math.Clamp(x / (w - cw), 0, 1);
     }
 
-    /// <summary>Position du repère (pixels) dans la vidéo finale.</summary>
-    public static (int x, int y) PinPosition(VideoClip c, bool vertical)
+    /// <summary>Bord gauche (pixels source) du carré de carte montré dans le short : centré sur le curseur.</summary>
+    public static int MapSquareX(VideoClip c)
     {
         double w = c.Width > 0 ? c.Width : 1920, h = c.Height > 0 ? c.Height : 1080;
-        if (!vertical) return ((int)(c.PinX * 1920), (int)(c.PinY * 1080));
-        double cw = h * 9.0 / 16.0;
-        double x0 = (w - cw) * CropFraction(c, c.PinX);
-        double px = (c.PinX * w - x0) / cw * 1080;
-        return ((int)Math.Clamp(px, 60, 1020), (int)(c.PinY * 1920));
+        if (w <= h) return 0;
+        return (int)Math.Round(Math.Clamp(c.PinX * w - h / 2, 0, w - h));
+    }
+
+    /// <summary>Position (pixels) du repère sur la carte dans la vidéo finale.</summary>
+    public static (int x, int y) MapPinPosition(VideoClip c, bool vertical)
+    {
+        if (!vertical) return ((int)Math.Round(c.PinX * 1920), (int)Math.Round(c.PinY * 1080));
+        double w = c.Width > 0 ? c.Width : 1920, h = c.Height > 0 ? c.Height : 1080;
+        double px = (c.PinX * w - MapSquareX(c)) / h * 1080;
+        return ((int)Math.Round(Math.Clamp(px, 0, 1080)), (int)Math.Round((1920 - 1080) / 2 + c.PinY * 1080));
     }
 
     /// <summary>Carte plein écran (intro / fin) avec un son silencieux, aux mêmes réglages que les parties.</summary>
@@ -220,6 +226,30 @@ public static class FfmpegCommands
             "-movflags", "+faststart", output
         };
 
+    /// <summary>
+    /// Pose la voix off sur une vidéo déjà montée : chaque phrase à son instant ; le son du jeu et la musique
+    /// baissent automatiquement quand la voix parle (vidéo copiée sans réencodage).
+    /// </summary>
+    public static List<string> MixVoice(string video, double total, IList<(string file, double at)> lines, double voiceVolume, string output)
+    {
+        var a = new List<string> { "-hide_banner", "-nostdin", "-y", "-progress", "pipe:1", "-nostats", "-i", video };
+        foreach (var l in lines) { a.Add("-i"); a.Add(l.file); }
+        var g = new StringBuilder();
+        for (int k = 0; k < lines.Count; k++)
+        {
+            long ms = (long)Math.Round(Math.Max(0, lines[k].at) * 1000);
+            g.Append($"[{k + 1}:a]{AudioFmt},volume={F(voiceVolume)},adelay={ms}|{ms}[v{k}];");
+        }
+        for (int k = 0; k < lines.Count; k++) g.Append($"[v{k}]");
+        g.Append($"amix=inputs={lines.Count}:duration=longest:dropout_transition=0:normalize=0,apad=whole_dur={F(total)},atrim=duration={F(total)},asplit=2[vsc][vmix];");
+        g.Append($"[0:a]{AudioFmt}[base];");
+        g.Append("[base][vsc]sidechaincompress=threshold=0.015:ratio=8:attack=20:release=400:makeup=1[duck];");
+        g.Append($"[duck][vmix]amix=inputs=2:duration=first:dropout_transition=0:normalize=0,alimiter=limit=0.97,atrim=duration={F(total)}[aout]");
+        a.AddRange(new[] { "-filter_complex", g.ToString(), "-map", "0:v", "-map", "[aout]", "-c:v", "copy",
+            "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-movflags", "+faststart", output });
+        return a;
+    }
+
     public static List<string> ExtractFrame(string clip, double time, string output, int width = 1280)
         => new() { "-hide_banner", "-nostdin", "-y", "-ss", F(Math.Max(0, time)), "-i", clip, "-frames:v", "1",
                    "-vf", $"scale={width}:-2", "-q:v", "3", output };
@@ -229,6 +259,11 @@ public static class FfmpegCommands
         => new() { "-hide_banner", "-nostdin", "-v", "error", "-i", clip,
                    "-vf", $"fps={F(perSecond)},scale={w}:{h},format=gray", "-f", "rawvideo", "-pix_fmt", "gray", "-" };
 
+    /// <summary>Petites images en couleur (RVB) pour reconnaître les couleurs de la carte du jeu.</summary>
+    public static List<string> RgbFrames(string clip, int w = 64, int h = 36, double perSecond = 4)
+        => new() { "-hide_banner", "-nostdin", "-v", "error", "-i", clip,
+                   "-vf", $"fps={F(perSecond)},scale={w}:{h}", "-f", "rawvideo", "-pix_fmt", "rgb24", "-" };
+
     public static List<string> Probe(string file)
         => new() { "-v", "error", "-print_format", "json", "-show_streams", "-show_format", file };
 }
@@ -236,8 +271,9 @@ public static class FfmpegCommands
 /// <summary>Textes à publier : titre, description, chapitres, hashtags.</summary>
 public static class PublishText
 {
-    public static string ShortCaption(IList<Vehicle> vehicles, string region)
+    public static string ShortCaption(IList<Vehicle> vehicles, string region, Lang lang = Lang.En)
     {
+        if (lang == Lang.Fr) return ShortCaptionFr(vehicles, region);
         var v = vehicles[0];
         string names = string.Join(" + ", vehicles.Select(x => x.Display));
         string where = string.IsNullOrWhiteSpace(region) ? "" : $" in {region}";
@@ -256,8 +292,48 @@ public static class PublishText
         return sb.ToString();
     }
 
-    public static string YouTubeDescription(string region, IList<(Vehicle v, double start)> chapters, double introLength, string channel)
+    static string ShortCaptionFr(IList<Vehicle> vehicles, string region)
     {
+        var v = vehicles[0];
+        string names = string.Join(" + ", vehicles.Select(x => x.Display));
+        string where = string.IsNullOrWhiteSpace(region) ? "" : $" à {region}";
+        var sb = new StringBuilder();
+        sb.AppendLine("TITRE (YouTube Shorts / TikTok) :");
+        sb.AppendLine(vehicles.Count == 1
+            ? $"Où trouver {Txt.ArticleFr(v)}{v.Display}{where} – Véhicule unique GTA 6"
+            : $"{vehicles.Count} véhicules uniques GTA 6{where} : {names}");
+        sb.AppendLine();
+        sb.AppendLine("DESCRIPTION :");
+        foreach (var x in vehicles)
+            sb.AppendLine($"📍 {x.Display} — Set : {x.Set} · Type : {(string.IsNullOrWhiteSpace(x.TypeFr) ? x.TypeEn : x.TypeFr)}{where}");
+        sb.AppendLine("Abonne-toi pour tous les véhicules uniques de GTA 6 ! 🚗");
+        sb.AppendLine();
+        sb.AppendLine("#gta6 #gtavi #gta6fr #gta6voitures #leonida #vicecity #gaming #shorts");
+        return sb.ToString();
+    }
+
+    public static string YouTubeDescription(string region, IList<(Vehicle v, double start)> chapters, double introLength, string channel, Lang lang = Lang.En)
+    {
+        if (lang == Lang.Fr)
+        {
+            var f = new StringBuilder();
+            f.AppendLine("TITRE :");
+            f.AppendLine($"GTA 6 – Les {chapters.Count} véhicules uniques de {region} (emplacements)");
+            f.AppendLine();
+            f.AppendLine("DESCRIPTION :");
+            f.AppendLine($"Tous les véhicules uniques (icône jaune) de {region} dans GTA 6. Pour chacun : la position sur la carte, puis l'endroit exact où il est garé ou caché.");
+            if (!string.IsNullOrWhiteSpace(channel)) f.AppendLine($"Abonne-toi à {channel} pour toutes les régions de Leonida !");
+            f.AppendLine();
+            f.AppendLine("CHAPITRES :");
+            f.AppendLine("0:00 Intro");
+            int j = 1;
+            foreach (var (v, start) in chapters)
+                f.AppendLine($"{Timeline.Stamp(start)} #{j++} {v.Display} ({v.Set})");
+            f.AppendLine();
+            f.AppendLine("TAGS :");
+            f.AppendLine($"gta 6, gta vi, gta 6 fr, gta 6 voitures, véhicules uniques gta 6, {region.ToLowerInvariant()}, leonida, gta 6 emplacements, gta 6 carte");
+            return f.ToString();
+        }
         var sb = new StringBuilder();
         sb.AppendLine("TITLE:");
         sb.AppendLine($"GTA 6 – All {chapters.Count} Standout Vehicles in {region} (Locations Guide)");

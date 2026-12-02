@@ -24,8 +24,12 @@ GTA VI - RENOMMEUR DE CLIPS ET CAPTURES AUTOMATIQUE
 2 bis) MONTAGE VIDEO (onglet MONTAGE VIDEO)
    Filme chaque vehicule en un seul clip : arrivee, carte (zooms), retour au
    jeu, vehicule bien en face. Glisse les clips, clique Analyser, verifie en
-   bas (region, clic sur le vehicule pour le repere, indice en anglais), puis
-   "Creer les shorts 1:01" ou "Video YouTube de la region".
+   bas : region, indice (EN et FR). Le repere (cercle + fleche) est pose sur
+   la carte, au curseur du jeu (centre de l'ecran). Pour corriger : clic sur
+   l'apercu CARTE (repere) ou VEHICULE (cadrage du short), ou bouton
+   "Ajuster en grand". Puis "Creer les shorts 1:01" ou "Video YouTube".
+   Voix off : Reglages > cocher Voix francaise et/ou anglaise (bouton
+   Ecouter). Les deux cochees = une video FR + une video EN.
    Resultat dans Videos\Clip Namer (shorts, video YouTube, description avec
    chapitres, miniature). Mets des musiques libres de droits dans le dossier
    musique (Reglages).

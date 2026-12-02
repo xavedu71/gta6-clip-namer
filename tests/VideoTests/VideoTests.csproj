@@ -8,5 +8,7 @@
     <Compile Include="../../src/Video/FfmpegCommands.cs" />
     <Compile Include="../../src/Video/SegmentDetector.cs" />
     <Compile Include="../../src/Video/Ffmpeg.cs" />
+    <Compile Include="../../src/Video/Texts.cs" />
+    <Compile Include="../../src/Video/Voices.cs" />
   </ItemGroup>
 </Project>
