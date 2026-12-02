@@ -233,14 +233,25 @@ public static class Theme
     }
 
     /// <summary>Place la séparation à une proportion de la hauteur la première fois que la zone a une vraie taille.</summary>
-    public static void InitialSplit(SplitContainer split, double ratio)
+    /// <summary>
+    /// Position de départ de la séparation + tailles minimales des deux zones. Les minimums ne sont posés
+    /// qu'une fois le conteneur assez grand (sinon WinForms lève une exception à la création).
+    /// </summary>
+    public static void InitialSplit(SplitContainer split, double ratio, int min1 = 100, int min2 = 150)
     {
         bool done = false;
         void Try()
         {
-            if (done || split.Height < split.Panel1MinSize + split.Panel2MinSize + split.SplitterWidth + 10) return;
+            int avail = split.Orientation == Orientation.Horizontal ? split.Height : split.Width;
+            if (done || avail < min1 + min2 + split.SplitterWidth + 10) return;
             done = true;
-            try { split.SplitterDistance = Math.Clamp((int)(split.Height * ratio), split.Panel1MinSize, split.Height - split.Panel2MinSize - split.SplitterWidth); } catch { }
+            try
+            {
+                split.SplitterDistance = Math.Clamp((int)(avail * ratio), min1, avail - min2 - split.SplitterWidth);
+                split.Panel1MinSize = min1;
+                split.Panel2MinSize = min2;
+            }
+            catch { }
         }
         split.SizeChanged += (_, _) => Try();
         split.HandleCreated += (_, _) => Try();

@@ -168,12 +168,12 @@ public sealed class VideoTab : UserControl
         var split = new SplitContainer
         {
             Dock = DockStyle.Fill, Orientation = Orientation.Horizontal, BackColor = Bg, SplitterWidth = 8,
-            FixedPanel = FixedPanel.None, Panel1MinSize = 110, Panel2MinSize = 220,
+            FixedPanel = FixedPanel.None,
         };
         split.Panel1.Controls.Add(_grid);
         split.Panel2.Padding = new Padding(10, 0, 10, 4);
         split.Panel2.Controls.Add(card);
-        Theme.InitialSplit(split, 0.5);
+        Theme.InitialSplit(split, 0.5, 110, 220);
 
         var foot = new Panel { Dock = DockStyle.Bottom, Height = 34, BackColor = Bg, Padding = new Padding(14, 6, 14, 6) };
         _bar.Dock = DockStyle.Right; _bar.Width = 260; _bar.Maximum = 1000;

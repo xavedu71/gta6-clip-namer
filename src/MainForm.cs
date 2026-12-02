@@ -221,12 +221,12 @@ public sealed class MainForm : Form
         var split = new SplitContainer
         {
             Dock = DockStyle.Fill, Orientation = Orientation.Horizontal, BackColor = Bg, SplitterWidth = 8,
-            FixedPanel = FixedPanel.None, Panel1MinSize = 120, Panel2MinSize = 170,
+            FixedPanel = FixedPanel.None,
         };
         split.Panel1.Controls.Add(gridHost);
         split.Panel2.Padding = new Padding(10, 0, 10, 10);
         split.Panel2.Controls.Add(card);
-        Theme.InitialSplit(split, 0.58);
+        Theme.InitialSplit(split, 0.58, 120, 170);
         _renamePage.Controls.Add(split);
         _renamePage.Controls.Add(top);
         _videoTab = new VideoTab(() => _vehicles, () => _matcher);
