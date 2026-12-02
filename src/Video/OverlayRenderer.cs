@@ -151,14 +151,28 @@ public static class OverlayRenderer
         return Save(bmp, g, path);
     }
 
+    /// <summary>Cadre de l'indice, ajusté à la hauteur réelle du texte (en bas de la zone).</summary>
     static void DrawHintPanel(Graphics g, string hint, RectangleF area, float size)
     {
         if (string.IsNullOrWhiteSpace(hint)) return;
-        // hauteur approximative du panneau selon la longueur de l'indice
-        float h = Math.Min(area.Height, Math.Max(110, size * 1.35f * (1 + hint.Length / 28)));
+        const float padX = 34, padY = 24;
+        float textW = area.Width - 2 * padX;
+        float s = size;
+        SizeF measured;
+        while (true)
+        {
+            using var f = new Font(Theme.StrongFamily, s, FontStyle.Regular, GraphicsUnit.Pixel);
+            measured = g.MeasureString(hint, f, (int)textW);
+            if (measured.Height + 2 * padY <= area.Height || s <= 24) break;
+            s -= 2;
+        }
+        float h = Math.Min(area.Height, measured.Height + 2 * padY);
         var r = new RectangleF(area.X, area.Bottom - h, area.Width, h);
         Panel(g, r);
-        Text(g, hint, Theme.StrongFamily, size, new RectangleF(r.X + 30, r.Y + 22, r.Width - 60, r.Height - 36), Theme.Ink, outline: 0, minSize: 26);
+        using var font = new Font(Theme.StrongFamily, s, FontStyle.Regular, GraphicsUnit.Pixel);
+        using var br = new SolidBrush(Theme.Ink);
+        var fmt = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
+        g.DrawString(hint, font, br, new RectangleF(r.X + padX, r.Y + padY * 0.6f, textW, r.Height - padY * 1.2f), fmt);
     }
 
     /// <summary>Repère animé posé sur le véhicule : flèche + cercle. Point visé = (150, 330) dans l'image.</summary>
@@ -218,11 +232,15 @@ public static class OverlayRenderer
     public static string LowerThird(Vehicle v, int number, string path)
     {
         var bmp = Canvas(1920, 1080, out var g);
-        var r = new RectangleF(40, 930, 760, 110);
+        string name = $"#{number}  " + Up(v.Display);
+        float w;
+        using (var f = new Font(Theme.DisplayFamily, 54, FontStyle.Regular, GraphicsUnit.Pixel))
+            w = Math.Clamp(g.MeasureString(name, f).Width + 60, 520, 1300);
+        var r = new RectangleF(40, 930, w, 110);
         using (var p = Theme.Rounded(r, 18)) using (var br = new SolidBrush(Color.FromArgb(205, Theme.Bg))) g.FillPath(br, p);
-        SunsetBar(g, new RectangleF(40, 1032, 760, 8));
-        Text(g, $"#{number}  " + Up(v.Display), Theme.DisplayFamily, 54, new RectangleF(64, 938, 720, 64), Theme.Gold, StringAlignment.Near, outline: 0, wrap: false, minSize: 30);
-        Text(g, "SET: " + Up(v.Set), Theme.LabelFamily, 30, new RectangleF(66, 994, 720, 40), Theme.Muted, StringAlignment.Near, outline: 0, wrap: false);
+        SunsetBar(g, new RectangleF(40, 1032, w, 8));
+        Text(g, name, Theme.DisplayFamily, 54, new RectangleF(64, 938, w - 40, 64), Theme.Gold, StringAlignment.Near, outline: 0, wrap: false, minSize: 26);
+        Text(g, "SET: " + Up(v.Set), Theme.LabelFamily, 30, new RectangleF(66, 994, w - 40, 40), Theme.Muted, StringAlignment.Near, outline: 0, wrap: false);
         return Save(bmp, g, path);
     }
 
