@@ -57,6 +57,16 @@ jobs:
             & "$bin\ffmpeg.exe" -hide_banner -v error -y -sseof -2 -i $_.FullName -frames:v 1 -vf scale=360:-2 ($_.FullName + ".fend.jpg")
           }
           Get-ChildItem selftest -Recurse -Include *.mp4 | Remove-Item
+          # résultats publiés sur une branche à part (images à vérifier)
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          Copy-Item -Recurse selftest $env:RUNNER_TEMP\selftest-out
+          git checkout --orphan selftest-results
+          git rm -r -q --cached .
+          git add -f selftest
+          git commit -q -m "Autotest $env:GITHUB_SHA"
+          git push -f -q origin selftest-results
+          git checkout -q -f $env:GITHUB_SHA
           if ($p.ExitCode -ne 0) { Write-Host "Autotest en échec ($($p.ExitCode))"; exit 1 }
 
       - uses: actions/upload-artifact@v4
