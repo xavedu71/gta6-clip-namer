@@ -1,5 +1,8 @@
 # Nouveautés
 
+## 3.0.2
+- **Tester l'IA** ne reste plus bloqué sur « Test en cours » : compteur de secondes, réponse ou message d'erreur clair en 45 s maximum.
+- Gemini : si le quota gratuit d'un modèle est épuisé (ou s'il n'existe pas pour ta clé), l'appli passe toute seule au modèle suivant (Flash, Flash-Lite…) et retient celui qui marche. Plus de longues attentes inutiles.
 ## 3.0.1
 - **Musique libre de droits** : la recherche renvoyait « 401 Unauthorized ». Openverse refuse plus de 20 résultats par page sans compte : l'appli en demande 20 (bouton « Plus de résultats » pour la suite). Message clair si la limite de recherches (20/min, 200/jour) est atteinte.
 ## 3.0.0

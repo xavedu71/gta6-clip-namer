@@ -191,15 +191,28 @@ public sealed class SettingsForm : Form
         KeyStore.Set("gemini", _gemKey.Text); KeyStore.Set("claude", _claudeKey.Text);
         var ai = AiFactory.Create(tmp);
         if (ai == null) { _aiStatus.Text = "Choisis une IA et colle sa clé."; _aiStatus.ForeColor = Theme.Warning; return; }
-        b.Enabled = false; _aiStatus.Text = "Test en cours…"; _aiStatus.ForeColor = Theme.Muted;
+        b.Enabled = false; _aiStatus.ForeColor = Theme.Muted;
+        ai.MaxRetries = 0;   // test : pas d'attente, on veut savoir tout de suite
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        using var tick = new System.Windows.Forms.Timer { Interval = 500 };
+        tick.Tick += (_, _) => _aiStatus.Text = $"Test en cours… {sw.Elapsed.TotalSeconds:0} s";
+        tick.Start(); _aiStatus.Text = "Test en cours…";
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(45));
         try
         {
-            var answer = await ai.AskAsync("Tu réponds en une phrase courte.", "Dis bonjour à FroZn en une phrase, façon commentateur de GTA 6.", Array.Empty<byte[]>(), false, CancellationToken.None);
-            _aiStatus.Text = $"✔ {ai.Name} ({(tmp.AiProvider == AiProvider.Gemini ? tmp.GeminiModel : tmp.ClaudeModel)}) : {answer.Trim()}";
+            var answer = await ai.AskAsync("Tu réponds en une phrase courte.", "Dis bonjour à FroZn en une phrase, façon commentateur de GTA 6.", Array.Empty<byte[]>(), false, cts.Token);
+            tick.Stop();
+            _aiStatus.Text = $"✔ {ai.Name} ({(tmp.AiProvider == AiProvider.Gemini ? tmp.GeminiModel : tmp.ClaudeModel)}, {sw.Elapsed.TotalSeconds:0} s) : {answer.Trim()}";
             _aiStatus.ForeColor = Theme.Success;
             _s.GeminiModel = tmp.GeminiModel; _s.ClaudeModel = tmp.ClaudeModel;
         }
-        catch (Exception ex) { _aiStatus.Text = "✖ " + ex.Message; _aiStatus.ForeColor = Theme.Danger; }
+        catch (OperationCanceledException)
+        {
+            tick.Stop();
+            _aiStatus.Text = "✖ Pas de réponse en 45 s (connexion, pare-feu ou service saturé). Réessaie dans une minute.";
+            _aiStatus.ForeColor = Theme.Danger;
+        }
+        catch (Exception ex) { tick.Stop(); _aiStatus.Text = "✖ " + ex.Message; _aiStatus.ForeColor = Theme.Danger; }
         finally { b.Enabled = true; }
     }
 

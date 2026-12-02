@@ -14,12 +14,20 @@ public enum AiProvider { None, Gemini, Claude }
 public interface IVisionAi
 {
     string Name { get; }
+    /// <summary>Nouveaux essais si le service est saturé (0 pour un test rapide).</summary>
+    int MaxRetries { get; set; }
     Task<string> AskAsync(string system, string prompt, IReadOnlyList<byte[]> jpegs, bool json, CancellationToken ct);
 }
 
-public sealed class AiException : Exception
+public class AiException : Exception
 {
     public AiException(string msg) : base(msg) { }
+}
+
+/// <summary>Quota épuisé ou modèle indisponible pour cette clé : on peut essayer un autre modèle.</summary>
+public sealed class AiModelUnavailableException : AiException
+{
+    public AiModelUnavailableException(string msg) : base(msg) { }
 }
 
 /// <summary>
@@ -125,25 +133,31 @@ public static class AiFactory
         return JsonNode.Parse(t[a..(b + 1)]) ?? throw new AiException("Réponse de l'IA vide.");
     }
 
-    /// <summary>Envoie une requête et réessaie si le service est saturé (429 / 5xx).</summary>
-    internal static async Task<string> SendAsync(Func<HttpRequestMessage> make, string who, CancellationToken ct)
+    /// <summary>
+    /// Envoie une requête. Service momentanément saturé (429 / 5xx) : quelques nouveaux essais courts.
+    /// Quota épuisé ou modèle introuvable : erreur immédiate (l'appelant peut essayer un autre modèle).
+    /// </summary>
+    internal static async Task<string> SendAsync(Func<HttpRequestMessage> make, string who, CancellationToken ct, int maxRetries = 3)
     {
-        int[] waits = { 5, 15, 30, 60 };
+        int[] waits = { 3, 8, 15, 30 };
         for (int attempt = 0; ; attempt++)
         {
             using var req = make();
             using var resp = await Http.SendAsync(req, ct);
             var body = await resp.Content.ReadAsStringAsync(ct);
             if (resp.IsSuccessStatusCode) return body;
-            bool retry = resp.StatusCode == (HttpStatusCode)429 || (int)resp.StatusCode >= 500;
-            if (!retry || attempt >= waits.Length)
-            {
-                string msg = body;
-                try { msg = JsonNode.Parse(body)?["error"]?["message"]?.GetValue<string>() ?? body; } catch { }
-                if (resp.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden || msg.Contains("API key", StringComparison.OrdinalIgnoreCase))
-                    throw new AiException($"{who} : clé API refusée. Vérifie-la dans Réglages → IA.\n({Short(msg)})");
-                throw new AiException($"{who} : erreur {(int)resp.StatusCode}. {Short(msg)}");
-            }
+            string msg = body;
+            try { msg = JsonNode.Parse(body)?["error"]?["message"]?.GetValue<string>() ?? body; } catch { }
+            int code = (int)resp.StatusCode;
+            if (code is 401 or 403 || msg.Contains("API key not valid", StringComparison.OrdinalIgnoreCase) || msg.Contains("invalid x-api-key", StringComparison.OrdinalIgnoreCase))
+                throw new AiException($"{who} : clé API refusée. Vérifie-la dans Réglages → IA.\n({Short(msg)})");
+            bool quota = code == 429 && (msg.Contains("quota", StringComparison.OrdinalIgnoreCase) || msg.Contains("limit: 0", StringComparison.OrdinalIgnoreCase)
+                                         || msg.Contains("credit balance", StringComparison.OrdinalIgnoreCase));
+            if (code == 404 || quota || (code == 400 && msg.Contains("model", StringComparison.OrdinalIgnoreCase)))
+                throw new AiModelUnavailableException($"{who} : {(quota ? "quota épuisé pour ce modèle" : "modèle indisponible")}. {Short(msg)}");
+            bool retry = code == 429 || code >= 500;
+            if (!retry || attempt >= Math.Min(maxRetries, waits.Length))
+                throw new AiException($"{who} : erreur {code}{(code == 429 ? " (trop de demandes, réessaie dans une minute)" : code >= 500 ? " (service saturé, réessaie plus tard)" : "")}. {Short(msg)}");
             await Task.Delay(TimeSpan.FromSeconds(waits[attempt]), ct);
         }
     }
@@ -161,26 +175,42 @@ public sealed class GeminiAi : IVisionAi
 
     public GeminiAi(string key, VideoSettings s) { _key = key; _s = s; }
 
-    /// <summary>Choisit le meilleur modèle « Flash » disponible pour cette clé (gratuit, rapide, voit les images).</summary>
-    public async Task<string> ModelAsync(CancellationToken ct)
+    public int MaxRetries { get; set; } = 3;
+    List<string>? _candidates;
+
+    /// <summary>Modèles « Flash » disponibles pour cette clé, du meilleur au moins bon (gratuits, rapides, voient les images).</summary>
+    async Task<List<string>> CandidatesAsync(CancellationToken ct)
     {
-        if (!string.IsNullOrWhiteSpace(_s.GeminiModel)) return _s.GeminiModel;
-        string body = await AiFactory.SendAsync(() =>
+        if (_candidates != null) return _candidates;
+        var list = new List<string>();
+        try
         {
-            var r = new HttpRequestMessage(HttpMethod.Get, Base + "/models?pageSize=200");
-            r.Headers.Add("x-goog-api-key", _key);
-            return r;
-        }, Name, ct);
-        var names = (JsonNode.Parse(body)?["models"]?.AsArray() ?? new JsonArray())
-            .Where(m => m?["supportedGenerationMethods"]?.AsArray().Any(x => x?.GetValue<string>() == "generateContent") == true)
-            .Select(m => m!["name"]!.GetValue<string>().Replace("models/", ""))
-            .ToList();
-        _s.GeminiModel = PickBest(names) ?? "gemini-2.5-flash";
-        return _s.GeminiModel;
+            string body = await AiFactory.SendAsync(() =>
+            {
+                var r = new HttpRequestMessage(HttpMethod.Get, Base + "/models?pageSize=200");
+                r.Headers.Add("x-goog-api-key", _key);
+                return r;
+            }, Name, ct, MaxRetries);
+            var names = (JsonNode.Parse(body)?["models"]?.AsArray() ?? new JsonArray())
+                .Where(m => m?["supportedGenerationMethods"]?.AsArray().Any(x => x?.GetValue<string>() == "generateContent") == true)
+                .Select(m => m!["name"]!.GetValue<string>().Replace("models/", ""))
+                .ToList();
+            list.AddRange(Rank(names));
+        }
+        catch (AiModelUnavailableException) { }
+        // valeurs sûres en dernier recours
+        foreach (var n in new[] { "gemini-flash-latest", "gemini-2.5-flash", "gemini-flash-lite-latest", "gemini-2.5-flash-lite" })
+            if (!list.Contains(n)) list.Add(n);
+        if (!string.IsNullOrWhiteSpace(_s.GeminiModel)) { list.Remove(_s.GeminiModel); list.Insert(0, _s.GeminiModel); }
+        return _candidates = list;
     }
 
-    /// <summary>Le plus récent des modèles « flash » stables (sinon preview), hors lite / live / tts / image / audio.</summary>
-    public static string? PickBest(IEnumerable<string> names)
+    public async Task<string> ModelAsync(CancellationToken ct) => (await CandidatesAsync(ct))[0];
+
+    public static string? PickBest(IEnumerable<string> names) => Rank(names).FirstOrDefault();
+
+    /// <summary>Modèles « flash » classés : stables avant preview, plus récents d'abord, hors lite / live / tts / image / audio.</summary>
+    public static List<string> Rank(IEnumerable<string> names)
     {
         var bad = new[] { "lite", "live", "tts", "image", "audio", "embedding", "thinking", "exp", "learnlm", "8b", "computer" };
         var cands = names.Where(n => n.StartsWith("gemini-") && n.Contains("flash") && !bad.Any(b => n.Contains(b))).ToList();
@@ -190,12 +220,11 @@ public sealed class GeminiAi : IVisionAi
             double.TryParse(parts.Length > 1 ? parts[1] : "0", System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var v);
             return (v, n.Contains("preview") ? 0 : 1);
         }
-        return cands.OrderByDescending(n => Score(n).stable).ThenByDescending(n => Score(n).v).ThenBy(n => n.Length).FirstOrDefault();
+        return cands.OrderByDescending(n => Score(n).stable).ThenByDescending(n => Score(n).v).ThenBy(n => n.Length).ToList();
     }
 
     public async Task<string> AskAsync(string system, string prompt, IReadOnlyList<byte[]> jpegs, bool json, CancellationToken ct)
     {
-        var model = await ModelAsync(ct);
         var parts = new JsonArray();
         foreach (var j in jpegs)
             parts.Add(new JsonObject { ["inline_data"] = new JsonObject { ["mime_type"] = "image/jpeg", ["data"] = Convert.ToBase64String(j) } });
@@ -208,18 +237,28 @@ public sealed class GeminiAi : IVisionAi
                 ? new JsonObject { ["temperature"] = 1.0, ["responseMimeType"] = "application/json" }
                 : new JsonObject { ["temperature"] = 1.0 },
         };
-        string body = await AiFactory.SendAsync(() =>
+        AiException? last = null;
+        foreach (var model in (await CandidatesAsync(ct)).Take(4))
         {
-            var r = new HttpRequestMessage(HttpMethod.Post, $"{Base}/models/{model}:generateContent")
-            { Content = new StringContent(payload.ToJsonString(), Encoding.UTF8, "application/json") };
-            r.Headers.Add("x-goog-api-key", _key);
-            return r;
-        }, Name, ct);
-        var cand = JsonNode.Parse(body)?["candidates"]?.AsArray().FirstOrDefault();
-        var text = string.Concat((cand?["content"]?["parts"]?.AsArray() ?? new JsonArray()).Select(p => p?["text"]?.GetValue<string>() ?? ""));
-        if (string.IsNullOrWhiteSpace(text))
-            throw new AiException("Gemini n'a rien répondu (" + (cand?["finishReason"]?.GetValue<string>() ?? "réponse vide") + ").");
-        return text;
+            try
+            {
+                string body = await AiFactory.SendAsync(() =>
+                {
+                    var r = new HttpRequestMessage(HttpMethod.Post, $"{Base}/models/{model}:generateContent")
+                    { Content = new StringContent(payload.ToJsonString(), Encoding.UTF8, "application/json") };
+                    r.Headers.Add("x-goog-api-key", _key);
+                    return r;
+                }, Name, ct, MaxRetries);
+                var cand = JsonNode.Parse(body)?["candidates"]?.AsArray().FirstOrDefault();
+                var text = string.Concat((cand?["content"]?["parts"]?.AsArray() ?? new JsonArray()).Select(p => p?["text"]?.GetValue<string>() ?? ""));
+                if (string.IsNullOrWhiteSpace(text))
+                    throw new AiException("Gemini n'a rien répondu (" + (cand?["finishReason"]?.GetValue<string>() ?? "réponse vide") + ").");
+                _s.GeminiModel = model;   // ce modèle marche avec cette clé : on le garde
+                return text;
+            }
+            catch (AiModelUnavailableException ex) { last = ex; }   // quota / modèle indisponible : on essaie le suivant
+        }
+        throw last ?? new AiException("Gemini : aucun modèle disponible pour cette clé.");
     }
 }
 
@@ -229,6 +268,7 @@ public sealed class ClaudeAi : IVisionAi
     readonly string _key;
     readonly VideoSettings _s;
     public string Name => "Claude";
+    public int MaxRetries { get; set; } = 3;
     const string Base = "https://api.anthropic.com/v1";
 
     public ClaudeAi(string key, VideoSettings s) { _key = key; _s = s; }
@@ -248,7 +288,7 @@ public sealed class ClaudeAi : IVisionAi
         if (!string.IsNullOrWhiteSpace(_s.ClaudeModel)) return _s.ClaudeModel;
         try
         {
-            string body = await AiFactory.SendAsync(() => Req(HttpMethod.Get, Base + "/models?limit=100"), Name, ct);
+            string body = await AiFactory.SendAsync(() => Req(HttpMethod.Get, Base + "/models?limit=100"), Name, ct, MaxRetries);
             var ids = (JsonNode.Parse(body)?["data"]?.AsArray() ?? new JsonArray()).Select(m => m?["id"]?.GetValue<string>() ?? "").Where(i => i.Length > 0).ToList();
             _s.ClaudeModel = ids.FirstOrDefault(i => i.Contains("sonnet")) ?? ids.FirstOrDefault() ?? "claude-sonnet-5-5";
         }
@@ -269,7 +309,7 @@ public sealed class ClaudeAi : IVisionAi
             ["model"] = model, ["max_tokens"] = 4000, ["system"] = system,
             ["messages"] = new JsonArray(new JsonObject { ["role"] = "user", ["content"] = content }),
         };
-        string body = await AiFactory.SendAsync(() => Req(HttpMethod.Post, Base + "/messages", payload.ToJsonString()), Name, ct);
+        string body = await AiFactory.SendAsync(() => Req(HttpMethod.Post, Base + "/messages", payload.ToJsonString()), Name, ct, MaxRetries);
         var text = string.Concat((JsonNode.Parse(body)?["content"]?.AsArray() ?? new JsonArray())
             .Where(c => c?["type"]?.GetValue<string>() == "text").Select(c => c!["text"]!.GetValue<string>()));
         if (string.IsNullOrWhiteSpace(text)) throw new AiException("Claude n'a rien répondu.");
