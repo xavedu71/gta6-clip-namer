@@ -80,7 +80,7 @@ public sealed class MusicLibraryForm : Form
             }
             _status.Text = $"{_tracks.Count} morceau(x). Double-clic = écouter. « Ajouter » le range dans ton dossier musique.";
         }
-        catch (Exception ex) { _status.Text = "Recherche impossible (connexion ?) : " + ex.Message; }
+        catch (Exception ex) { _status.Text = "Recherche impossible : " + ex.Message; }
     }
 
     async Task<string?> FetchPreviewAsync(FreeTrack t)

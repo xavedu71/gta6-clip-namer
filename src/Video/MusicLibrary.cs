@@ -39,12 +39,16 @@ public static class MusicLibrary
     public static readonly string[] Moods = { "synthwave", "retrowave", "electronic", "hip hop", "trap", "chill", "lofi", "action", "rock", "funk", "cinematic", "dance" };
 
     public static string Query(string q, int page = 1)
-        => $"{Api}?q={Uri.EscapeDataString(q)}&category=music&license=cc0,by,pdm&page_size=30&page={page}&mature=false";
+        => $"{Api}?q={Uri.EscapeDataString(q)}&category=music&license=cc0,by,pdm&page_size=20&page={page}&mature=false";   // sans compte : 20 résultats max par page (au-delà, 401)
 
     public static async Task<List<FreeTrack>> SearchAsync(string q, CancellationToken ct, int page = 1)
     {
-        var body = await Http.GetStringAsync(Query(q, page), ct);
-        return Parse(body);
+        using var resp = await Http.GetAsync(Query(q, page), ct);
+        if ((int)resp.StatusCode == 429)
+            throw new InvalidOperationException("Openverse limite les recherches (20 par minute, 200 par jour) : réessaie dans un moment.");
+        if (!resp.IsSuccessStatusCode)
+            throw new InvalidOperationException($"Openverse a répondu {(int)resp.StatusCode} ({resp.ReasonPhrase}).");
+        return Parse(await resp.Content.ReadAsStringAsync(ct));
     }
 
     public static List<FreeTrack> Parse(string body)

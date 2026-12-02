@@ -1,5 +1,7 @@
 # Nouveautés
 
+## 3.0.1
+- **Musique libre de droits** : la recherche renvoyait « 401 Unauthorized ». Openverse refuse plus de 20 résultats par page sans compte : l'appli en demande 20 (bouton « Plus de résultats » pour la suite). Message clair si la limite de recherches (20/min, 200/jour) est atteinte.
 ## 3.0.0
 - **Nouvel onglet « Montage auto »** : dépose un rush de gameplay GTA 6 (même long). L'appli mesure l'image et le son toutes les 0,5 s, découpe en passages (action, calme, temps mort, menu / carte, écran noir), coupe les temps morts et les menus, garde les meilleurs moments, **corrige la lumière** des passages sombres, accélère les longs passages calmes, puis sort une **vidéo YouTube** (titre, description, chapitres, miniature) et **des shorts 1:01 pile** (fond flou ou recadrés) avec voix off, musique et pseudos. Frise colorée du rush : double-clic pour garder / couper un passage.
 - **IA qui regarde les images** (Réglages → IA) : **Gemini** (clé gratuite) ou **Claude** (clé payante). Pour les véhicules, elle regarde l'arrivée, la carte et le véhicule et dit précisément où il est (« sous le porche derrière la maison rose ») ; ses phrases changent d'un véhicule à l'autre et collent à ce qu'on voit à l'écran ; leur longueur suit la durée de chaque moment. Sans IA : phrases intégrées variées (plus jamais la même annonce à chaque véhicule).
