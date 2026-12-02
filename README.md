@@ -34,6 +34,7 @@ Rien d'autre à installer (.NET inclus), Windows 10/11 64 bits. Le programme n'e
 - **Vérification en un clic** pour les cas douteux : le véhicule proposé s'affiche en gros avec le nom final ; bouton **« C'est bon »** (renomme et passe au suivant) ou **suggestions** cliquables, ou recherche. Le texte lu est masqué (case « Voir le texte lu »).
 - Alerte si le même véhicule apparaît sur plusieurs clips (ou plusieurs captures).
 - Historique des renommages dans `journal.txt`.
+- **Interface « Vice City 2026 × verre fluide »** : panneaux en verre sur un décor de coucher de soleil, deux ambiances (Sunset / Ocean Drive Day), boutons en pilule animés.
 - **Montage véhicules** : shorts verticaux de 1:01 pile et vidéos YouTube par région, carte du jeu avec repère au curseur, voix off FR et/ou EN, musique, pseudos YouTube et TikTok.
 - **Montage auto** : un rush de gameplay entier devient une vidéo YouTube + des shorts. Temps morts, menus et écrans noirs coupés, lumière corrigée, meilleurs moments gardés (frise modifiable d'un double-clic).
 - **IA de vision (option)** : Gemini (clé gratuite) ou Claude (clé payante) regarde les images pour écrire une voix off variée qui décrit ce qu'on voit au moment où on le voit.
@@ -87,6 +88,7 @@ Corrections bienvenues via *issues* ou *pull requests*. Après modification du C
 ## Visuels et polices
 
 - Visuels (bannière, enseigne néon, panorama, icône) créés pour le projet avec Nano Banana, dans le dossier `assets/`.
+- Pictos YouTube et TikTok (`assets/logo-youtube.png`, `assets/logo-tiktok.png`) : picto designed by [get-picto.com](https://www.get-picto.com).
 - Polices intégrées au logiciel : [Bebas Neue](https://fonts.google.com/specimen/Bebas+Neue) et [Barlow](https://fonts.google.com/specimen/Barlow), sous licence SIL Open Font License (`fonts/OFL-*.txt`).
 
 ## Structure

@@ -1,5 +1,14 @@
 # Nouveautés
 
+## 3.2.0 — Nouvelle interface « Vice City 2026 × verre fluide »
+- **Toute l'interface refaite**, plus lumineuse : décor de coucher de soleil Vice City (dégradé rose / violet / orange / cyan, soleil, palmiers floutés) derrière des **panneaux en verre** (fond flouté, teinte, liseré clair, reflet en haut, ombre douce). Onglets, barres d'outils, tableaux, cartes, frise : tout est en verre.
+- **Deux ambiances** : **Sunset** (crépuscule) et **Ocean Drive Day** (turquoise, ciel rose pastel, sable). Bouton en haut à droite ou Réglages → APPARENCE (l'appli redémarre).
+- **Boutons en pilule** : rose → corail lumineux pour les actions principales (Créer les shorts, Créer la vidéo YouTube, C'est bon : renommer…, Enregistrer), bleu électrique → cyan pour le cadrage (Ajuster en grand, Re-détecter la carte, Short de ce véhicule), verre pour le reste. Survol animé (250 ms) : léger soulèvement et reflet qui glisse.
+- **Titres façon GTA** (CLIP NAMER, noms des véhicules, titres des rushs, onglets) : majuscules, contour et ombre. Onglet actif en or avec liseré lumineux. Texte en Segoe UI blanc, bien contrasté.
+- **Frise du montage auto** : segments en verre lumineux — Action rose néon, Calme bleu électrique, Trajet orange doré, Temps mort violet clair.
+- **Logos YouTube et TikTok intégrés** : ils s'affichent à côté de tes pseudos en fin de vidéo sans rien choisir (tu peux toujours mettre ta propre image). Pictos : *picto designed by [get-picto.com](https://www.get-picto.com)*.
+- Les vidéos produites gardent exactement leur style (couleurs Leonida) : seule l'interface change.
+
 ## 3.1.0 — Montage auto plus intelligent
 - **« Ce que tu fais dans ce rush »** : une phrase (ex. « easter egg : fragment de météorite + arme unique ») qui guide le choix des moments, l'avis de l'IA, le titre et la voix off.
 - **Moments clés ★** : l'appli lit les textes du jeu à l'écran (OCR Windows, sans IA) ; un objet ramassé, une arme obtenue, une récompense ou un mot de ton but devient un moment clé, toujours gardé avec le passage qui y mène, jamais accéléré, et mis en tête des shorts.
