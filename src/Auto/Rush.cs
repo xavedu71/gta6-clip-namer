@@ -5,7 +5,7 @@ using System.Text.Json.Serialization;
 namespace GtaClipNamer;
 
 /// <summary>Nature d'un passage du rush.</summary>
-public enum SegClass { Action, Calm, Idle, Black, Menu }
+public enum SegClass { Action, Calm, Idle, Black, Menu, Travel }
 
 /// <summary>Un passage du rush (entre deux changements de plan / d'activité).</summary>
 public sealed class RushSeg
@@ -24,6 +24,10 @@ public sealed class RushSeg
     public string DescEn { get; set; } = "";
     public string DescFr { get; set; } = "";
     public double? AiInterest { get; set; }
+    /// <summary>Moment clé (objet ramassé, récompense, texte du jeu, avis de l'IA) : toujours gardé avec ce qui l'amène.</summary>
+    public bool Key { get; set; }
+    /// <summary>Textes du jeu apparus pendant ce passage (« Fragment de météorite ramassé »…).</summary>
+    public List<string> Events { get; set; } = new();
 
     [JsonIgnore] public double Duration => End - Start;
     [JsonIgnore] public double Mid => (Start + End) / 2;
@@ -35,8 +39,17 @@ public sealed class RushSeg
         SegClass.Idle => "Temps mort",
         SegClass.Black => "Écran noir",
         SegClass.Menu => "Menu / carte",
+        SegClass.Travel => "Trajet",
         _ => "",
     };
+}
+
+public sealed class GameEvent
+{
+    public double T { get; set; }
+    public string Text { get; set; } = "";
+    /// <summary>Texte qui ressemble à une récompense / un objet ramassé / un objectif (ou qui contient un mot du but).</summary>
+    public bool Strong { get; set; }
 }
 
 /// <summary>Une ligne de voix off du montage auto (instant dans la vidéo finale).</summary>
@@ -66,6 +79,13 @@ public sealed class Rush
     public bool AiDone { get; set; }
     public string Status { get; set; } = "";
     public List<RushSeg> Segs { get; set; } = new();
+    /// <summary>Ce que le joueur fait dans ce rush (ex. « easter egg : fragment de météorite + arme unique ») : guide le choix des moments.</summary>
+    public string Goal { get; set; } = "";
+    /// <summary>Moments où le jeu affiche un texte (secondes, texte).</summary>
+    public List<GameEvent> GameEvents { get; set; } = new();
+    /// <summary>Mouvement et volume toutes les 0,5 s (pour couper au bon moment).</summary>
+    public List<float> MotionTrack { get; set; } = new();
+    public List<float> LoudTrack { get; set; } = new();
     /// <summary>Titre / description / voix off écrits par l'IA, par langue ("en", "fr").</summary>
     public Dictionary<string, RushEdit> Edits { get; set; } = new();
 

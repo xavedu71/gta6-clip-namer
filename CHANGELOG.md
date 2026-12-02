@@ -1,5 +1,11 @@
 # Nouveautés
 
+## 3.1.0 — Montage auto plus intelligent
+- **« Ce que tu fais dans ce rush »** : une phrase (ex. « easter egg : fragment de météorite + arme unique ») qui guide le choix des moments, l'avis de l'IA, le titre et la voix off.
+- **Moments clés ★** : l'appli lit les textes du jeu à l'écran (OCR Windows, sans IA) ; un objet ramassé, une arme obtenue, une récompense ou un mot de ton but devient un moment clé, toujours gardé avec le passage qui y mène, jamais accéléré, et mis en tête des shorts.
+- **Trajets** (taxi, conduite pour se rendre quelque part : mouvement régulier sans rien de nouveau) reconnus, en orange sur la frise, gardés en dernier et accélérés si tu les gardes.
+- **Coupes propres** : les morceaux sont recollés quand ils se suivent, un petit trou entre deux moments gardés est gardé, et chaque coupe tombe sur un instant calme (pas au milieu d'un bruit ou d'un mouvement brusque).
+- **IA** : 2 images par long passage, barème clair (objet ramassé / découverte = 9-10, trajet = 0-2), elle peut marquer un moment clé ; durée automatique = tout ce qui est intéressant, sans remplissage.
 ## 3.0.2
 - **Tester l'IA** ne reste plus bloqué sur « Test en cours » : compteur de secondes, réponse ou message d'erreur clair en 45 s maximum.
 - Gemini : si le quota gratuit d'un modèle est épuisé (ou s'il n'existe pas pour ta clé), l'appli passe toute seule au modèle suivant (Flash, Flash-Lite…) et retient celui qui marche. Plus de longues attentes inutiles.

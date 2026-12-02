@@ -22,6 +22,7 @@ public sealed class RushTimeline : Control
         SegClass.Calm => Theme.Cobalt,
         SegClass.Idle => Theme.Muted,
         SegClass.Menu => Theme.Teal,
+        SegClass.Travel => Theme.Orange,
         _ => Color.FromArgb(40, 40, 48),
     };
 
@@ -54,6 +55,12 @@ public sealed class RushTimeline : Control
             var c = ColorOf(s.Class);
             using var br = new SolidBrush(s.Keep ? c : Color.FromArgb(55, c));
             g.FillRectangle(br, x0, area.Bottom - h, Math.Max(1, x1 - x0 - 1), h);
+            if (s.Key)
+            {
+                using var star = new SolidBrush(Theme.Gold);
+                float cx = (x0 + x1) / 2;
+                g.FillPolygon(star, new[] { new PointF(cx, area.Y + 2), new PointF(cx + 5, area.Y + 11), new PointF(cx - 5, area.Y + 11) });
+            }
             if (s == Selected)
                 using (var pen = new Pen(Theme.Gold, 2)) g.DrawRectangle(pen, x0, area.Y, Math.Max(2, x1 - x0 - 1), area.Height);
         }
@@ -88,7 +95,7 @@ public sealed class AutoTab : UserControl
     readonly Button _btnAdd = new(), _btnAnalyze = new(), _btnYouTube = new(), _btnShorts = new(), _btnSettings = new(), _btnFolder = new(), _btnRemove = new(), _btnAuto = new();
     readonly NumericUpDown _numMinutes = new(), _numShorts = new();
     readonly CheckBox _chkBlur = new(), _chkLight = new(), _chkSpeed = new();
-    readonly TextBox _txtGame = new();
+    readonly TextBox _txtGame = new(), _txtGoal = new();
     readonly System.Windows.Forms.Timer _thumb = new() { Interval = 250 };
     bool _loading;
 
@@ -142,6 +149,9 @@ public sealed class AutoTab : UserControl
         // ---- détail : frise + passages + image
         _title.AutoSize = true; _title.Font = Theme.Display(22f); _title.ForeColor = Theme.Gold; _title.Text = "Dépose un rush de gameplay";
         _title.Margin = new Padding(0, 0, 0, 4);
+        _txtGoal.Dock = DockStyle.Top; _txtGoal.Font = Theme.Body(11f); _txtGoal.Margin = new Padding(0, 0, 0, 6);
+        _txtGoal.PlaceholderText = "Ce que tu fais dans ce rush (aide à garder les bons moments) — ex : easter egg, je ramasse un fragment de météorite et une arme unique";
+        _txtGoal.TextChanged += (_, _) => { if (!_loading && Current is Rush r) { r.Goal = _txtGoal.Text; Save(); } };
         _timeline.SegClicked += s => SelectSeg(s);
         _timeline.SegToggled += s => { s.Keep = !s.Keep; s.Forced = true; Save(); ShowSelected(); SelectSeg(s); };
 
@@ -172,16 +182,17 @@ public sealed class AutoTab : UserControl
         Theme.InitialSplit(lower, 0.62, 260, 200);
 
         var legend = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, WrapContents = true, BackColor = Theme.Surface, Margin = new Padding(0) };
-        foreach (var c in new[] { SegClass.Action, SegClass.Calm, SegClass.Idle, SegClass.Menu, SegClass.Black })
+        foreach (var c in new[] { SegClass.Action, SegClass.Calm, SegClass.Travel, SegClass.Idle, SegClass.Menu, SegClass.Black })
         {
             var sw = new Panel { Width = 12, Height = 12, BackColor = RushTimeline.ColorOf(c), Margin = new Padding(6, 7, 4, 0) };
             legend.Controls.Add(sw);
             legend.Controls.Add(new Label { Text = new RushSeg { Class = c }.ClassLabel, AutoSize = true, ForeColor = Theme.Muted, Margin = new Padding(0, 4, 10, 0) });
         }
-        legend.Controls.Add(new Label { Text = "· plein = gardé, pâle = coupé · hauteur = intérêt · double-clic sur la frise = garder / couper", AutoSize = true, ForeColor = Theme.Muted, Margin = new Padding(4, 4, 0, 0) });
+        legend.Controls.Add(new Label { Text = "· ★ moment clé · plein = gardé, pâle = coupé · hauteur = intérêt · double-clic = garder / couper", AutoSize = true, ForeColor = Theme.Muted, Margin = new Padding(4, 4, 0, 0) });
 
         var detail = new Panel { Dock = DockStyle.Fill, BackColor = Theme.Surface, Padding = new Padding(4) };
-        detail.Controls.Add(lower); detail.Controls.Add(legend); detail.Controls.Add(_timeline); detail.Controls.Add(_title);
+        var goalHint = new Label { Text = "Ce que tu fais dans ce rush (puis « Analyser » de nouveau) :", AutoSize = true, Dock = DockStyle.Top, ForeColor = Theme.Muted, Padding = new Padding(0, 2, 0, 2) };
+        detail.Controls.Add(lower); detail.Controls.Add(legend); detail.Controls.Add(_timeline); detail.Controls.Add(_txtGoal); detail.Controls.Add(goalHint); detail.Controls.Add(_title);
         _title.Dock = DockStyle.Top;
         var card = new Card { Dock = DockStyle.Fill, Fill = Theme.Surface, Padding = new Padding(12) };
         card.Controls.Add(detail);
@@ -250,12 +261,13 @@ public sealed class AutoTab : UserControl
             var r = Current;
             _timeline.Rush = r; _timeline.Selected = null; _timeline.Invalidate();
             _segGrid.Rows.Clear();
+            _txtGoal.Text = r?.Goal ?? ""; _txtGoal.Enabled = r != null;
             if (r == null) { _title.Text = _proj.Rushes.Count == 0 ? "Dépose un rush de gameplay" : "Sélectionne un rush"; return; }
             _title.Text = r.Analyzed ? $"{r.Name}  ·  {Timeline.Stamp(r.Duration)} → {Timeline.Stamp(r.KeptSeconds)} gardées" : $"{r.Name}  ·  à analyser";
             foreach (var s in r.Segs)
             {
-                var desc = s.DescFr.Length > 0 ? s.DescFr : s.DescEn;
-                int i = _segGrid.Rows.Add(s.Keep, Timeline.Stamp(s.Start), $"{s.Duration:0.0} s", s.ClassLabel,
+                var desc = (s.DescFr.Length > 0 ? s.DescFr : s.DescEn) + (s.Events.Count > 0 ? $"  [jeu : {string.Join(" · ", s.Events)}]" : "");
+                int i = _segGrid.Rows.Add(s.Keep, Timeline.Stamp(s.Start), $"{s.Duration:0.0} s", (s.Key ? "★ " : "") + s.ClassLabel,
                     s.AiInterest is double ai ? $"{ai:0}/10" : $"{s.Score * 10:0}/10", desc);
                 var row = _segGrid.Rows[i];
                 row.Tag = s;
@@ -382,6 +394,12 @@ public sealed class AutoTab : UserControl
         _cts = new CancellationTokenSource();
         Busy(true, "Analyse…");
         var b = new AutoBuilder(_ff!, _vp.Settings, _proj.Settings);
+        try
+        {
+            var ocr = new ClipAnalyzer(new Matcher(Array.Empty<Vehicle>()));
+            b.Ocr = async (path, step, prog, ct) => (await ocr.ReadTimelineAsync(path, false, prog, ct, step)).frames;
+        }
+        catch { /* OCR Windows indisponible : on analyse sans lire les textes */ }
         try
         {
             foreach (var r in todo)

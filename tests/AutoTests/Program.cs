@@ -44,7 +44,23 @@ Check(At(25) == SegClass.Idle, "image figée = temps mort");
 Check(At(8) is SegClass.Action or SegClass.Calm && At(35) is SegClass.Action or SegClass.Calm, "gameplay en mouvement");
 Check(r.Segs.All(s => s.Duration >= 1) && Math.Abs(r.Segs[^1].End - r.Duration) < 0.6 && r.Segs[0].Start == 0, "passages contigus, ≥ 1 s");
 
+// textes du jeu : un objet ramassé devient un moment clé ; le HUD qui revient sans cesse est ignoré
+var ocr = new List<OcrFrame>();
+for (int t = 0; t < 40; t++)
+{
+    var lines = new List<string> { "$ 12 500" };
+    if (t == 33 || t == 34) lines.Add("Fragment de météorite ramassé");
+    if (t == 9) lines.Add("x");
+    ocr.Add(new OcrFrame(t + 0.5, lines));
+}
+r.GameEvents = RushAnalyzer.Events(ocr, "easter egg fragment de météorite");
+r.MotionTrack = f.Motion.Select(x => (float)x).ToList(); r.LoudTrack = f.Loud.Select(x => (float)x).ToList();
+RushAnalyzer.Enrich(r);
+Check(r.GameEvents.Count == 1 && r.GameEvents[0].Strong && r.Segs.Single(s => s.Key).Start <= 33.5, $"objet ramassé = moment clé ({r.GameEvents.Count} texte(s) retenu(s))");
 RushAnalyzer.ChooseForYouTube(r, 18);
+Check(r.Segs.Single(s => s.Key).Keep, "le moment clé est gardé");
+var pieces = RushAnalyzer.Pieces(r);
+Check(pieces.Count > 0 && pieces.All(p => p.Keep) && Math.Abs(pieces.Sum(p => p.Duration) - r.KeptSeconds) < 4, $"morceaux recalés sur des instants calmes : {string.Join(", ", pieces.Select(p => $"{p.Start:0.0}-{p.End:0.0}"))}");
 Check(r.Segs.Where(s => s.Keep).All(s => s.Class is not (SegClass.Black or SegClass.Menu)) && r.KeptSeconds >= 18, $"choix YouTube : {r.KeptSeconds:0.0}s gardées, ni noir ni menu");
 Check(Math.Abs(RushAnalyzer.Gamma(0.15) - 1.6) < 0.01 || RushAnalyzer.Gamma(0.15) > 1.3, $"image sombre éclaircie (gamma {RushAnalyzer.Gamma(0.15)})");
 Check(RushAnalyzer.Gamma(0.5) == 1.0, "image claire inchangée");

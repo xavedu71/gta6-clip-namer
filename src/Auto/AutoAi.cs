@@ -35,37 +35,51 @@ public static class AutoAi
         }
         var tmp = Path.Combine(Path.GetTempPath(), "GtaClipNamer", "auto-frames");
         Directory.CreateDirectory(tmp);
-        for (int b = 0; b < cands.Count; b += 8)
+        // 2 images par passage long (début / fin), 1 pour les courts : par paquets de 6 passages
+        for (int b = 0; b < cands.Count; b += 6)
         {
             ct.ThrowIfCancellationRequested();
-            var batch = cands.Skip(b).Take(8).ToList();
+            var batch = cands.Skip(b).Take(6).ToList();
             var imgs = new List<byte[]>();
             var sb = new StringBuilder();
-            sb.AppendLine($"Voici {batch.Count} images extraites d'un rush de gameplay {game} (une par passage) :");
+            if (!string.IsNullOrWhiteSpace(r.Goal))
+                sb.AppendLine($"BUT DE CE RUSH (ce que le joueur veut montrer) : {r.Goal.Trim()}. Les passages qui servent ce but sont les plus importants ; le reste ne compte que s'il est spectaculaire ou drôle.");
+            sb.AppendLine($"Rush de gameplay {game}. Passages à juger :");
             for (int i = 0; i < batch.Count; i++)
             {
-                var f = Path.Combine(tmp, Guid.NewGuid().ToString("N") + ".jpg");
-                await ff.RunAsync(FfmpegCommands.ExtractFrame(r.Path, batch[i].Mid, f, 640), null, 0, ct);
-                if (File.Exists(f)) { imgs.Add(await File.ReadAllBytesAsync(f, ct)); try { File.Delete(f); } catch { } }
-                else imgs.Add(Array.Empty<byte>());
-                sb.AppendLine($"Image {i + 1} : passage de {T(batch[i].Start)} à {T(batch[i].End)} ({batch[i].ClassLabel.ToLowerInvariant()}, son {(batch[i].Loudness > -25 ? "fort" : "normal")}).");
+                var s = batch[i];
+                var times = s.Duration > 8 ? new[] { s.Start + s.Duration * 0.3, s.Start + s.Duration * 0.75 } : new[] { s.Mid };
+                var labels = new List<string>();
+                foreach (var t in times)
+                {
+                    var f = Path.Combine(tmp, Guid.NewGuid().ToString("N") + ".jpg");
+                    await ff.RunAsync(FfmpegCommands.ExtractFrame(r.Path, t, f, 640), null, 0, ct);
+                    if (!File.Exists(f)) continue;
+                    imgs.Add(await File.ReadAllBytesAsync(f, ct)); try { File.Delete(f); } catch { }
+                    labels.Add($"image {imgs.Count}");
+                }
+                sb.AppendLine($"Passage {i + 1} ({string.Join(" et ", labels)}) : de {T(s.Start)} à {T(s.End)}, {s.ClassLabel.ToLowerInvariant()}, son {(s.Loudness > -25 ? "fort" : "normal")}" +
+                              (s.Events.Count > 0 ? $", texte du jeu à l'écran : « {string.Join(" » « ", s.Events)} »" : "") + ".");
             }
-            var valid = imgs.Select((im, i) => (im, i)).Where(x => x.im.Length > 0).ToList();
             sb.AppendLine();
-            sb.AppendLine("Pour chaque image : \"interest\" = intérêt pour une vidéo YouTube de 0 à 10 (action, cascade, poursuite, crash, beau paysage, moment drôle = haut ; menu, attente, trajet banal = bas), " +
-                          "\"en\" et \"fr\" = ce qu'on voit en 6 à 14 mots, précis (lieu, véhicule, action).");
-            sb.AppendLine("JSON : {\"items\":[{\"i\":1,\"interest\":7,\"en\":\"…\",\"fr\":\"…\"}, …]}");
+            sb.AppendLine("Pour chaque passage : \"interest\" de 0 à 10 POUR UNE VIDÉO YOUTUBE MONTÉE. Barème : " +
+                          "objet ramassé, récompense, découverte, secret / easter egg, arme obtenue, moment clé du but = 9-10 ; action spectaculaire, poursuite, crash, moment drôle = 7-9 ; " +
+                          "recherche active de l'objectif, exploration utile = 5-7 ; TRAJET pour se rendre quelque part (taxi, conduite banale, marche), attente, menu, chargement = 0-2.");
+            sb.AppendLine("\"key\" = true seulement si c'est un moment clé du but (ex. le joueur ramasse / obtient l'objet). \"en\" et \"fr\" = ce qu'on voit en 6 à 14 mots, précis (lieu, objet, action).");
+            sb.AppendLine("JSON : {\"items\":[{\"i\":1,\"interest\":7,\"key\":false,\"en\":\"…\",\"fr\":\"…\"}, …]}");
             try
             {
-                var node = AiFactory.ParseJson(await ai.AskAsync(Sys(game), sb.ToString(), valid.Select(x => x.im).ToList(), true, ct));
+                var node = AiFactory.ParseJson(await ai.AskAsync(Sys(game), sb.ToString(), imgs, true, ct));
                 foreach (var it in node["items"]?.AsArray() ?? new JsonArray())
                 {
                     int i = (it?["i"]?.GetValue<int>() ?? 0) - 1;
                     if (i < 0 || i >= batch.Count) continue;
                     var s = batch[i];
                     if (double.TryParse(it?["interest"]?.ToString(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var v)) s.AiInterest = Math.Clamp(v, 0, 10);
+                    if (it?["key"]?.ToString() == "true" || it?["key"]?.ToString() == "True") s.Key = true;
                     s.DescEn = it?["en"]?.ToString() ?? s.DescEn;
                     s.DescFr = it?["fr"]?.ToString() ?? s.DescFr;
+                    if (s.Class == SegClass.Travel && s.AiInterest >= 6) s.Class = SegClass.Calm;   // l'IA trouve ce trajet intéressant
                 }
             }
             catch (AiException) { throw; }
@@ -86,12 +100,14 @@ public static class AutoAi
         if (ai == null) return Fallback(r, plan, lang, kind, total, game);
         var sb = new StringBuilder();
         sb.AppendLine($"Montage {(kind == "short" ? "d'un SHORT vertical (TikTok / YouTube Shorts)" : "d'une vidéo YouTube")} de {T(total)} fait à partir d'un rush de gameplay {game}.");
+        if (!string.IsNullOrWhiteSpace(r.Goal)) sb.AppendLine($"Sujet de la vidéo (dit par le joueur) : {r.Goal.Trim()}. Le titre et la voix off tournent autour de ce sujet.");
         sb.AppendLine("Passages, dans l'ordre de la vidéo finale (instant de début dans la vidéo, durée, ce qu'on voit) :");
         int k = 1;
         foreach (var p in plan)
         {
             var d = lang == Lang.Fr ? (p.Seg.DescFr.Length > 0 ? p.Seg.DescFr : p.Seg.DescEn) : (p.Seg.DescEn.Length > 0 ? p.Seg.DescEn : p.Seg.DescFr);
-            sb.AppendLine($"  P{k++} : à {p.OutStart:0.0} s, dure {p.OutDuration:0.0} s{(p.Speed > 1 ? $" (accéléré ×{p.Speed:0.#})" : "")} — {(d.Length > 0 ? d : p.Seg.ClassLabel)}");
+            sb.AppendLine($"  P{k++} : à {p.OutStart:0.0} s, dure {p.OutDuration:0.0} s{(p.Speed > 1 ? $" (accéléré ×{p.Speed:0.#})" : "")}{(p.Seg.Key ? " [MOMENT CLÉ]" : "")} — {(d.Length > 0 ? d : p.Seg.ClassLabel)}" +
+                          (p.Seg.Events.Count > 0 ? $" (texte du jeu : « {string.Join(" » « ", p.Seg.Events)} »)" : ""));
         }
         sb.AppendLine();
         sb.AppendLine($"Écris en {lg} :");

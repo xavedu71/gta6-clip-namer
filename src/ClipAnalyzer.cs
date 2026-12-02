@@ -172,7 +172,7 @@ public sealed class ClipAnalyzer
     /// Si <paramref name="withVehicle"/>, cherche aussi le nom du véhicule (coin bas-droite agrandi en plus).
     /// </summary>
     public async Task<(List<OcrFrame> frames, AnalysisResult? vehicle)> ReadTimelineAsync(string path, bool withVehicle,
-        IProgress<double>? progress, CancellationToken ct)
+        IProgress<double>? progress, CancellationToken ct, double step = 1.0)
     {
         var file = await StorageFile.GetFileFromPathAsync(path);
         var clip = await MediaClip.CreateFromFileAsync(file);
@@ -187,12 +187,12 @@ public sealed class ClipAnalyzer
         var frames = new List<OcrFrame>();
         var vote = new ClipVote();
         var allText = new List<string>();
-        int n = Math.Max(1, (int)Math.Floor(d));
+        int n = Math.Max(1, (int)Math.Floor(d / step));
         for (int i = 0; i < n; i++)
         {
             ct.ThrowIfCancellationRequested();
             progress?.Report((double)i / n);
-            double t = Math.Min(d - 0.1, i + 0.5);
+            double t = Math.Min(d - 0.1, i * step + step / 2);
             ImageStream? stream = null;
             BitmapDecoder dec;
             try

@@ -11,6 +11,8 @@ public sealed class AutoBuilder
     readonly AutoSettings _as;
     readonly ITts _tts;
     public IVisionAi? Ai { get; set; }
+    /// <summary>Lecture des textes à l'écran (OCR Windows) : (fichier, pas en s, progression, annulation) → textes lus.</summary>
+    public Func<string, double, IProgress<double>?, CancellationToken, Task<List<OcrFrame>>>? Ocr { get; set; }
     public string? Warning { get; private set; }
     const int Fps = 60;
 
@@ -37,22 +39,38 @@ public sealed class AutoBuilder
         var c = r.AsClip();
         await _ff.ProbeAsync(c, ct);
         r.Duration = c.Duration; r.Width = c.Width; r.Height = c.Height; r.Fps = c.Fps; r.HasAudio = c.HasAudio;
-        var f = await RushAnalyzer.MeasureAsync(_ff, r, new Progress<double>(x => progress?.Report((x * 0.5, "Mesure de l'image et du son…"))), ct);
+        var f = await RushAnalyzer.MeasureAsync(_ff, r, new Progress<double>(x => progress?.Report((x * 0.3, "Mesure de l'image et du son…"))), ct);
+        r.MotionTrack = f.Motion.Select(x => (float)x).ToList();
+        r.LoudTrack = f.Loud.Select(x => (float)x).ToList();
         r.Segs = RushAnalyzer.Segment(f, r.Duration);
+        r.GameEvents.Clear();
+        if (Ocr != null)
+        {
+            try
+            {
+                double step = r.Duration > 1200 ? 2.0 : 1.0;
+                var frames = await Ocr(r.Path, step, new Progress<double>(x => progress?.Report((0.3 + x * 0.25, "Lecture des textes du jeu…"))), ct);
+                r.GameEvents = RushAnalyzer.Events(frames, r.Goal);
+            }
+            catch (OperationCanceledException) { throw; }
+            catch (Exception ex) { Warning = "Lecture des textes impossible : " + ex.Message; }
+        }
+        RushAnalyzer.Enrich(r);
         r.AiDone = false; r.Edits.Clear();
         if (Ai != null)
         {
             try
             {
-                progress?.Report((0.5, $"{Ai.Name} regarde le rush…"));
-                await AutoAi.AnnotateAsync(Ai, _ff, r, _as.Game, new Progress<double>(x => progress?.Report((0.5 + x * 0.45, $"{Ai.Name} regarde le rush…"))), ct);
+                progress?.Report((0.55, $"{Ai.Name} regarde le rush…"));
+                await AutoAi.AnnotateAsync(Ai, _ff, r, _as.Game, new Progress<double>(x => progress?.Report((0.55 + x * 0.42, $"{Ai.Name} regarde le rush…"))), ct);
             }
             catch (OperationCanceledException) { throw; }
             catch (Exception ex) { Warning = "IA indisponible, choix automatique sans elle : " + ex.Message; }
         }
         RushAnalyzer.ChooseForYouTube(r, _as.YouTubeMinutes * 60);
         r.Analyzed = true;
-        r.Status = $"{r.Segs.Count} passages · {r.Segs.Count(s => s.Keep)} gardés ({Timeline.Stamp(r.KeptSeconds)})";
+        int keys = r.Segs.Count(s => s.Key), trips = r.Segs.Count(s => s.Class == SegClass.Travel);
+        r.Status = $"{r.Segs.Count} passages · {keys} moment(s) clé(s) · {trips} trajet(s) · {r.Segs.Count(s => s.Keep)} gardés ({Timeline.Stamp(r.KeptSeconds)})";
         progress?.Report((1, "Analyse terminée."));
     }
 
@@ -61,7 +79,7 @@ public sealed class AutoBuilder
     {
         var res = new List<PlacedSeg>();
         double t = 0;
-        foreach (var s in r.Segs.Where(s => s.Keep).OrderBy(s => s.Start))
+        foreach (var s in RushAnalyzer.Pieces(r))
         {
             double sp = RushAnalyzer.Speed(s, _as.SpeedUpCalm);
             double d = AutoCommands.Frames(s.Duration / sp, Fps);

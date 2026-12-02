@@ -145,7 +145,7 @@ public static class RushAnalyzer
         var cuts = Cuts(f);
 
         int start = 0;
-        const int maxLen = 50;   // 25 s
+        const int maxLen = 80;   // 40 s
         for (int i = 1; i <= n; i++)
         {
             bool split = i == n || cls[i] != cls[start] || cuts.Contains(i) || i - start >= maxLen;
@@ -196,9 +196,86 @@ public static class RushAnalyzer
         return t / (b - a);
     }
 
+    // ================================================================== textes du jeu, trajets
+    static readonly string[] StrongWords =
+    {
+        "ramass", "récupér", "recuper", "obtenu", "obtenue", "collect", "picked", "acquired", "débloqu", "debloqu", "unlock",
+        "fragment", "météor", "meteor", "arme", "weapon", "trouvé", "trouve", "found", "secret", "easter", "récompense", "recompense",
+        "reward", "nouveau", "nouvelle", "new ", "mission", "objectif", "objective", "terminé", "termine", "complete", "réussi", "reussi",
+        "passed", "ajouté", "ajoute", "added", "relique", "relic", "trésor", "tresor", "treasure", "rare", "unique", "légendaire", "legendary",
+    };
+
+    static string NormText(string s) => new string(s.ToLowerInvariant().Where(ch => char.IsLetterOrDigit(ch) || ch == ' ').ToArray()).Trim();
+
+    /// <summary>
+    /// Textes qui apparaissent à l'écran (notifications du jeu) : un texte nouveau, lisible, qui reste au moins
+    /// une lecture. « Fort » s'il parle de ramasser / débloquer / récompense, ou s'il contient un mot du but du rush.
+    /// </summary>
+    public static List<GameEvent> Events(IReadOnlyList<OcrFrame> ocr, string goal)
+    {
+        var goalWords = NormText(goal).Split(' ', StringSplitOptions.RemoveEmptyEntries).Where(w => w.Length >= 4).ToList();
+        var res = new List<GameEvent>();
+        var seen = new Dictionary<string, double>();
+        for (int i = 0; i < ocr.Count; i++)
+        {
+            foreach (var raw in ocr[i].Lines)
+            {
+                var n = NormText(raw);
+                if (n.Length < 6 || n.Count(char.IsLetter) < 5) continue;
+                if (seen.TryGetValue(n, out var last) && ocr[i].Time - last < 20) { seen[n] = ocr[i].Time; continue; }
+                seen[n] = ocr[i].Time;
+                bool strong = StrongWords.Any(w => n.Contains(w)) || goalWords.Any(w => n.Contains(w));
+                // texte faible : on ne le garde que s'il est encore là à la lecture suivante (évite les faux textes)
+                bool persists = i + 1 < ocr.Count && ocr[i + 1].Lines.Any(l => NormText(l) == n);
+                if (strong || persists) res.Add(new GameEvent { T = ocr[i].Time, Text = raw.Trim(), Strong = strong });
+            }
+        }
+        // les HUD fixes (mini-carte, argent…) reviennent sans cesse : on enlève les textes trop fréquents
+        var freq = res.GroupBy(e => NormText(e.Text)).Where(g => g.Count() > 6).Select(g => g.Key).ToHashSet();
+        return res.Where(e => !freq.Contains(NormText(e.Text))).ToList();
+    }
+
+    /// <summary>
+    /// Après le découpage : rattache les textes du jeu aux passages (moments clés), repère les trajets
+    /// (mouvement régulier et long, sans rien de nouveau à l'écran : taxi, conduite pour se rendre quelque part).
+    /// </summary>
+    public static void Enrich(Rush r)
+    {
+        foreach (var s in r.Segs)
+        {
+            var ev = r.GameEvents.Where(e => e.T >= s.Start && e.T < s.End).ToList();
+            s.Events = ev.Select(e => e.Text).Distinct().Take(6).ToList();
+            if (ev.Any(e => e.Strong)) { s.Key = true; s.Score = Math.Max(s.Score, 0.9); }
+            else if (ev.Count > 0) s.Score = Math.Min(1, s.Score + 0.1);
+            if (s.Class is SegClass.Calm or SegClass.Action && s.Duration >= 12 && !s.Key && ev.Count == 0 && Steady(r, s))
+                s.Class = SegClass.Travel;
+        }
+    }
+
+    /// <summary>Mouvement régulier (peu de variations) pendant tout le passage.</summary>
+    static bool Steady(Rush r, RushSeg s)
+    {
+        int a = (int)(s.Start / 0.5), b = Math.Min(r.MotionTrack.Count, (int)(s.End / 0.5));
+        if (b - a < 10) return false;
+        var m = r.MotionTrack.Skip(a).Take(b - a).Select(x => (double)x).ToList();
+        double mean = m.Average();
+        if (mean < 0.01) return false;
+        double sd = Math.Sqrt(m.Sum(x => (x - mean) * (x - mean)) / m.Count);
+        var l = r.LoudTrack.Skip(a).Take(b - a).Select(x => (double)x).ToList();
+        double lmean = l.Count > 0 ? l.Average() : -90, lsd = l.Count > 0 ? Math.Sqrt(l.Sum(x => (x - lmean) * (x - lmean)) / l.Count) : 0;
+        return sd / mean < 0.45 && lsd < 5;   // ni coups de caméra ni pics de son
+    }
+
     // ================================================================== choix du montage
     /// <summary>Note finale d'un passage (avec l'avis de l'IA si disponible).</summary>
-    public static double FinalScore(RushSeg s) => s.AiInterest is double ai ? 0.4 * s.Score + 0.6 * (ai / 10.0) : s.Score;
+    public static double FinalScore(RushSeg s)
+    {
+        double v = s.AiInterest is double ai ? 0.3 * s.Score + 0.7 * (ai / 10.0) : s.Score;
+        if (s.Class == SegClass.Travel) v *= s.AiInterest is double a2 && a2 >= 6 ? 0.9 : 0.35;
+        if (s.Class == SegClass.Idle) v *= 0.5;
+        if (s.Key) v = Math.Max(v, 0.95);
+        return v;
+    }
 
     /// <summary>
     /// Choisit les passages gardés pour la vidéo YouTube : jamais les écrans noirs / menus, les temps morts
@@ -206,16 +283,87 @@ public static class RushAnalyzer
     /// </summary>
     public static void ChooseForYouTube(Rush r, double targetSeconds)
     {
-        if (targetSeconds <= 0) targetSeconds = Math.Clamp(r.Duration * 0.33, 240, 1200);
-        targetSeconds = Math.Min(targetSeconds, r.Segs.Where(s => s.Class is not (SegClass.Black or SegClass.Menu)).Sum(s => s.Duration));
+        var usable = r.Segs.Where(s => s.Class is not (SegClass.Black or SegClass.Menu)).ToList();
+        if (targetSeconds <= 0)
+        {
+            // automatique : tous les moments clés et intéressants, sans les trajets ni les temps morts
+            double good = usable.Where(s => FinalScore(s) >= 0.45 || s.Key).Sum(s => s.Duration);
+            targetSeconds = Math.Clamp(good, Math.Min(120, usable.Sum(s => s.Duration)), 1200);
+        }
+        targetSeconds = Math.Min(targetSeconds, usable.Sum(s => s.Duration));
         foreach (var s in r.Segs) if (!s.Forced) s.Keep = false;
+        // 1) les moments clés + le passage qui les amène (on voit le joueur arriver / chercher)
+        for (int i = 0; i < r.Segs.Count; i++)
+        {
+            var s = r.Segs[i];
+            if (!s.Key || s.Forced) continue;
+            s.Keep = true;
+            if (i > 0 && !r.Segs[i - 1].Forced && r.Segs[i - 1].Class is SegClass.Action or SegClass.Calm) r.Segs[i - 1].Keep = true;
+        }
         double total = r.Segs.Where(s => s.Keep).Sum(s => s.Duration);
-        foreach (var s in r.Segs.Where(s => !s.Forced && s.Class is not (SegClass.Black or SegClass.Menu))
-                                .OrderByDescending(s => FinalScore(s) - (s.Class == SegClass.Idle ? 0.3 : 0)))
+        // 2) les meilleurs passages ensuite (les trajets et temps morts passent en dernier)
+        foreach (var s in usable.Where(s => !s.Forced && !s.Keep).OrderByDescending(FinalScore))
         {
             if (total >= targetSeconds) break;
+            if (FinalScore(s) < 0.2 && total >= targetSeconds * 0.6) break;
             s.Keep = true; total += s.Duration;
         }
+        // 3) continuité : un petit trou entre deux passages gardés est gardé aussi (pas de coupe sèche au milieu d'une action)
+        for (int i = 1; i < r.Segs.Count - 1; i++)
+        {
+            var s = r.Segs[i];
+            if (!s.Keep && !s.Forced && r.Segs[i - 1].Keep && r.Segs[i + 1].Keep && s.Duration <= 4 && s.Class is not (SegClass.Black or SegClass.Menu))
+                s.Keep = true;
+        }
+    }
+
+    /// <summary>
+    /// Morceaux réellement montés : passages gardés regroupés, bords recalés sur un moment calme
+    /// (on ne coupe pas au milieu d'un bruit ou d'un mouvement brusque), découpés aux limites des passages.
+    /// </summary>
+    public static List<RushSeg> Pieces(Rush r)
+    {
+        var kept = r.Segs.Where(s => s.Keep).OrderBy(s => s.Start).ToList();
+        var ranges = new List<(double a, double b)>();
+        foreach (var s in kept)
+        {
+            if (ranges.Count > 0 && s.Start - ranges[^1].b < 0.6) ranges[^1] = (ranges[^1].a, s.End);
+            else ranges.Add((s.Start, s.End));
+        }
+        var res = new List<RushSeg>();
+        foreach (var (a0, b0) in ranges)
+        {
+            double a = Snap(r, a0, a0 - 1.5, a0 + 0.5), b = Snap(r, b0, b0 - 0.5, b0 + 1.5);
+            if (b - a < 1) continue;
+            foreach (var s in r.Segs.Where(s => s.End > a && s.Start < b && (s.Keep || s.Class is not (SegClass.Black or SegClass.Menu))))
+            {
+                double ps = Math.Max(a, s.Start), pe = Math.Min(b, s.End);
+                if (pe - ps < 0.2) continue;
+                res.Add(new RushSeg
+                {
+                    Start = ps, End = pe, Class = s.Class, Score = s.Score, Motion = s.Motion, Loudness = s.Loudness, Luma = s.Luma,
+                    Keep = true, Key = s.Key, AiInterest = s.AiInterest, DescEn = s.DescEn, DescFr = s.DescFr, Events = s.Events,
+                });
+            }
+        }
+        return res;
+    }
+
+    /// <summary>Instant le plus calme (son + mouvement) entre lo et hi, pour couper proprement.</summary>
+    public static double Snap(Rush r, double t, double lo, double hi)
+    {
+        lo = Math.Max(0, lo); hi = Math.Min(r.Duration, hi);
+        if (r.MotionTrack.Count == 0 || hi <= lo) return Math.Clamp(t, 0, r.Duration);
+        double best = t, bestV = double.MaxValue;
+        double mMax = Math.Max(1e-4, r.MotionTrack.Max());
+        for (double x = lo; x <= hi + 1e-6; x += 0.5)
+        {
+            int i = Math.Clamp((int)(x / 0.5), 0, r.MotionTrack.Count - 1);
+            double loud = i < r.LoudTrack.Count ? (r.LoudTrack[i] + 90) / 90.0 : 0;
+            double v = r.MotionTrack[i] / mMax + loud + Math.Abs(x - t) * 0.05;
+            if (v < bestV) { bestV = v; best = x; }
+        }
+        return Math.Round(best, 2);
     }
 
     /// <summary>Passages pour un short : les meilleurs moments d'action, environ seconds secondes, sans ceux déjà pris.</summary>
@@ -223,11 +371,17 @@ public static class RushAnalyzer
     {
         var pick = new List<RushSeg>();
         double total = 0;
-        foreach (var s in r.Segs.Where(s => !exclude.Contains(s) && s.Class is SegClass.Action or SegClass.Calm && s.Duration >= 2)
-                                .OrderByDescending(FinalScore))
+        // moments clés d'abord (avec ce qui les amène), puis l'action ; jamais de trajet ni de temps mort
+        var order = r.Segs.Where(s => !exclude.Contains(s) && s.Duration >= 2 && s.Class is SegClass.Action or SegClass.Calm)
+                          .OrderByDescending(s => s.Key).ThenByDescending(FinalScore).ToList();
+        foreach (var s in order)
         {
             if (total >= seconds) break;
+            if (!s.Key && FinalScore(s) < 0.25 && total > 0) break;
             pick.Add(s); total += s.Duration;
+            int i = r.Segs.IndexOf(s);
+            if (s.Key && i > 0 && !pick.Contains(r.Segs[i - 1]) && !exclude.Contains(r.Segs[i - 1]) && r.Segs[i - 1].Class is SegClass.Action or SegClass.Calm && total < seconds)
+            { pick.Add(r.Segs[i - 1]); total += r.Segs[i - 1].Duration; }
         }
         return pick.OrderBy(s => s.Start).ToList();
     }
@@ -243,7 +397,8 @@ public static class RushAnalyzer
     /// <summary>Vitesse d'un passage : les longs passages calmes sont accélérés (×1,5 / ×2), le reste à vitesse normale.</summary>
     public static double Speed(RushSeg s, bool speedUpCalm)
     {
-        if (!speedUpCalm) return 1.0;
+        if (!speedUpCalm || s.Key) return 1.0;
+        if (s.Class == SegClass.Travel && s.Duration > 8) return 2.0;
         if (s.Class == SegClass.Idle && s.Duration > 6) return 2.0;
         if (s.Class == SegClass.Calm && s.Duration > 14 && FinalScore(s) < 0.35) return 1.5;
         return 1.0;
