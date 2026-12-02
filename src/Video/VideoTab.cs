@@ -18,7 +18,7 @@ public sealed class VideoTab : UserControl
     readonly DataGridView _grid = new();
     readonly Button _btnAdd = new(), _btnAnalyze = new(), _btnShorts = new(), _btnRegion = new(), _btnSettings = new(), _btnFolder = new(), _btnRemove = new();
     readonly ComboBox _cbRegionVideo = new();
-    readonly ProgressBar _bar = new();
+    readonly SunsetProgress _bar = new();
     readonly Label _status = new();
     readonly PictureBox _picArrival = new(), _picMap = new(), _picReveal = new();
     readonly Label _capArrival = new(), _capMap = new(), _capReveal = new();
@@ -44,12 +44,12 @@ public sealed class VideoTab : UserControl
     // ===================================================================== UI
     void BuildUi()
     {
-        var top = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 50, Padding = new Padding(12, 9, 10, 0), BackColor = Bg, WrapContents = false };
+        var top = Theme.Toolbar(Bg, new Padding(12, 10, 10, 2));
         Theme.Secondary(_btnAdd, "＋  Ajouter des clips…"); _btnAdd.Click += (_, _) => PickFiles();
         Theme.Secondary(_btnAnalyze, "🔍  Analyser"); _btnAnalyze.Click += async (_, _) => await AnalyzeOrStop();
         Theme.Primary(_btnShorts, "🎬  Créer les shorts 1:01"); _btnShorts.Click += async (_, _) => await BuildShortsAsync(combine: false);
         _cbRegionVideo.DropDownStyle = ComboBoxStyle.DropDownList; _cbRegionVideo.Width = 170; _cbRegionVideo.Font = Theme.Body(10.5f);
-        _cbRegionVideo.Margin = new Padding(8, 3, 4, 0); _cbRegionVideo.BackColor = Theme.Raised; _cbRegionVideo.ForeColor = Fg;
+        _cbRegionVideo.Margin = new Padding(8, 6, 4, 6); _cbRegionVideo.BackColor = Theme.Raised; _cbRegionVideo.ForeColor = Fg; _cbRegionVideo.FlatStyle = FlatStyle.Flat;
         _cbRegionVideo.Items.AddRange(Regions.All); _cbRegionVideo.SelectedIndex = 0;
         Theme.Secondary(_btnRegion, "📺  Vidéo YouTube de la région"); _btnRegion.Click += async (_, _) => await BuildRegionAsync();
         Theme.Secondary(_btnSettings, "⚙  Réglages"); _btnSettings.Click += (_, _) => OpenSettings();
@@ -63,17 +63,7 @@ public sealed class VideoTab : UserControl
 
         // ---- liste des clips ----
         _grid.Dock = DockStyle.Fill;
-        _grid.BackgroundColor = Bg; _grid.BorderStyle = BorderStyle.None; _grid.GridColor = Theme.Line;
-        _grid.EnableHeadersVisualStyles = false;
-        _grid.ColumnHeadersDefaultCellStyle.BackColor = Panel2; _grid.ColumnHeadersDefaultCellStyle.ForeColor = Fg;
-        _grid.ColumnHeadersDefaultCellStyle.SelectionBackColor = Panel2; _grid.ColumnHeadersDefaultCellStyle.Font = Theme.Label(11f);
-        _grid.ColumnHeadersHeight = 32; _grid.ColumnHeadersBorderStyle = DataGridViewHeaderBorderStyle.None;
-        _grid.CellBorderStyle = DataGridViewCellBorderStyle.SingleHorizontal;
-        _grid.DefaultCellStyle.BackColor = Bg; _grid.DefaultCellStyle.ForeColor = Fg; _grid.DefaultCellStyle.Font = Theme.Body(10f);
-        _grid.DefaultCellStyle.SelectionBackColor = Theme.Raised; _grid.DefaultCellStyle.SelectionForeColor = Fg;
-        _grid.RowHeadersVisible = false; _grid.AllowUserToAddRows = false; _grid.AllowUserToDeleteRows = false;
-        _grid.SelectionMode = DataGridViewSelectionMode.FullRowSelect; _grid.MultiSelect = false;
-        _grid.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill; _grid.RowTemplate.Height = 30;
+        Theme.StyleGrid(_grid);
         _grid.AllowDrop = true; _grid.DragEnter += OnDragEnter; _grid.DragDrop += OnDragDrop;
         _grid.Columns.Add(new DataGridViewCheckBoxColumn { Name = "ok", HeaderText = "✔", FillWeight = 4 });
         AddCol("statut", "Statut", 12); AddCol("vehicule", "Véhicule", 20); AddCol("set", "Set", 11); AddCol("region", "Région", 11);
@@ -83,17 +73,16 @@ public sealed class VideoTab : UserControl
         _grid.KeyDown += (_, e) => { if (e.KeyCode == Keys.Delete) RemoveSelected(); };
 
         // ---- détail du clip sélectionné ----
-        var bottom = new TableLayoutPanel { Dock = DockStyle.Bottom, Height = 330, ColumnCount = 2, BackColor = Panel2, Padding = new Padding(8) };
-        bottom.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 58));
-        bottom.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 42));
+        var bottom = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, BackColor = Panel2, Padding = new Padding(0) };
 
-        var pics = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 3, RowCount = 2 };
+        var pics = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 3, RowCount = 2, BackColor = Panel2 };
         for (int i = 0; i < 3; i++) pics.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 33.3f));
         pics.RowStyles.Add(new RowStyle(SizeType.AutoSize)); pics.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         foreach (var (pic, cap, text) in new[] { (_picArrival, _capArrival, "1 · ARRIVÉE"), (_picMap, _capMap, "2 · CARTE · clic = repère"), (_picReveal, _capReveal, "3 · VÉHICULE · clic = cadrage") })
         {
             cap.Text = text; cap.AutoSize = true; cap.ForeColor = Theme.Gold; cap.Font = Theme.Label(10.5f); cap.Margin = new Padding(4, 2, 4, 2);
             pic.Dock = DockStyle.Fill; pic.SizeMode = PictureBoxSizeMode.Zoom; pic.BackColor = Color.Black; pic.Margin = new Padding(4);
+            pic.MinimumSize = new Size(60, 40);
         }
         pics.Controls.Add(_capArrival, 0, 0); pics.Controls.Add(_capMap, 1, 0); pics.Controls.Add(_capReveal, 2, 0);
         pics.Controls.Add(_picArrival, 0, 1); pics.Controls.Add(_picMap, 1, 1); pics.Controls.Add(_picReveal, 2, 1);
@@ -104,7 +93,7 @@ public sealed class VideoTab : UserControl
         _picReveal.Paint += (_, e) => { if (Current is VideoClip c && _picReveal.Image != null) FramingEditor.DrawVehicleGuides(e.Graphics, ImageRect(_picReveal), c); };
         foreach (var pb in new[] { _picArrival, _picMap, _picReveal }) { var me = pb; me.DoubleClick += (_, _) => OpenBigEditor(me == _picReveal); }
 
-        var right = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, Padding = new Padding(10, 0, 0, 0) };
+        var right = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, Padding = new Padding(12, 0, 8, 0), AutoScroll = true, BackColor = Panel2 };
         right.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize)); right.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         _lblTitle.AutoSize = true; _lblTitle.Font = Theme.Display(24f); _lblTitle.ForeColor = Theme.Gold; _lblTitle.Text = "Sélectionne un clip";
         _lblSeg.AutoSize = true; _lblSeg.ForeColor = Muted; _lblSeg.Font = Theme.Body(9.5f);
@@ -133,7 +122,7 @@ public sealed class VideoTab : UserControl
         Theme.Secondary(_btnBig, "🔍 Ajuster en grand"); _btnBig.Click += (_, _) => OpenBigEditor(false);
         Theme.Secondary(_btnRedetect, "↺ Re-détecter la carte"); _btnRedetect.Click += async (_, _) => { if (Current is VideoClip c) { c.Analyzed = false; await AnalyzeOrStop(only: c); } };
         Theme.Secondary(_btnOneShort, "🎬 Short de ce véhicule"); _btnOneShort.Click += async (_, _) => { if (Current is VideoClip c) await BuildShortsAsync(false, new List<VideoClip> { c }); };
-        var btns = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new Padding(0, 8, 0, 0) };
+        var btns = new FlowLayoutPanel { AutoSize = true, WrapContents = true, Margin = new Padding(0, 10, 0, 0) };
         btns.Controls.AddRange(new Control[] { _btnBig, _btnRedetect, _btnOneShort });
 
         int row = 2;
@@ -145,15 +134,54 @@ public sealed class VideoTab : UserControl
         AddRow("Indice (FR)", _txtHintFr);
         right.Controls.Add(btns, 1, row);
 
-        bottom.Controls.Add(pics, 0, 0); bottom.Controls.Add(right, 1, 0);
+        // côte à côte quand il y a de la place, l'un sous l'autre quand la fenêtre est étroite
+        bool? narrow = null;
+        void Arrange()
+        {
+            bool n = bottom.Width < 1000;
+            if (narrow == n) return;
+            narrow = n;
+            bottom.SuspendLayout();
+            bottom.Controls.Clear(); bottom.ColumnStyles.Clear(); bottom.RowStyles.Clear();
+            if (n)
+            {
+                bottom.ColumnCount = 1; bottom.RowCount = 2;
+                bottom.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+                bottom.RowStyles.Add(new RowStyle(SizeType.Percent, 42)); bottom.RowStyles.Add(new RowStyle(SizeType.Percent, 58));
+                bottom.Controls.Add(pics, 0, 0); bottom.Controls.Add(right, 0, 1);
+            }
+            else
+            {
+                bottom.ColumnCount = 2; bottom.RowCount = 1;
+                bottom.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 56)); bottom.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 44));
+                bottom.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+                bottom.Controls.Add(pics, 0, 0); bottom.Controls.Add(right, 1, 0);
+            }
+            bottom.ResumeLayout(true);
+        }
+        bottom.Resize += (_, _) => Arrange();
+        Arrange();
+        right.Resize += (_, _) => { int w = Math.Max(160, right.ClientSize.Width - 30); _lblTitle.MaximumSize = new Size(w, 0); _lblSeg.MaximumSize = new Size(w, 0); btns.MaximumSize = new Size(Math.Max(160, w - 90), 0); };
 
-        var foot = new Panel { Dock = DockStyle.Bottom, Height = 30, BackColor = Bg, Padding = new Padding(12, 4, 12, 4) };
-        _bar.Dock = DockStyle.Right; _bar.Width = 320; _bar.Maximum = 1000;
-        _status.Dock = DockStyle.Fill; _status.ForeColor = Muted; _status.TextAlign = ContentAlignment.MiddleLeft;
+        var card = new Card { Dock = DockStyle.Fill, Fill = Panel2, Padding = new Padding(12) };
+        card.Controls.Add(bottom);
+        var split = new SplitContainer
+        {
+            Dock = DockStyle.Fill, Orientation = Orientation.Horizontal, BackColor = Bg, SplitterWidth = 8,
+            FixedPanel = FixedPanel.None, Panel1MinSize = 110, Panel2MinSize = 220,
+        };
+        split.Panel1.Controls.Add(_grid);
+        split.Panel2.Padding = new Padding(10, 0, 10, 4);
+        split.Panel2.Controls.Add(card);
+        Theme.InitialSplit(split, 0.5);
+
+        var foot = new Panel { Dock = DockStyle.Bottom, Height = 34, BackColor = Bg, Padding = new Padding(14, 6, 14, 6) };
+        _bar.Dock = DockStyle.Right; _bar.Width = 260; _bar.Maximum = 1000;
+        _status.Dock = DockStyle.Fill; _status.ForeColor = Muted; _status.TextAlign = ContentAlignment.MiddleLeft; _status.AutoEllipsis = true;
         _status.Text = "Glisse ici tes clips de véhicules (déjà renommés ou non). Chaque clip : arrivée → carte (zooms) → véhicule.";
         foot.Controls.Add(_status); foot.Controls.Add(_bar);
 
-        Controls.Add(_grid); Controls.Add(bottom); Controls.Add(foot); Controls.Add(top);
+        Controls.Add(split); Controls.Add(foot); Controls.Add(top);
         SetDetailEnabled(false);
     }
 
@@ -591,7 +619,8 @@ public sealed class VideoTab : UserControl
             MaximizeBox = false, MinimizeBox = false, ClientSize = new Size(720, 520), BackColor = Bg, ForeColor = Fg, Font = Theme.Body(10.5f),
             Icon = Theme.LoadIcon()
         };
-        var t = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 3, Padding = new Padding(16) };
+        Theme.DarkTitleBar(f);
+        var t = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 3, Padding = new Padding(16), AutoScroll = true };
         t.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize)); t.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100)); t.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         int row = 0;
         TextBox Folder(string label, string value, string hint)

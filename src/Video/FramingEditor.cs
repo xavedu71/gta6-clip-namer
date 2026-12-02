@@ -35,14 +35,15 @@ public sealed class FramingEditor : Form
         Size = new Size(1360, 940); MinimumSize = new Size(900, 640);
         BackColor = Theme.Bg; ForeColor = Theme.Ink; Font = Theme.Body(10.5f);
         Icon = Theme.LoadIcon(); KeyPreview = true;
+        Theme.DarkTitleBar(this);
 
-        var top = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 52, Padding = new Padding(14, 10, 10, 0), WrapContents = false };
+        var top = Theme.Toolbar(Theme.Bg, new Padding(14, 10, 10, 4));
         foreach (var (rb, txt) in new[] { (_modeMap, "🗺  CARTE — clique sur le curseur du jeu"), (_modeVehicle, "🚗  VÉHICULE — clique sur le véhicule (cadrage du short)") })
         {
             rb.Text = txt; rb.Appearance = Appearance.Button; rb.AutoSize = true; rb.FlatStyle = FlatStyle.Flat;
             rb.FlatAppearance.BorderColor = Theme.Line; rb.FlatAppearance.CheckedBackColor = Theme.Magenta;
             rb.BackColor = Theme.Raised; rb.ForeColor = Theme.Ink; rb.Font = Theme.Label(12f); rb.Padding = new Padding(10, 4, 10, 4);
-            rb.Margin = new Padding(0, 0, 10, 0);
+            rb.Margin = new Padding(0, 0, 10, 6);
             rb.CheckedChanged += (_, _) => { if (rb.Checked) ModeChanged(); };
         }
         top.Controls.AddRange(new Control[] { _modeMap, _modeVehicle });
@@ -58,14 +59,15 @@ public sealed class FramingEditor : Form
             else DrawVehicleGuides(e.Graphics, r, tmp);
         };
 
-        var bottom = new TableLayoutPanel { Dock = DockStyle.Bottom, Height = 132, ColumnCount = 1, Padding = new Padding(14, 6, 14, 10), BackColor = Theme.Surface };
-        _track.Dock = DockStyle.Fill; _track.Minimum = 0; _track.Maximum = Steps; _track.TickStyle = TickStyle.None; _track.Height = 40;
+        var bottom = new TableLayoutPanel { Dock = DockStyle.Bottom, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, ColumnCount = 1, Padding = new Padding(14, 6, 14, 10), BackColor = Theme.Surface };
+        bottom.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        _track.Dock = DockStyle.Fill; _track.BackColor = Theme.Surface; _track.Minimum = 0; _track.Maximum = Steps; _track.TickStyle = TickStyle.None; _track.Height = 40;
         _track.ValueChanged += (_, _) => { _time.Text = Stamp(CurrentTime) + "  /  " + Stamp(_clip.Duration) + PartName(CurrentTime); _debounce.Stop(); _debounce.Start(); };
         _debounce.Tick += async (_, _) => { _debounce.Stop(); await LoadFrameAsync(); };
         _time.AutoSize = true; _time.Font = Theme.Label(12f); _time.ForeColor = Theme.Gold;
-        _help.AutoSize = true; _help.ForeColor = Theme.Muted;
+        _help.AutoSize = true; _help.ForeColor = Theme.Muted; _help.Margin = new Padding(12, 4, 0, 0);
 
-        var buttons = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, WrapContents = false };
+        var buttons = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, WrapContents = true };
         Theme.Secondary(_btnStart, "⏮  La carte commence ici"); _btnStart.Click += (_, _) => { _mapStart = Math.Min(CurrentTime, _mapEnd - 0.5); RefreshLabels(); };
         Theme.Secondary(_btnEnd, "La carte finit ici  ⏭"); _btnEnd.Click += (_, _) => { _mapEnd = Math.Max(CurrentTime, _mapStart + 0.5); RefreshLabels(); };
         Theme.Secondary(_btnCenter, "◎  Repère au centre"); _btnCenter.Click += (_, _) => { _pinX = 0.5; _pinY = 0.5; _pic.Invalidate(); };
@@ -73,7 +75,8 @@ public sealed class FramingEditor : Form
         Theme.Secondary(_btnCancel, "Annuler"); _btnCancel.DialogResult = DialogResult.Cancel;
         buttons.Controls.AddRange(new Control[] { _btnStart, _btnEnd, _btnCenter, new Label { Width = 30 }, _btnOk, _btnCancel });
 
-        var info = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, WrapContents = false };
+        var info = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, WrapContents = true };
+        bottom.Resize += (_, _) => { int w = Math.Max(300, bottom.ClientSize.Width - 30); _help.MaximumSize = new Size(w, 0); };
         info.Controls.AddRange(new Control[] { _time, _help });
         bottom.Controls.Add(info); bottom.Controls.Add(_track); bottom.Controls.Add(buttons);
 
@@ -104,12 +107,12 @@ public sealed class FramingEditor : Form
         if (_modeMap.Checked)
         {
             SetTime(_mapStart + Math.Min(3, (_mapEnd - _mapStart) / 2));
-            _help.Text = "     Clique sur le curseur rond du jeu : c'est là que sera posé le repère (flèche + cercle). Le cadre pointillé = ce qu'on voit dans le short.";
+            _help.Text = "Clique sur le curseur rond du jeu : c'est là que sera posé le repère (flèche + cercle). Le cadre pointillé = ce qu'on voit dans le short.";
         }
         else
         {
             SetTime(_shot);
-            _help.Text = "     Clique sur le véhicule : la bande claire = ce qu'on voit dans le short vertical. Cette image sert aussi de miniature.";
+            _help.Text = "Clique sur le véhicule : la bande claire = ce qu'on voit dans le short vertical. Cette image sert aussi de miniature.";
         }
         RefreshLabels();
         _ = LoadFrameAsync();

@@ -114,9 +114,144 @@ public static class Theme
         b.Text = text; b.AutoSize = true; b.FlatStyle = FlatStyle.Flat; b.BackColor = back; b.ForeColor = fore;
         b.FlatAppearance.BorderSize = 0; b.FlatAppearance.MouseOverBackColor = hover;
         b.FlatAppearance.MouseDownBackColor = ControlPaint.Dark(hover, 0.05f);
-        b.Padding = new Padding(10, 4, 10, 4); b.Margin = new Padding(0, 0, 8, 0); b.Cursor = Cursors.Hand;
+        b.Padding = new Padding(12, 6, 12, 6); b.Margin = new Padding(0, 0, 8, 6); b.Cursor = Cursors.Hand;
         b.Font = Body(10.5f);
+        b.MinimumSize = new Size(0, 36);
+        Rounded(b);
     }
+
+    // ---- boutons arrondis dessinés à la main (dégradé coucher de soleil pour le bouton principal) ----
+    sealed class BtnState { public bool Hover, Down; }
+    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Button, BtnState> BtnStates = new();
+
+    static void Rounded(Button b)
+    {
+        if (BtnStates.TryGetValue(b, out _)) return;
+        var st = new BtnState();
+        BtnStates.Add(b, st);
+        b.MouseEnter += (_, _) => { st.Hover = true; b.Invalidate(); };
+        b.MouseLeave += (_, _) => { st.Hover = false; st.Down = false; b.Invalidate(); };
+        b.MouseDown += (_, _) => { st.Down = true; b.Invalidate(); };
+        b.MouseUp += (_, _) => { st.Down = false; b.Invalidate(); };
+        b.EnabledChanged += (_, _) => b.Invalidate();
+        b.Paint += (_, e) => PaintButton(b, st, e.Graphics);
+    }
+
+    static Color Mix(Color a, Color b, float t)
+        => Color.FromArgb((int)(a.R + (b.R - a.R) * t), (int)(a.G + (b.G - a.G) * t), (int)(a.B + (b.B - a.B) * t));
+
+    static Color ParentBack(Control c)
+    {
+        for (var p = c.Parent; p != null; p = p.Parent)
+            if (p.BackColor.A == 255) return p.BackColor;
+        return Bg;
+    }
+
+    static void PaintButton(Button b, BtnState st, Graphics g)
+    {
+        var parent = ParentBack(b);
+        g.Clear(parent);
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        var r = new RectangleF(0.5f, 0.5f, b.Width - 1.5f, b.Height - 1.5f);
+        float radius = Math.Min(10f, r.Height / 2f);
+        bool primary = b.BackColor.ToArgb() == Pink.ToArgb();
+        using var path = Rounded(r, radius);
+        if (!b.Enabled)
+        {
+            using var br = new SolidBrush(Mix(b.BackColor, parent, 0.55f));
+            g.FillPath(br, path);
+        }
+        else if (primary)
+        {
+            var c1 = st.Down ? Magenta : st.Hover ? Hex("#ff6fb5") : Pink;
+            var c2 = st.Down ? Pink : st.Hover ? Hex("#ffa060") : Orange;
+            using var br = new LinearGradientBrush(new RectangleF(0, 0, Math.Max(1, b.Width), Math.Max(1, b.Height)), c1, c2, LinearGradientMode.Horizontal);
+            g.FillPath(br, path);
+            using var shine = new LinearGradientBrush(new RectangleF(0, 0, Math.Max(1, b.Width), Math.Max(2, b.Height / 2f)),
+                Color.FromArgb(60, 255, 255, 255), Color.FromArgb(0, 255, 255, 255), LinearGradientMode.Vertical);
+            g.FillPath(shine, path);
+        }
+        else
+        {
+            var back = st.Down ? b.FlatAppearance.MouseDownBackColor : st.Hover ? b.FlatAppearance.MouseOverBackColor : b.BackColor;
+            using var br = new SolidBrush(back);
+            g.FillPath(br, path);
+            using var pen = new Pen(st.Hover ? Color.FromArgb(200, Pink) : Line, 1f);
+            g.DrawPath(pen, path);
+        }
+        var fore = b.Enabled ? b.ForeColor : Mix(b.ForeColor, parent, 0.5f);
+        TextRenderer.DrawText(g, b.Text, b.Font, new Rectangle(b.Padding.Left / 2, 0, b.Width - b.Padding.Horizontal / 2, b.Height), fore,
+            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis);
+    }
+
+    // ---- barre de titre Windows sombre (Windows 10 20H1+ / 11) ----
+    [DllImport("dwmapi.dll")]
+    static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);
+
+    /// <summary>Barre de titre sombre, couleur de la charte (Windows 11) — sans effet sur les anciens Windows.</summary>
+    public static void DarkTitleBar(Form f)
+    {
+        void Apply()
+        {
+            try
+            {
+                int on = 1;
+                if (DwmSetWindowAttribute(f.Handle, 20, ref on, 4) != 0) DwmSetWindowAttribute(f.Handle, 19, ref on, 4);
+                int caption = Surface.R | (Surface.G << 8) | (Surface.B << 16);   // COLORREF 0x00BBGGRR
+                DwmSetWindowAttribute(f.Handle, 35, ref caption, 4);
+                int text = Ink.R | (Ink.G << 8) | (Ink.B << 16);
+                DwmSetWindowAttribute(f.Handle, 36, ref text, 4);
+            }
+            catch { }
+        }
+        if (f.IsHandleCreated) Apply(); else f.HandleCreated += (_, _) => Apply();
+    }
+
+    /// <summary>Style commun des grilles (lignes alternées, en-têtes discrets, sélection colorée).</summary>
+    public static void StyleGrid(DataGridView g)
+    {
+        g.BackgroundColor = Bg; g.BorderStyle = BorderStyle.None; g.GridColor = Line;
+        g.EnableHeadersVisualStyles = false;
+        g.ColumnHeadersDefaultCellStyle.BackColor = Surface;
+        g.ColumnHeadersDefaultCellStyle.ForeColor = Muted;
+        g.ColumnHeadersDefaultCellStyle.SelectionBackColor = Surface;
+        g.ColumnHeadersDefaultCellStyle.Font = Label(11f);
+        g.ColumnHeadersDefaultCellStyle.Padding = new Padding(6, 0, 0, 0);
+        g.ColumnHeadersHeight = 38; g.ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.DisableResizing;
+        g.ColumnHeadersBorderStyle = DataGridViewHeaderBorderStyle.None;
+        g.CellBorderStyle = DataGridViewCellBorderStyle.SingleHorizontal;
+        g.DefaultCellStyle.Font = Body(10f);
+        g.DefaultCellStyle.BackColor = Bg; g.DefaultCellStyle.ForeColor = Ink;
+        g.DefaultCellStyle.Padding = new Padding(6, 0, 4, 0);
+        g.AlternatingRowsDefaultCellStyle.BackColor = Hex("#150f28");
+        g.DefaultCellStyle.SelectionBackColor = Hex("#3a2160"); g.DefaultCellStyle.SelectionForeColor = Ink;
+        g.RowHeadersVisible = false; g.AllowUserToAddRows = false; g.AllowUserToDeleteRows = false; g.AllowUserToResizeRows = false;
+        g.SelectionMode = DataGridViewSelectionMode.FullRowSelect; g.MultiSelect = false;
+        g.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill;
+        g.RowTemplate.Height = 34;
+        typeof(DataGridView).GetProperty("DoubleBuffered", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)?.SetValue(g, true);
+    }
+
+    /// <summary>Place la séparation à une proportion de la hauteur la première fois que la zone a une vraie taille.</summary>
+    public static void InitialSplit(SplitContainer split, double ratio)
+    {
+        bool done = false;
+        void Try()
+        {
+            if (done || split.Height < split.Panel1MinSize + split.Panel2MinSize + split.SplitterWidth + 10) return;
+            done = true;
+            try { split.SplitterDistance = Math.Clamp((int)(split.Height * ratio), split.Panel1MinSize, split.Height - split.Panel2MinSize - split.SplitterWidth); } catch { }
+        }
+        split.SizeChanged += (_, _) => Try();
+        split.HandleCreated += (_, _) => Try();
+    }
+
+    /// <summary>Barre d'outils qui passe à la ligne quand la fenêtre est étroite (rien n'est caché).</summary>
+    public static FlowLayoutPanel Toolbar(Color back, Padding padding) => new()
+    {
+        Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = true,
+        Padding = padding, BackColor = back,
+    };
 
     public static GraphicsPath Rounded(RectangleF r, float radius)
     {
@@ -212,5 +347,68 @@ public sealed class WelcomePanel : Control
         var ss = g.MeasureString(sub, _sub);
         using (var muted = new SolidBrush(Theme.Muted))
             g.DrawString(sub, _sub, muted, (Width - ss.Width) / 2f, y);
+    }
+}
+
+
+/// <summary>Panneau "carte" : fond arrondi un peu plus clair avec un liseré (sections de l'interface).</summary>
+public sealed class Card : Panel
+{
+    public Color Fill { get; set; } = Theme.Surface;
+    public Card()
+    {
+        DoubleBuffered = true; ResizeRedraw = true; BackColor = Theme.Bg; Padding = new Padding(12);
+    }
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        var g = e.Graphics;
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        var r = new RectangleF(Margin.Left > 0 ? 0.5f : 0.5f, 0.5f, Width - 1.5f, Height - 1.5f);
+        using var path = Theme.Rounded(r, 14);
+        using (var br = new SolidBrush(Fill)) g.FillPath(br, path);
+        using var pen = new Pen(Theme.Line, 1f);
+        g.DrawPath(pen, path);
+    }
+}
+
+/// <summary>Barre de progression arrondie au dégradé coucher de soleil.</summary>
+public sealed class SunsetProgress : Control
+{
+    int _value, _max = 100;
+    public int Maximum { get => _max; set { _max = Math.Max(1, value); Invalidate(); } }
+    public int Value { get => _value; set { _value = Math.Clamp(value, 0, _max); Invalidate(); } }
+    public SunsetProgress() { DoubleBuffered = true; Height = 10; BackColor = Theme.Bg; SetStyle(ControlStyles.ResizeRedraw, true); }
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        var g = e.Graphics;
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        float h = Math.Min(10, Height - 2), y = (Height - h) / 2f;
+        var track = new RectangleF(1, y, Width - 2, h);
+        using (var p = Theme.Rounded(track, h / 2)) using (var br = new SolidBrush(Theme.Raised)) g.FillPath(br, p);
+        if (_value <= 0 || Width < 4) return;
+        float w = Math.Max(h, (Width - 2) * (float)_value / _max);
+        var fill = new RectangleF(1, y, w, h);
+        using var path = Theme.Rounded(fill, h / 2);
+        using var grad = new LinearGradientBrush(new RectangleF(0, 0, Math.Max(2, Width), h), Theme.Cobalt, Theme.Orange, LinearGradientMode.Horizontal)
+        {
+            InterpolationColors = new ColorBlend { Colors = new[] { Theme.Cobalt, Theme.Magenta, Theme.Pink, Theme.Orange }, Positions = new[] { 0f, 0.4f, 0.6f, 1f } }
+        };
+        g.FillPath(grad, path);
+    }
+}
+
+/// <summary>Bandeau du haut : léger dégradé nuit + icône de l'appli.</summary>
+public sealed class HeaderBar : FlowLayoutPanel
+{
+    public HeaderBar()
+    {
+        Dock = DockStyle.Top; AutoSize = true; AutoSizeMode = AutoSizeMode.GrowAndShrink; WrapContents = true;
+        Padding = new Padding(14, 8, 12, 6); BackColor = Theme.Surface; DoubleBuffered = true; ResizeRedraw = true;
+    }
+    protected override void OnPaintBackground(PaintEventArgs e)
+    {
+        if (Width <= 0 || Height <= 0) return;
+        using var br = new LinearGradientBrush(ClientRectangle, Theme.Hex("#1f1640"), Theme.Hex("#130d26"), LinearGradientMode.Horizontal);
+        e.Graphics.FillRectangle(br, ClientRectangle);
     }
 }

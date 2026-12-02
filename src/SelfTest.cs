@@ -45,6 +45,7 @@ public static class SelfTest
 
         var ff = Ffmpeg.Find();
         if (ff == null) { L("ffmpeg absent : montage non testé"); return fails; }
+        try { ApplicationConfiguration.Initialize(); } catch { }
         try
         {
             ff.DetectEncoderAsync().GetAwaiter().GetResult();
@@ -78,6 +79,11 @@ public static class SelfTest
             if (!okSeg) fails++;
             L($"{(okSeg ? "OK" : "ECHEC")} carte détectée par couleurs : {seg.MapStart:0.00}-{seg.MapEnd:0.00} ({seg.Method})");
 
+            if (Environment.GetEnvironmentVariable("GTACN_SELFTEST_UI_ONLY") == "1")
+            {
+                L("Mode interface seule : montage non refait");
+                goto screens;
+            }
             // moteur de voix (Python portable + edge-tts)
             var sw = Stopwatch.StartNew();
             bool voices = false;
@@ -126,7 +132,64 @@ public static class SelfTest
             foreach (var t in Directory.GetFiles(Path.Combine(outDir, "videos", "Shorts"), "*.txt")) L(File.ReadAllText(t));
         }
         catch (Exception ex) { fails++; L("ERREUR montage : " + ex); }
+        screens:
+        try { Screens(outDir, Path.Combine(outDir, "media", "clip.mp4"), ff, L); }
+        catch (Exception ex) { fails++; L("ERREUR captures d'écran : " + ex); }
         L(fails == 0 ? "AUTOTEST OK" : $"AUTOTEST : {fails} échec(s)");
         return fails;
+    }
+
+    static void Pump(double seconds)
+    {
+        var sw = Stopwatch.StartNew();
+        while (sw.Elapsed.TotalSeconds < seconds) { Application.DoEvents(); Thread.Sleep(15); }
+    }
+
+    static void Capture(Control c, string file)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+        using var bmp = new System.Drawing.Bitmap(Math.Max(1, c.Width), Math.Max(1, c.Height));
+        c.DrawToBitmap(bmp, new System.Drawing.Rectangle(0, 0, c.Width, c.Height));
+        bmp.Save(file, System.Drawing.Imaging.ImageFormat.Png);
+    }
+
+    /// <summary>Captures de l'interface à plusieurs tailles de fenêtre (vérifie que rien n'est caché).</summary>
+    static void Screens(string outDir, string clip, Ffmpeg ff, Action<string> L)
+    {
+        var dir = Path.Combine(outDir, "screens");
+        var proj = VideoProject.DefaultPath;
+        string? backup = File.Exists(proj) ? File.ReadAllText(proj) : null;
+        try
+        {
+            var p = new VideoProject { Version = 2 };
+            p.Clips.Add(new VideoClip { Path = clip, VehicleName = "Thirsty Grouse", Region = "Vice City", Duration = 42, MapStart = 10, MapEnd = 24, SegmentsSure = true, Analyzed = true, ShortStatus = "✔ 02/12 18:00", Hint = "Inside the parking garage behind the motel, level 2", Captured = DateTime.Now.AddMinutes(-3) });
+            p.Clips.Add(new VideoClip { Path = clip.Replace("clip.mp4", "clip2.mp4"), VehicleName = "Dirt Rocket Zombie Bobber", Region = "Vice City", Duration = 42, MapStart = 10, MapEnd = 24, SegmentsSure = false, Analyzed = true, Captured = DateTime.Now.AddMinutes(-2) });
+            p.Clips.Add(new VideoClip { Path = clip.Replace("clip.mp4", "clip3.mp4"), Captured = DateTime.Now.AddMinutes(-1) });
+            p.Save();
+
+            using var f = new MainForm { StartPosition = FormStartPosition.Manual, Location = new System.Drawing.Point(0, 0), ShowInTaskbar = false };
+            f.Show();
+            Pump(2);
+            var sizes = new[] { (1300, 860), (1024, 700), (820, 580) };
+            foreach (var (w, h) in sizes) { f.Size = new System.Drawing.Size(w, h); Pump(1.2); Capture(f, Path.Combine(dir, $"renommer-{w}.png")); }
+            f.ShowTab(true);
+            Pump(1);
+            foreach (var (w, h) in sizes) { f.Size = new System.Drawing.Size(w, h); Pump(3); Capture(f, Path.Combine(dir, $"montage-{w}.png")); }
+            f.Close();
+
+            var c = new VideoClip { Path = clip, MapStart = 10, MapEnd = 24, PinX = 0.5, PinY = 0.5, FocusX = 0.7 };
+            ff.ProbeAsync(c, CancellationToken.None).GetAwaiter().GetResult();
+            using var ed = new FramingEditor(c, ff, false) { StartPosition = FormStartPosition.Manual, Location = new System.Drawing.Point(0, 0), ShowInTaskbar = false };
+            ed.Show(); Pump(4);
+            Capture(ed, Path.Combine(dir, "editeur-1360.png"));
+            ed.Size = new System.Drawing.Size(900, 640); Pump(3);
+            Capture(ed, Path.Combine(dir, "editeur-900.png"));
+            ed.Close();
+            L("Captures d'écran : " + Directory.GetFiles(dir).Length);
+        }
+        finally
+        {
+            if (backup != null) File.WriteAllText(proj, backup); else try { File.Delete(proj); } catch { }
+        }
     }
 }

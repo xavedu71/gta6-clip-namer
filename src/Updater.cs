@@ -152,6 +152,7 @@ public sealed class UpdateDialog : Form
         StartPosition = FormStartPosition.CenterScreen;
         FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = false; MinimizeBox = false;
         ClientSize = new Size(560, 400);
+        Theme.DarkTitleBar(this);
         BackColor = Theme.Bg; ForeColor = Theme.Ink; Font = Theme.Body(10.5f);
         TopMost = true;
 

@@ -43,6 +43,8 @@ jobs:
       - name: Autotest (incrustations + montage, branche dev)
         if: github.ref != 'refs/heads/main'
         shell: pwsh
+        env:
+          GTACN_SELFTEST_UI_ONLY: ${{ contains(github.event.head_commit.message, '[ui]') && '1' || '' }}
         run: |
           Invoke-WebRequest -Uri "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl.zip" -OutFile ff.zip
           Expand-Archive ff.zip -DestinationPath ffdir
