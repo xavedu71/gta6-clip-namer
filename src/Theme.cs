@@ -225,7 +225,7 @@ public static class Theme
         b.MouseUp += (_, _) => { st.Down = false; b.Invalidate(); };
         b.EnabledChanged += (_, _) => b.Invalidate();
         b.ForeColorChanged += (_, _) => { if (b.ForeColor.A > 0) { st.Fore = b.ForeColor; b.ForeColor = Color.Transparent; } };
-        b.Paint += (_, e) => PaintButton(b, st, e.Graphics);
+        b.Paint += (_, e) => { if (b.Width < 12 || b.Height < 12) return; try { PaintButton(b, st, e.Graphics); } catch { } };
         return st;
     }
 
@@ -494,7 +494,7 @@ public sealed class SunsetStrip : Control
 
     protected override void OnPaint(PaintEventArgs e)
     {
-        if (Width <= 0) return;
+        if (Width <= 0 || Height <= 0) return;
         float shift = (float)(Math.Sin(_phase) * 0.5 + 0.5) * 0.25f;
         using var br = new LinearGradientBrush(ClientRectangle, Theme.Cobalt, Theme.Orange, LinearGradientMode.Horizontal)
         {
@@ -590,8 +590,7 @@ public sealed class Card : Panel
     {
         var r = new RectangleF(5.5f, 4.5f, Width - 11.5f, Height - 11f);
         if (r.Width < 4 || r.Height < 4) return;
-        Glass.Shadow(e.Graphics, r, 18);
-        Glass.PaintPanel(this, e.Graphics, r, 18);
+        try { Glass.Shadow(e.Graphics, r, 18); Glass.PaintPanel(this, e.Graphics, r, 18); } catch { }
     }
 }
 

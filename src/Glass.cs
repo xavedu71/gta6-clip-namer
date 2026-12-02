@@ -183,6 +183,7 @@ public static class Glass
     /// <summary>Panneau de verre complet : décor flou + teinte + reflet + liseré spéculaire.</summary>
     public static void PaintPanel(Control c, Graphics g, RectangleF r, float radius, bool strong = false)
     {
+        if (r.Width < 4 || r.Height < 4) return;
         g.SmoothingMode = SmoothingMode.AntiAlias;
         using var path = Theme.Rounded(r, radius);
         var state = g.Save();
@@ -266,6 +267,7 @@ public static class Glass
         l.ForeColorChanged += (_, _) => { if (l.ForeColor.A > 0) { st.Fill = l.ForeColor; l.ForeColor = Color.Transparent; } };
         l.Paint += (_, e) =>
         {
+            if (l.Width < 2 || l.Height < 2) return;
             var g = e.Graphics;
             g.SmoothingMode = SmoothingMode.AntiAlias; g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAlias;
             var text = (l.Text ?? "").ToUpperInvariant();
@@ -352,9 +354,14 @@ public sealed class GlassGrid : DataGridView
 
     void OnCellPainting(object? s, DataGridViewCellPaintingEventArgs e)
     {
-        var g = e.Graphics!;
         var r = e.CellBounds;
         if (r.Width <= 0 || r.Height <= 0) return;
+        try { PaintCell(e, r); } catch { }
+    }
+
+    void PaintCell(DataGridViewCellPaintingEventArgs e, Rectangle r)
+    {
+        var g = e.Graphics!;
         Glass.PaintFrost(this, g, r);
         bool header = e.RowIndex < 0;
         bool selected = !header && (e.State & DataGridViewElementStates.Selected) != 0;

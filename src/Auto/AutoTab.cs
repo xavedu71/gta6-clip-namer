@@ -55,7 +55,7 @@ public sealed class RushTimeline : Control
             float x0 = area.X + (float)(s.Start / Rush.Duration) * area.Width, x1 = area.X + (float)(s.End / Rush.Duration) * area.Width;
             float h = area.Height * (0.35f + 0.65f * (float)Math.Clamp(RushAnalyzer.FinalScore(s), 0, 1));
             var c = ColorOf(s.Class);
-            var seg = new RectangleF(x0 + 0.5f, area.Bottom - h + 2, Math.Max(1.5f, x1 - x0 - 1.5f), h - 4);
+            var seg = new RectangleF(x0 + 0.5f, area.Bottom - h + 2, Math.Max(1.5f, x1 - x0 - 1.5f), Math.Max(3f, h - 4));
             float rad = Math.Min(6, Math.Min(seg.Width, seg.Height) / 2);
             using (var sp = Theme.Rounded(seg, rad))
             {

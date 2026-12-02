@@ -14,6 +14,11 @@ public static class SelfTest
         var log = new List<string>();
         void L(string s) { log.Add($"{DateTime.Now:HH:mm:ss} {s}"); File.WriteAllLines(Path.Combine(outDir, "selftest.log"), log); }
         int fails = 0;
+        // jamais de boîte d'erreur bloquante pendant l'autotest : on note l'erreur et on continue
+        Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
+        Application.ThreadException += (_, e) => { fails++; L("ERREUR interface : " + e.Exception); };
+        // garde-fou : au bout de 12 minutes, on écrit le journal et on quitte
+        new Thread(() => { Thread.Sleep(TimeSpan.FromMinutes(12)); L("ERREUR : autotest bloqué, arrêt forcé"); Environment.Exit(3); }) { IsBackground = true }.Start();
         try
         {
             Theme.LoadFonts();
@@ -212,10 +217,13 @@ public static class SelfTest
     {
         var sw = Stopwatch.StartNew();
         while (sw.Elapsed.TotalSeconds < seconds) { Application.DoEvents(); Thread.Sleep(15); }
+        _log?.Invoke($"  attente {seconds:0.#} s → {sw.Elapsed.TotalSeconds:0.0} s");
     }
 
+    static Action<string>? _log;
     static void Capture(Control c, string file)
     {
+        _log?.Invoke("capture " + Path.GetFileName(file));
         Directory.CreateDirectory(Path.GetDirectoryName(file)!);
         using var bmp = new System.Drawing.Bitmap(Math.Max(1, c.Width), Math.Max(1, c.Height));
         c.DrawToBitmap(bmp, new System.Drawing.Rectangle(0, 0, c.Width, c.Height));
@@ -226,6 +234,8 @@ public static class SelfTest
     static void Screens(string outDir, string clip, Ffmpeg ff, Action<string> L)
     {
         var dir = Path.Combine(outDir, "screens");
+        _log = L;
+        L("captures : début");
         var proj = VideoProject.DefaultPath;
         string? backup = File.Exists(proj) ? File.ReadAllText(proj) : null;
         try
@@ -237,7 +247,9 @@ public static class SelfTest
             p.Save();
 
             using var f = new MainForm { StartPosition = FormStartPosition.Manual, Location = new System.Drawing.Point(0, 0), ShowInTaskbar = false };
+            L("fenêtre principale créée");
             f.Show();
+            L("fenêtre principale affichée");
             Pump(2);
             var sizes = new[] { (1320, 880), (1024, 700), (860, 600) };
             foreach (var (w, h) in sizes) { f.Size = new System.Drawing.Size(w, h); Pump(1.2); Capture(f, Path.Combine(dir, $"renommer-{w}.png")); }
