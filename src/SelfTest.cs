@@ -132,9 +132,9 @@ public static class SelfTest
             foreach (var t in Directory.GetFiles(Path.Combine(outDir, "videos", "Shorts"), "*.txt")) L(File.ReadAllText(t));
         }
         catch (Exception ex) { fails++; L("ERREUR montage : " + ex); }
+        screens:
         try { fails += AutoMontage(outDir, ff, L, uiOnly: Environment.GetEnvironmentVariable("GTACN_SELFTEST_UI_ONLY") == "1"); }
         catch (Exception ex) { fails++; L("ERREUR montage auto : " + ex); }
-        screens:
         try { Screens(outDir, Path.Combine(outDir, "media", "clip.mp4"), ff, L); }
         catch (Exception ex) { fails++; L("ERREUR captures d'écran : " + ex); }
         L(fails == 0 ? "AUTOTEST OK" : $"AUTOTEST : {fails} échec(s)");

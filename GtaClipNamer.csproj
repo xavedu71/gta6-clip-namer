@@ -9,7 +9,7 @@
     <Nullable>enable</Nullable>
     <AssemblyName>GtaClipNamer</AssemblyName>
     <Product>GTA VI Clip Namer</Product>
-    <Version>2.1.0</Version>
+    <Version>3.0.0</Version>
     <ApplicationIcon>assets\app.ico</ApplicationIcon>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <SelfContained>true</SelfContained>

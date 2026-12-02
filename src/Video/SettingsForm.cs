@@ -49,7 +49,7 @@ public sealed class SettingsForm : Form
     // ------------------------------------------------------------------ construction
     void Section(string title, string? help = null)
     {
-        var l = new Label { Text = title, AutoSize = true, ForeColor = Theme.Gold, Font = Theme.Display(19f), Margin = new Padding(0, _row == 0 ? 0 : 18, 0, 0) };
+        var l = new Label { Text = title, AutoSize = true, UseMnemonic = false, ForeColor = Theme.Gold, Font = Theme.Display(19f), Margin = new Padding(0, _row == 0 ? 0 : 18, 0, 0) };
         _t.Controls.Add(l, 0, _row); _t.SetColumnSpan(l, 3); _row++;
         var bar = new SunsetStrip { Height = 3, Dock = DockStyle.Fill, Margin = new Padding(0, 2, 0, 6) };
         _t.Controls.Add(bar, 0, _row); _t.SetColumnSpan(bar, 3); _row++;
@@ -67,7 +67,8 @@ public sealed class SettingsForm : Form
     void Row(string label, Control c, Control? extra = null)
     {
         _t.Controls.Add(Lbl(label), 0, _row);
-        c.Dock = DockStyle.Fill; c.Margin = new Padding(0, 5, 8, 5);
+        if (c is NumericUpDown) c.Anchor = AnchorStyles.Left; else c.Dock = DockStyle.Fill;
+        c.Margin = new Padding(0, 5, 8, 5);
         _t.Controls.Add(c, 1, _row);
         if (extra != null) { extra.Margin = new Padding(0, 2, 0, 2); _t.Controls.Add(extra, 2, _row); }
         _row++;
@@ -76,7 +77,7 @@ public sealed class SettingsForm : Form
     TextBox PathRow(string label, string value, string hint, bool folder, string filter = "")
     {
         var tb = new TextBox { Text = value, PlaceholderText = hint };
-        var b = new Button(); Theme.Secondary(b, "…");
+        var b = new Button(); Theme.Secondary(b, "Parcourir…"); b.Font = Theme.Body(9.5f); b.MinimumSize = new Size(0, 30); b.Padding = new Padding(8, 2, 8, 2);
         b.Click += (_, _) =>
         {
             if (folder) { using var d = new FolderBrowserDialog { SelectedPath = tb.Text }; if (d.ShowDialog(this) == DialogResult.OK) tb.Text = d.SelectedPath; }

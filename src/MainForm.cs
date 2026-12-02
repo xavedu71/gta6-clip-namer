@@ -250,6 +250,26 @@ public sealed class MainForm : Form
         Controls.Add(_renamePage);
         Controls.Add(_videoPage);
         Controls.Add(_autoPage);
+        // fenêtre plus petite que le contenu : barres de défilement plutôt que des boutons ou des champs cachés
+        foreach (var (page, minH) in new[] { (_renamePage, 560), (_videoPage, 720), (_autoPage, 700) })
+        {
+            page.AutoScroll = true; page.AutoScrollMinSize = new Size(0, minH);
+            Theme.DarkScrollbars(page);
+        }
+        // en-tête compact quand la fenêtre est étroite (une seule ligne)
+        Font tabBig = Theme.Display(18f), tabSmall = Theme.Display(14f), titleBig = Theme.Display(28f), titleSmall = Theme.Display(22f);
+        bool? wasTiny = null;
+        void Compact()
+        {
+            bool narrow = ClientSize.Width < 1240, tiny = ClientSize.Width < 1020;
+            appSub.Visible = !narrow;
+            if (wasTiny == tiny) return;
+            wasTiny = tiny;
+            foreach (var t in new[] { _tabRename, _tabVideo, _tabAuto }) { t.Font = tiny ? tabSmall : tabBig; t.Padding = new Padding(tiny ? 8 : 16, 2, tiny ? 8 : 16, 2); }
+            appTitle.Font = tiny ? titleSmall : titleBig;
+        }
+        Resize += (_, _) => Compact();
+        Compact();
         Controls.Add(new SunsetStrip());
         Controls.Add(header);
         Theme.DarkInputs(this);

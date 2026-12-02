@@ -34,6 +34,10 @@ Rien d'autre à installer (.NET inclus), Windows 10/11 64 bits. Le programme n'e
 - **Vérification en un clic** pour les cas douteux : le véhicule proposé s'affiche en gros avec le nom final ; bouton **« C'est bon »** (renomme et passe au suivant) ou **suggestions** cliquables, ou recherche. Le texte lu est masqué (case « Voir le texte lu »).
 - Alerte si le même véhicule apparaît sur plusieurs clips (ou plusieurs captures).
 - Historique des renommages dans `journal.txt`.
+- **Montage véhicules** : shorts verticaux de 1:01 pile et vidéos YouTube par région, carte du jeu avec repère au curseur, voix off FR et/ou EN, musique, pseudos YouTube et TikTok.
+- **Montage auto** : un rush de gameplay entier devient une vidéo YouTube + des shorts. Temps morts, menus et écrans noirs coupés, lumière corrigée, meilleurs moments gardés (frise modifiable d'un double-clic).
+- **IA de vision (option)** : Gemini (clé gratuite) ou Claude (clé payante) regarde les images pour écrire une voix off variée qui décrit ce qu'on voit au moment où on le voit.
+- **Musique libre de droits intégrée** (Openverse : CC0, domaine public, CC BY) avec crédit ajouté tout seul aux descriptions.
 - **Mises à jour automatiques** : le logiciel te prévient dès qu'une nouvelle version sort (fenêtre au lancement et, en option, notification Windows au démarrage du PC) et l'installe en un clic.
 - Look **Leonida** : couleurs Vice City, polices Bebas Neue / Barlow, écran d'accueil avec panorama et enseigne néon.
 
@@ -105,7 +109,7 @@ installer/            Script de l'installateur (Inno Setup)
 
 ## Statut
 
-Version 2.1 : atelier de montage (shorts 1:01, vidéos YouTube par région, voix off FR/EN, grand éditeur de cadrage). Historique complet dans [CHANGELOG.md](CHANGELOG.md). La reconnaissance des noms est testée ; la partie Windows (extraction d'images, OCR) est encore à éprouver sur de vrais clips.
+Version 3.0 : montage automatique de rushs (YouTube + shorts), IA de vision (Gemini / Claude) pour une voix off qui décrit l'image, musique libre de droits intégrée, TikTok. Historique complet dans [CHANGELOG.md](CHANGELOG.md). La reconnaissance des noms est testée ; la partie Windows (extraction d'images, OCR) est encore à éprouver sur de vrais clips.
 
 ---
 

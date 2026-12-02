@@ -1,5 +1,13 @@
 # Nouveautés
 
+## 3.0.0
+- **Nouvel onglet « Montage auto »** : dépose un rush de gameplay GTA 6 (même long). L'appli mesure l'image et le son toutes les 0,5 s, découpe en passages (action, calme, temps mort, menu / carte, écran noir), coupe les temps morts et les menus, garde les meilleurs moments, **corrige la lumière** des passages sombres, accélère les longs passages calmes, puis sort une **vidéo YouTube** (titre, description, chapitres, miniature) et **des shorts 1:01 pile** (fond flou ou recadrés) avec voix off, musique et pseudos. Frise colorée du rush : double-clic pour garder / couper un passage.
+- **IA qui regarde les images** (Réglages → IA) : **Gemini** (clé gratuite) ou **Claude** (clé payante). Pour les véhicules, elle regarde l'arrivée, la carte et le véhicule et dit précisément où il est (« sous le porche derrière la maison rose ») ; ses phrases changent d'un véhicule à l'autre et collent à ce qu'on voit à l'écran ; leur longueur suit la durée de chaque moment. Sans IA : phrases intégrées variées (plus jamais la même annonce à chaque véhicule).
+- **Musique libre de droits** intégrée (Réglages → « Musique libre de droits… ») : recherche par style, écoute, ajout au dossier musique. Uniquement CC0 / domaine public / CC BY (vidéos monétisables) ; le crédit est ajouté tout seul aux descriptions.
+- Musique : **WAV**, FLAC, OGG, Opus, AIFF… et sous-dossiers pris en compte.
+- **TikTok** : nouveau champ à côté de la chaîne YouTube ; les deux pseudos s'affichent en fin de vidéo **avec leur icône** (générique, ou ton image du logo officiel).
+- Voix off : **la dernière phrase n'est plus coupée** par la fin de la vidéo (les phrases sont avancées si besoin).
+- Interface : listes déroulantes, champs et barres de défilement sombres, nouvelle fenêtre de réglages en sections, en-tête compact et barres de défilement quand la fenêtre est petite (plus rien de caché).
 ## 2.1.0
 - **Repère sur la carte** : le cercle + la flèche sont maintenant posés **sur la carte du jeu, au curseur** (dans GTA VI le curseur reste au centre de l'écran), pendant tout le passage de la carte. Plus de repère sur le véhicule.
 - **Cadrage corrigé** : dans le short, la carte est centrée sur le curseur ; la partie véhicule est cadrée là où tu cliques sur le véhicule.
