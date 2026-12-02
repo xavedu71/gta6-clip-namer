@@ -40,6 +40,31 @@ jobs:
       - name: Compilation de l'exe (autonome, un seul fichier)
         run: dotnet publish GtaClipNamer.csproj -c Release -o publish -p:Version=${{ steps.ver.outputs.version }}
 
+      - name: Autotest (incrustations + montage, branche dev)
+        if: github.ref != 'refs/heads/main'
+        shell: pwsh
+        run: |
+          Invoke-WebRequest -Uri "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl.zip" -OutFile ff.zip
+          Expand-Archive ff.zip -DestinationPath ffdir
+          $bin = (Get-ChildItem ffdir -Recurse -Filter ffmpeg.exe | Select-Object -First 1).DirectoryName
+          $env:PATH = "$bin;$env:PATH"
+          $p = Start-Process -FilePath publish\GtaClipNamer.exe -ArgumentList "--selftest", "$PWD\selftest" -Wait -PassThru
+          Get-Content selftest\selftest.log
+          Get-ChildItem selftest -Recurse -Include *.mp4 | ForEach-Object {
+            & "$bin\ffmpeg.exe" -hide_banner -v error -y -ss 1 -i $_.FullName -frames:v 1 -vf scale=360:-2 ($_.FullName + ".f1.jpg")
+            & "$bin\ffmpeg.exe" -hide_banner -v error -y -ss 16 -i $_.FullName -frames:v 1 -vf scale=360:-2 ($_.FullName + ".f16.jpg")
+            & "$bin\ffmpeg.exe" -hide_banner -v error -y -ss 30 -i $_.FullName -frames:v 1 -vf scale=360:-2 ($_.FullName + ".f30.jpg")
+            & "$bin\ffmpeg.exe" -hide_banner -v error -y -sseof -2 -i $_.FullName -frames:v 1 -vf scale=360:-2 ($_.FullName + ".fend.jpg")
+          }
+          Get-ChildItem selftest -Recurse -Include *.mp4 | Remove-Item
+          if ($p.ExitCode -ne 0) { Write-Host "Autotest en échec ($($p.ExitCode))"; exit 1 }
+
+      - uses: actions/upload-artifact@v4
+        if: always() && github.ref != 'refs/heads/main'
+        with:
+          name: selftest
+          path: selftest/**
+
       - name: Installateur (Inno Setup)
         shell: pwsh
         run: |

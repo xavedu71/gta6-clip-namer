@@ -5,6 +5,13 @@ internal static class Program
     [STAThread]
     static void Main(string[] args)
     {
+        int st = Array.FindIndex(args, a => a.Equals("--selftest", StringComparison.OrdinalIgnoreCase));
+        if (st >= 0)
+        {
+            Environment.ExitCode = SelfTest.Run(st + 1 < args.Length ? args[st + 1] : "selftest");
+            return;
+        }
+
         ApplicationConfiguration.Initialize();
         Theme.LoadFonts();
 
