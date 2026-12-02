@@ -21,6 +21,15 @@ GTA VI - RENOMMEUR DE CLIPS ET CAPTURES AUTOMATIQUE
    quand tu montes dedans. Garde ce moment dans tes clips, ou prends la
    capture a ce moment-la.
 
+2 bis) MONTAGE VIDEO (onglet MONTAGE VIDEO)
+   Filme chaque vehicule en un seul clip : arrivee, carte (zooms), retour au
+   jeu, vehicule bien en face. Glisse les clips, clique Analyser, verifie en
+   bas (region, clic sur le vehicule pour le repere, indice en anglais), puis
+   "Creer les shorts 1:01" ou "Video YouTube de la region".
+   Resultat dans Videos\Clip Namer (shorts, video YouTube, description avec
+   chapitres, miniature). Mets des musiques libres de droits dans le dossier
+   musique (Reglages).
+
 3) LA BASE : Programme\vehicules.csv  (281 vehicules remarquables)
    Colonnes : Nom ; Marque ; Set ; Type (anglais) ; TypeFR ; AVerifier
    - Les sets viennent des guides publics.

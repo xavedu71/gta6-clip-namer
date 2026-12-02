@@ -9,6 +9,8 @@ Grand Theft Auto VI_20261201220151.mp4   →   [Set DEMOLITION DERBY][SEDAN] Wil
 Grand Theft Auto VI_20261201221530.jpg   →   [Set ULTRA-LUXE][SUPER] Progen Royal Ruby Emerus.jpg
 ```
 
+**Nouveau (v2) : atelier de montage** — à partir des mêmes clips, le logiciel fabrique les **shorts / TikTok de 1:01** (un par véhicule) et la **vidéo YouTube de toute une région** de Leonida, avec carte du jeu, repère sur le véhicule, textes en anglais, musique, chapitres et miniature.
+
 Fini le renommage à la main des 280 véhicules à collectionner : tu glisses tes fichiers dans la fenêtre et **tout se fait tout seul**. Le logiciel lit le nom du véhicule affiché à l'écran quand tu montes dedans, retrouve son **set** et son **type** dans sa base, et renomme. Le nom final est toujours en anglais ; le jeu peut être en français ou en anglais.
 
 ## ⬇️ Télécharger
@@ -91,9 +93,11 @@ src/ClipAnalyzer.cs   Extraction d'images (Windows.Media.Editing) + OCR (Windows
 src/MainForm.cs       Interface WinForms (glisser-déposer, liste, aperçu, renommage)
 src/Theme.cs          Charte Leonida : couleurs, polices intégrées, écran d'accueil
 src/Updater.cs        Mises à jour (GitHub Releases), fenêtre et notification Windows
+src/Video/            Montage : détection de la carte, plan 1:01, commandes ffmpeg, incrustations, onglet Montage
 assets/, fonts/       Visuels, icône et polices libres
 data/vehicules.csv    Base des véhicules remarquables
 tests/                Tests de la reconnaissance des noms (dotnet run, multiplateforme)
+tests/VideoTests/     Tests du moteur de montage avec ffmpeg (rendu réel, durée 61,000 s, chapitres)
 tools/                Génération de la base
 installer/            Script de l'installateur (Inno Setup)
 .github/workflows/    Compilation + installateur + publication automatiques (nouvelle release quand <Version> change)
@@ -101,7 +105,7 @@ installer/            Script de l'installateur (Inno Setup)
 
 ## Statut
 
-Version 1.2 : look Leonida, nouvelle icône, mises à jour automatiques. Historique complet dans [CHANGELOG.md](CHANGELOG.md). La reconnaissance des noms est testée ; la partie Windows (extraction d'images, OCR) est encore à éprouver sur de vrais clips.
+Version 2.0 : atelier de montage (shorts 1:01, vidéos YouTube par région). Historique complet dans [CHANGELOG.md](CHANGELOG.md). La reconnaissance des noms est testée ; la partie Windows (extraction d'images, OCR) est encore à éprouver sur de vrais clips.
 
 ---
 
