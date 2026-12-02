@@ -23,10 +23,9 @@ public sealed class ClipItem
 public sealed class MainForm : Form
 {
     // ---- couleurs ----
-    static readonly Color Bg = Color.FromArgb(24, 26, 32), Panel2 = Color.FromArgb(34, 37, 46),
-        Fg = Color.FromArgb(230, 232, 238), Muted = Color.FromArgb(150, 155, 170),
-        Accent = Color.FromArgb(255, 196, 0), Ok = Color.FromArgb(90, 200, 120),
-        Warn = Color.FromArgb(255, 170, 60), Bad = Color.FromArgb(235, 90, 90);
+    // ---- couleurs : charte Leonida (thème Nuit) ----
+    static readonly Color Bg = Theme.Bg, Panel2 = Theme.Surface, Fg = Theme.Ink, Muted = Theme.Muted,
+        Accent = Theme.Gold, Ok = Theme.Success, Warn = Theme.Warning, Bad = Theme.Danger;
 
     readonly string _dbPath = System.IO.Path.Combine(AppContext.BaseDirectory, "vehicules.csv");
     List<Vehicle> _vehicles = new();
@@ -38,7 +37,9 @@ public sealed class MainForm : Form
     readonly DataGridView _grid = new();
     readonly Button _btnAdd = new(), _btnAnalyze = new(), _btnRename = new(), _btnDb = new(), _btnClear = new();
     readonly CheckBox _chkAuto = new();
-    readonly Label _lblInfo = new(), _lblDrop = new();
+    readonly Label _lblInfo = new();
+    readonly LinkLabel _lnkVersion = new();
+    readonly WelcomePanel _welcome = new();
     readonly PictureBox _preview = new();
     readonly ComboBox _cbVehicle = new();
     readonly TextBox _txtOcr = new();
@@ -52,34 +53,62 @@ public sealed class MainForm : Form
     {
         Text = "GTA VI — Renommeur automatique de clips et captures";
         Width = 1300; Height = 860; MinimumSize = new Size(1050, 680);
-        BackColor = Bg; ForeColor = Fg; Font = new Font("Segoe UI", 9.5f);
+        BackColor = Bg; ForeColor = Fg; Font = Theme.Body(10f);
+        Icon = Theme.LoadIcon();
         StartPosition = FormStartPosition.CenterScreen;
         AllowDrop = true;
         DragEnter += OnDragEnter; DragDrop += OnDragDrop;
 
         BuildUi();
         LoadDb();
+        Shown += async (_, _) => await CheckUpdatesAsync(manual: false);
+    }
+
+    // ===================================================================== Mises à jour
+    async Task CheckUpdatesAsync(bool manual)
+    {
+        _lnkVersion.Text = $"v{Updater.CurrentText} · recherche de mise à jour…";
+        var u = await Updater.CheckAsync();
+        _lnkVersion.Text = u == null ? $"v{Updater.CurrentText} · à jour" : $"v{Updater.CurrentText} · ⬆ v{u.Version} disponible !";
+        _lnkVersion.LinkColor = u == null ? Muted : Theme.Pink;
+        if (u == null)
+        {
+            if (manual) MessageBox.Show(this, $"Tu as déjà la dernière version ({Updater.CurrentText}). 👍", Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+        if (!manual && Updater.IsSnoozed(u)) return;
+        if (_cts != null && !manual) return;   // pas de fenêtre au milieu d'une analyse : le lien reste en rose
+        using var dlg = new UpdateDialog(u);
+        dlg.ShowDialog(this);
     }
 
     // ===================================================================== UI
     void BuildUi()
     {
-        var top = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 52, Padding = new Padding(10, 10, 10, 0), BackColor = Bg, WrapContents = false };
-        StyleButton(_btnAdd, "➕  Ajouter des fichiers…", Panel2); _btnAdd.Click += (_, _) => PickFiles();
-        StyleButton(_btnAnalyze, "🔍  Analyser", Accent, Color.Black); _btnAnalyze.Click += async (_, _) => await AnalyzeOrStop();
-        StyleButton(_btnRename, "✏️  Renommer les cochés", Ok, Color.Black); _btnRename.Click += (_, _) => RenameChecked(ask: true);
-        StyleButton(_btnClear, "Vider la liste", Panel2); _btnClear.Click += (_, _) => ClearList();
-        StyleButton(_btnDb, "Base des véhicules…", Panel2); _btnDb.Click += (_, _) => OpenDb();
+        var header = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 50, Padding = new Padding(14, 6, 10, 0), BackColor = Theme.Surface, WrapContents = false };
+        var appTitle = new Label { Text = "CLIP NAMER", Font = Theme.Display(28f), ForeColor = Fg, AutoSize = true, Margin = new Padding(0, 0, 10, 0) };
+        var appSub = new Label { Text = "GTA VI  •  véhicules remarquables", Font = Theme.Label(11f), ForeColor = Accent, AutoSize = true, Margin = new Padding(0, 14, 20, 0) };
+        _lnkVersion.AutoSize = true; _lnkVersion.Font = Theme.Body(9.5f); _lnkVersion.LinkColor = Muted; _lnkVersion.ActiveLinkColor = Theme.Pink;
+        _lnkVersion.LinkBehavior = LinkBehavior.HoverUnderline; _lnkVersion.Margin = new Padding(0, 16, 0, 0);
+        _lnkVersion.Text = $"v{Updater.CurrentText}";
+        _lnkVersion.LinkClicked += async (_, _) => await CheckUpdatesAsync(manual: true);
+        header.Controls.AddRange(new Control[] { appTitle, appSub, _lnkVersion });
+
+        var top = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 50, Padding = new Padding(12, 9, 10, 0), BackColor = Bg, WrapContents = false };
+        Theme.Secondary(_btnAdd, "＋  Ajouter des fichiers…"); _btnAdd.Click += (_, _) => PickFiles();
+        Theme.Secondary(_btnAnalyze, "🔍  Analyser"); _btnAnalyze.Click += async (_, _) => await AnalyzeOrStop();
+        Theme.Secondary(_btnRename, "✏  Renommer les cochés"); _btnRename.Click += (_, _) => RenameChecked(ask: true);
+        Theme.Secondary(_btnClear, "Vider la liste"); _btnClear.Click += (_, _) => ClearList();
+        Theme.Secondary(_btnDb, "Base des véhicules…"); _btnDb.Click += (_, _) => OpenDb();
         _chkAuto.Text = "⚡ Tout automatique"; _chkAuto.Checked = true; _chkAuto.AutoSize = true;
-        _chkAuto.ForeColor = Accent; _chkAuto.Margin = new Padding(6, 8, 0, 0);
+        _chkAuto.ForeColor = Accent; _chkAuto.Font = Theme.BodyStrong(10.5f); _chkAuto.Margin = new Padding(6, 6, 0, 0);
         new ToolTip().SetToolTip(_chkAuto, "Analyse dès que tu déposes des fichiers et renomme tout seul ceux reconnus avec certitude.\nLes autres restent en orange/rouge pour que tu choisisses.");
-        _lblInfo.AutoSize = true; _lblInfo.ForeColor = Muted; _lblInfo.Margin = new Padding(14, 9, 0, 0);
+        _lblInfo.AutoSize = true; _lblInfo.ForeColor = Muted; _lblInfo.Margin = new Padding(14, 8, 0, 0);
         top.Controls.AddRange(new Control[] { _btnAdd, _btnAnalyze, _btnRename, _btnClear, _btnDb, _chkAuto, _lblInfo });
 
-        _lblDrop.Text = "⬇  Glisse ici tes clips (MP4 / WebM) et captures (JPG / PNG), ou tout le dossier PS5 de la clé USB  ⬇";
-        _lblDrop.Dock = DockStyle.Top; _lblDrop.Height = 30; _lblDrop.ForeColor = Accent;
-        _lblDrop.Font = new Font("Segoe UI Semibold", 10f);
-        _lblDrop.TextAlign = ContentAlignment.MiddleCenter; _lblDrop.BackColor = Panel2;
+        // écran d'accueil (liste vide) : panorama + enseigne, on peut y déposer ou cliquer
+        _welcome.AllowDrop = true; _welcome.DragEnter += OnDragEnter; _welcome.DragDrop += OnDragDrop;
+        _welcome.Click += (_, _) => PickFiles();
 
         // ---- grille ----
         _grid.Dock = DockStyle.Fill;
@@ -87,14 +116,18 @@ public sealed class MainForm : Form
         _grid.EnableHeadersVisualStyles = false;
         _grid.ColumnHeadersDefaultCellStyle.BackColor = Panel2;
         _grid.ColumnHeadersDefaultCellStyle.ForeColor = Fg;
-        _grid.ColumnHeadersDefaultCellStyle.Font = new Font("Segoe UI Semibold", 9.5f);
+        _grid.ColumnHeadersDefaultCellStyle.Font = Theme.Label(11f);
+        _grid.ColumnHeadersDefaultCellStyle.SelectionBackColor = Panel2;
+        _grid.ColumnHeadersHeight = 32; _grid.ColumnHeadersBorderStyle = DataGridViewHeaderBorderStyle.None;
+        _grid.CellBorderStyle = DataGridViewCellBorderStyle.SingleHorizontal;
+        _grid.DefaultCellStyle.Font = Theme.Body(10f);
         _grid.DefaultCellStyle.BackColor = Bg; _grid.DefaultCellStyle.ForeColor = Fg;
-        _grid.DefaultCellStyle.SelectionBackColor = Color.FromArgb(60, 64, 80);
+        _grid.DefaultCellStyle.SelectionBackColor = Theme.Raised;
         _grid.DefaultCellStyle.SelectionForeColor = Fg;
         _grid.RowHeadersVisible = false; _grid.AllowUserToAddRows = false; _grid.AllowUserToDeleteRows = false;
         _grid.SelectionMode = DataGridViewSelectionMode.FullRowSelect; _grid.MultiSelect = false;
         _grid.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill;
-        _grid.RowTemplate.Height = 26;
+        _grid.RowTemplate.Height = 30; _grid.GridColor = Theme.Line;
         _grid.AllowDrop = true; _grid.DragEnter += OnDragEnter; _grid.DragDrop += OnDragDrop;
         _grid.Columns.Add(new DataGridViewCheckBoxColumn { Name = "ok", HeaderText = "✔", FillWeight = 4 });
         AddCol("statut", "Statut", 11); AddCol("clip", "Fichier", 22); AddCol("date", "Capture", 9);
@@ -115,13 +148,13 @@ public sealed class MainForm : Form
         right.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
 
         _lblSel.AutoSize = true; _lblSel.ForeColor = Muted; _lblSel.Text = "Sélectionne un fichier dans la liste";
-        _lblProposal.AutoSize = true; _lblProposal.ForeColor = Accent; _lblProposal.Font = new Font("Segoe UI Semibold", 15f);
+        _lblProposal.AutoSize = true; _lblProposal.ForeColor = Accent; _lblProposal.Font = Theme.Display(30f);
         _lblProposal.Margin = new Padding(0, 4, 0, 0);
         _lblNewName.AutoSize = true; _lblNewName.ForeColor = Fg; _lblNewName.Font = new Font("Consolas", 10f);
         _lblDetail.AutoSize = true; _lblDetail.ForeColor = Muted; _lblDetail.Margin = new Padding(0, 2, 0, 6);
 
-        StyleButton(_btnValidate, "✔  C'est bon : renommer et passer au suivant", Ok, Color.Black);
-        _btnValidate.Font = new Font("Segoe UI Semibold", 10.5f); _btnValidate.Click += (_, _) => ValidateCurrent();
+        Theme.Primary(_btnValidate, "✔  C'est bon : renommer et passer au suivant");
+        _btnValidate.Click += (_, _) => ValidateCurrent();
 
         var lblSug = new Label { AutoSize = true, ForeColor = Muted, Text = "Pas le bon ? Clique sur le bon véhicule :", Margin = new Padding(0, 10, 0, 2) };
         _suggest.AutoSize = true; _suggest.WrapContents = true; _suggest.Dock = DockStyle.Top; _suggest.MaximumSize = new Size(800, 0);
@@ -130,7 +163,7 @@ public sealed class MainForm : Form
         var lblCb = new Label { AutoSize = true, ForeColor = Muted, Text = "…ou cherche-le :", Margin = new Padding(0, 7, 6, 0) };
         _cbVehicle.Width = 520; _cbVehicle.DropDownStyle = ComboBoxStyle.DropDown;
         _cbVehicle.AutoCompleteMode = AutoCompleteMode.SuggestAppend; _cbVehicle.AutoCompleteSource = AutoCompleteSource.ListItems;
-        _cbVehicle.Font = new Font("Segoe UI", 10.5f); _cbVehicle.Enabled = false;
+        _cbVehicle.Font = Theme.Body(11f); _cbVehicle.BackColor = Theme.Raised; _cbVehicle.ForeColor = Fg; _cbVehicle.Enabled = false;
         _cbVehicle.SelectedIndexChanged += (_, _) => ApplyComboChoice();
         _cbVehicle.KeyDown += (_, e) => { if (e.KeyCode == Keys.Enter) { ApplyComboText(); e.SuppressKeyPress = true; } };
         _chkOcr.Text = "Voir le texte lu"; _chkOcr.AutoSize = true; _chkOcr.ForeColor = Muted; _chkOcr.Margin = new Padding(14, 6, 0, 0);
@@ -138,7 +171,7 @@ public sealed class MainForm : Form
         searchRow.Controls.AddRange(new Control[] { lblCb, _cbVehicle, _chkOcr });
 
         _txtOcr.Dock = DockStyle.Fill; _txtOcr.Multiline = true; _txtOcr.ReadOnly = true; _txtOcr.ScrollBars = ScrollBars.Vertical;
-        _txtOcr.BackColor = Bg; _txtOcr.ForeColor = Muted; _txtOcr.BorderStyle = BorderStyle.None; _txtOcr.Font = new Font("Consolas", 8.5f);
+        _txtOcr.BackColor = Bg; _txtOcr.ForeColor = Muted; _txtOcr.BorderStyle = BorderStyle.None; _txtOcr.Font = Theme.Mono(8.5f);
         _txtOcr.Visible = false;
 
         right.Controls.Add(_lblSel, 0, 0); right.Controls.Add(_lblProposal, 0, 1); right.Controls.Add(_lblNewName, 0, 2);
@@ -146,22 +179,22 @@ public sealed class MainForm : Form
         right.Controls.Add(_suggest, 0, 6); right.Controls.Add(searchRow, 0, 7); right.Controls.Add(_txtOcr, 0, 8);
         bottom.Controls.Add(_preview, 0, 0); bottom.Controls.Add(right, 1, 0);
 
-        Controls.Add(_grid);
+        var gridHost = new Panel { Dock = DockStyle.Fill, BackColor = Bg };
+        gridHost.Controls.Add(_grid);
+        gridHost.Controls.Add(_welcome);
+        _welcome.BringToFront();
+
+        Controls.Add(gridHost);
         Controls.Add(bottom);
-        Controls.Add(_lblDrop);
         Controls.Add(top);
+        Controls.Add(new SunsetStrip());
+        Controls.Add(header);
         ShowSelected();
     }
 
     void AddCol(string name, string header, float weight)
         => _grid.Columns.Add(new DataGridViewTextBoxColumn { Name = name, HeaderText = header, FillWeight = weight, ReadOnly = true });
 
-    static void StyleButton(Button b, string text, Color back, Color? fore = null)
-    {
-        b.Text = text; b.AutoSize = true; b.FlatStyle = FlatStyle.Flat; b.BackColor = back;
-        b.ForeColor = fore ?? Fg; b.FlatAppearance.BorderSize = 0; b.Padding = new Padding(8, 3, 8, 3);
-        b.Margin = new Padding(0, 0, 8, 0); b.Cursor = Cursors.Hand;
-    }
 
     // ===================================================================== Base de véhicules
     void LoadDb()
@@ -273,6 +306,7 @@ public sealed class MainForm : Form
             RefreshRow(it);
         }
         if (current?.Row?.DataGridView != null) SelectItem(current);
+        _welcome.Visible = _items.Count == 0;
         UpdateInfo();
     }
 
@@ -359,7 +393,8 @@ public sealed class MainForm : Form
             foreach (var v in it.Suggestions.Where(v => v != it.Vehicle).Take(4))
             {
                 var b = new Button();
-                StyleButton(b, $"{v.Display}  ·  {v.Set}", Color.FromArgb(55, 60, 75));
+                Theme.Style(b, $"{v.Display}  ·  {v.Set}", Theme.Raised, Fg, Theme.Line);
+                b.FlatAppearance.BorderSize = 1; b.FlatAppearance.BorderColor = Theme.Line;
                 b.Margin = new Padding(0, 0, 6, 6);
                 b.Click += (_, _) => { SetVehicle(it, v); };
                 _suggest.Controls.Add(b);

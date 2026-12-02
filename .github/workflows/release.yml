@@ -6,7 +6,7 @@ name: Build et Release
 on:
   push:
     branches: [main]
-    paths: ['src/**', 'data/**', 'installer/**', 'tests/**', 'GtaClipNamer.csproj', '.github/workflows/release.yml']
+    paths: ['src/**', 'data/**', 'installer/**', 'tests/**', 'assets/**', 'fonts/**', 'CHANGELOG.md', 'GtaClipNamer.csproj', '.github/workflows/release.yml']
   workflow_dispatch:
 
 permissions:
@@ -59,6 +59,29 @@ jobs:
           name: GtaClipNamer-${{ steps.ver.outputs.version }}
           path: dist/*
 
+      - name: Notes de version (CHANGELOG.md)
+        if: steps.ver.outputs.release == 'true'
+        shell: pwsh
+        run: |
+          $v = "${{ steps.ver.outputs.version }}"
+          $lines = Get-Content CHANGELOG.md -Encoding UTF8
+          $out = @(); $in = $false
+          foreach ($l in $lines) {
+            if ($l -match '^## ') { if ($in) { break }; $in = ($l.Trim() -eq "## $v"); continue }
+            if ($in) { $out += $l }
+          }
+          if ($out.Count -eq 0) { $out = @("- Améliorations et corrections.") }
+          $notes = @("## Nouveautés") + $out + @(
+            "",
+            "## Télécharger",
+            "- **GtaClipNamer-Setup-$v.exe** : installateur (raccourcis, mises à jour automatiques, désinstallation propre). **Recommandé.**",
+            "- **GtaClipNamer-portable-$v.exe** : version sans installation, à lancer directement.",
+            "",
+            "Rien d'autre à installer (.NET inclus). Windows 10/11 64 bits.",
+            "",
+            "⚠️ Le programme n'est pas signé : si Windows affiche « Windows a protégé votre ordinateur », clique sur **Informations complémentaires → Exécuter quand même**.")
+          $notes -join "`n" | Out-File release-notes.md -Encoding utf8
+
       - name: Publication dans Releases
         if: steps.ver.outputs.release == 'true'
         uses: softprops/action-gh-release@v2
@@ -68,15 +91,4 @@ jobs:
           name: GTA VI Clip Namer v${{ steps.ver.outputs.version }}
           make_latest: true
           files: dist/*
-          body: |
-            ## Télécharger
-            - **GtaClipNamer-Setup-${{ steps.ver.outputs.version }}.exe** : installateur (raccourcis menu Démarrer / bureau, désinstallation propre). **Recommandé.**
-            - **GtaClipNamer-portable-${{ steps.ver.outputs.version }}.exe** : version sans installation, à lancer directement.
-
-            Rien d'autre à installer (.NET inclus). Windows 10/11 64 bits.
-
-            ⚠️ Le programme n'est pas signé : si Windows affiche « Windows a protégé votre ordinateur », clique sur **Informations complémentaires → Exécuter quand même**.
-
-            ## Utilisation
-            Lance le programme, glisse tes clips/captures PS5 (ou le dossier PS5 de la clé USB) dans la fenêtre : tout se fait tout seul.
-            Voir le [README](https://github.com/xavedu71/gta6-clip-namer#readme).
+          body_path: release-notes.md

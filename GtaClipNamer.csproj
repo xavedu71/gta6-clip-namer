@@ -9,7 +9,8 @@
     <Nullable>enable</Nullable>
     <AssemblyName>GtaClipNamer</AssemblyName>
     <Product>GTA VI Clip Namer</Product>
-    <Version>1.1.0</Version>
+    <Version>1.2.0</Version>
+    <ApplicationIcon>assets\app.ico</ApplicationIcon>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <SelfContained>true</SelfContained>
     <PublishSingleFile>true</PublishSingleFile>
@@ -20,5 +21,12 @@
   <ItemGroup>
     <Compile Remove="tests/**" />
     <EmbeddedResource Include="data/vehicules.csv" LogicalName="vehicules.csv" />
+    <EmbeddedResource Include="assets/app.ico" LogicalName="assets.app.ico" />
+    <EmbeddedResource Include="assets/accueil.jpg" LogicalName="assets.accueil.jpg" />
+    <EmbeddedResource Include="assets/logo-neon.jpg" LogicalName="assets.logo-neon.jpg" />
+    <EmbeddedResource Include="fonts/BebasNeue-Regular.ttf" LogicalName="fonts.BebasNeue-Regular.ttf" />
+    <EmbeddedResource Include="fonts/Barlow-Regular.ttf" LogicalName="fonts.Barlow-Regular.ttf" />
+    <EmbeddedResource Include="fonts/Barlow-SemiBold.ttf" LogicalName="fonts.Barlow-SemiBold.ttf" />
+    <EmbeddedResource Include="fonts/BarlowCondensed-SemiBold.ttf" LogicalName="fonts.BarlowCondensed-SemiBold.ttf" />
   </ItemGroup>
 </Project>

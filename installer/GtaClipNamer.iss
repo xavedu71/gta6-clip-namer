@@ -1,6 +1,6 @@
-; Installateur Inno Setup de GTA VI Clip Namer (compilé automatiquement par GitHub Actions)
+﻿; Installateur Inno Setup de GTA VI Clip Namer (compilé automatiquement par GitHub Actions)
 #ifndef MyAppVersion
-  #define MyAppVersion "1.1.0"
+  #define MyAppVersion "1.2.0"
 #endif
 #define MyAppName "GTA VI Clip Namer"
 #define MyAppExe "GtaClipNamer.exe"
@@ -27,6 +27,11 @@ WizardStyle=modern
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 UninstallDisplayIcon={app}\{#MyAppExe}
+SetupIconFile=..\assets\app.ico
+WizardImageFile=wizard-large.bmp
+WizardSmallImageFile=wizard-small.bmp
+CloseApplications=yes
+RestartApplications=no
 UninstallDisplayName={#MyAppName}
 
 [Languages]
@@ -34,13 +39,17 @@ Name: "french"; MessagesFile: "compiler:Languages\French.isl"
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
+Name: "updatecheck"; Description: "Me prévenir des mises à jour (notification au démarrage de Windows)"; GroupDescription: "Mises à jour :"
 
 [Files]
 Source: "..\publish\{#MyAppExe}"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\fonts\OFL-*.txt"; DestDir: "{app}\licences"; Flags: ignoreversion
 
 [Icons]
 Name: "{autoprograms}\{#MyAppName}"; Filename: "{app}\{#MyAppExe}"
 Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExe}"; Tasks: desktopicon
+; vérification silencieuse des mises à jour à chaque ouverture de session (notification seulement s'il y en a une)
+Name: "{userstartup}\{#MyAppName} - mises à jour"; Filename: "{app}\{#MyAppExe}"; Parameters: "--check-update"; Tasks: updatecheck
 
 [Run]
-Filename: "{app}\{#MyAppExe}"; Description: "{cm:LaunchProgram,{#MyAppName}}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\{#MyAppExe}"; Description: "{cm:LaunchProgram,{#MyAppName}}"; Flags: nowait postinstall

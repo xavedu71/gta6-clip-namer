@@ -1,3 +1,5 @@
+<p align="center"><img src="assets/banner.jpg" alt="Clip Namer — pour les clips PS5 de GTA VI" width="100%"></p>
+
 # GTA VI Clip Namer
 
 Renomme automatiquement tes **clips vidéo et captures d'écran PS5 de GTA VI** selon le véhicule remarquable (*Standout Vehicle*, icône jaune) qu'ils montrent :
@@ -30,6 +32,8 @@ Rien d'autre à installer (.NET inclus), Windows 10/11 64 bits. Le programme n'e
 - **Vérification en un clic** pour les cas douteux : le véhicule proposé s'affiche en gros avec le nom final ; bouton **« C'est bon »** (renomme et passe au suivant) ou **suggestions** cliquables, ou recherche. Le texte lu est masqué (case « Voir le texte lu »).
 - Alerte si le même véhicule apparaît sur plusieurs clips (ou plusieurs captures).
 - Historique des renommages dans `journal.txt`.
+- **Mises à jour automatiques** : le logiciel te prévient dès qu'une nouvelle version sort (fenêtre au lancement et, en option, notification Windows au démarrage du PC) et l'installe en un clic.
+- Look **Leonida** : couleurs Vice City, polices Bebas Neue / Barlow, écran d'accueil avec panorama et enseigne néon.
 
 ## Compiler soi-même (optionnel)
 
@@ -74,12 +78,20 @@ Corrections bienvenues via *issues* ou *pull requests*. Après modification du C
 
 `tools/build_db.py` régénère le CSV à partir de `tools/raw.txt` (liste `Nom|Set`).
 
+## Visuels et polices
+
+- Visuels (bannière, enseigne néon, panorama, icône) créés pour le projet avec Nano Banana, dans le dossier `assets/`.
+- Polices intégrées au logiciel : [Bebas Neue](https://fonts.google.com/specimen/Bebas+Neue) et [Barlow](https://fonts.google.com/specimen/Barlow), sous licence SIL Open Font License (`fonts/OFL-*.txt`).
+
 ## Structure
 
 ```
 src/Matcher.cs        Normalisation du texte, correspondance exacte/approchée, vote par clip
 src/ClipAnalyzer.cs   Extraction d'images (Windows.Media.Editing) + OCR (Windows.Media.Ocr)
 src/MainForm.cs       Interface WinForms (glisser-déposer, liste, aperçu, renommage)
+src/Theme.cs          Charte Leonida : couleurs, polices intégrées, écran d'accueil
+src/Updater.cs        Mises à jour (GitHub Releases), fenêtre et notification Windows
+assets/, fonts/       Visuels, icône et polices libres
 data/vehicules.csv    Base des véhicules remarquables
 tests/                Tests de la reconnaissance des noms (dotnet run, multiplateforme)
 tools/                Génération de la base
@@ -89,7 +101,7 @@ installer/            Script de l'installateur (Inno Setup)
 
 ## Statut
 
-Version 1.1 : tout automatique, reconnaissance mot par mot, nom `[Set SET][TYPE] Marque Nom`, interface simplifiée. La reconnaissance des noms est testée ; la partie Windows (extraction d'images, OCR) est encore à éprouver sur de vrais clips.
+Version 1.2 : look Leonida, nouvelle icône, mises à jour automatiques. Historique complet dans [CHANGELOG.md](CHANGELOG.md). La reconnaissance des noms est testée ; la partie Windows (extraction d'images, OCR) est encore à éprouver sur de vrais clips.
 
 ---
 
