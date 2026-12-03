@@ -76,6 +76,9 @@ async function detectFonts() {
 
 // ===================================================================== outils de dessin
 const cv = (w, h) => { const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w)); c.height = Math.max(1, Math.round(h)); return c; };
+/** Rend tout de suite la mémoire graphique d'images de travail (sinon la carte graphique sature et Chromium efface tous les aperçus). */
+const free = (...cs) => cs.forEach(c => { if (c && c.width !== undefined && c !== canvasRef()) { c.width = 0; c.height = 0; } });
+const canvasRef = () => document.getElementById('mCanvas');
 const rand = seed => () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
 function hexToRgb(h) { const m = /^#?([0-9a-f]{6})$/i.exec(h || ''); if (!m) return null; const n = parseInt(m[1], 16); return [n >> 16, (n >> 8) & 255, n & 255]; }
 function shade(h, k) { const c = hexToRgb(h); if (!c) return h; const f = v => Math.max(0, Math.min(255, Math.round(k > 0 ? v + (255 - v) * k : v * (1 + k)))); return `rgb(${f(c[0])},${f(c[1])},${f(c[2])})`; }
@@ -187,10 +190,11 @@ function subjectFx(img, w, h, t, U, exportScale) {
   const stroke = M.stroke * U * 0.9, glow = M.glow * U, outline = t.outline ? 9 * U : 0;
   const accent = M.c2 || t.glow;
   const key = [img.__id, Math.round(w), Math.round(h), M.stroke, M.glow, M.flip, accent, t.stroke, t.outline, U.toFixed(3), M.tpl === 'mystere'].join('|');
-  if (fxCache.key === key) return fxCache;
+  const hitFx = cache.get('fx|' + key);
+  if (hitFx) return (fxCache = hitFx);
   const pad = Math.ceil(stroke + outline + glow * 1.6 + 4);
   const W = w + pad * 2, H = h + pad * 2;
-  const base = cv(W, H), b = base.getContext('2d');
+  const base = cv(W, H), b = base.getContext('2d', { willReadFrequently: true });
   b.imageSmoothingQuality = 'high';
   if (M.flip) { b.translate(W, 0); b.scale(-1, 1); }
   b.drawImage(img, pad, pad, w, h);
@@ -199,11 +203,12 @@ function subjectFx(img, w, h, t, U, exportScale) {
   const up = w / img.width;
   if (up > 1.08) sharpen(base, Math.min(0.55, (up - 1) * 0.45));
   // silhouette « dure » : le contour et le halo ne passent jamais à travers le sujet
-  const hard = cv(W, H), hg = hard.getContext('2d');
+  const hard = cv(W, H), hg = hard.getContext('2d', { willReadFrequently: true });
   { const d = b.getImageData(0, 0, W, H), o = hg.createImageData(W, H);
     for (let i = 3; i < d.data.length; i += 4) o.data[i] = d.data[i] > 110 ? 255 : 0;
     hg.putImageData(o, 0, 0); }
-  const sil = color => { const c = cv(W, H), g = c.getContext('2d'); g.drawImage(hard, 0, 0); g.globalCompositeOperation = 'source-in'; g.fillStyle = color; g.fillRect(0, 0, W, H); return c; };
+  const temps = [base, hard];
+  const sil = color => { const c = cv(W, H), g = c.getContext('2d'); g.drawImage(hard, 0, 0); g.globalCompositeOperation = 'source-in'; g.fillStyle = color; g.fillRect(0, 0, W, H); temps.push(c); return c; };
   const ring = (src, r, into) => {
     const g = into.getContext('2d'), n = Math.max(16, Math.min(40, Math.round(r * 1.2)));
     for (const k of [1, 0.66, 0.33]) for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2; g.drawImage(src, Math.cos(a) * r * k, Math.sin(a) * r * k); }
@@ -211,7 +216,7 @@ function subjectFx(img, w, h, t, U, exportScale) {
   };
   const out = cv(W, H), o = out.getContext('2d');
   if (glow > 0.5) {
-    const shape = cv(W, H); ring(sil(accent), stroke + outline, shape);
+    const shape = cv(W, H); temps.push(shape); ring(sil(accent), stroke + outline, shape);
     o.save(); o.shadowColor = accent; o.shadowBlur = glow; o.globalAlpha = 0.95;
     o.drawImage(shape, 0, 0); o.drawImage(shape, 0, 0); o.restore();
   }
@@ -226,11 +231,13 @@ function subjectFx(img, w, h, t, U, exportScale) {
   o.globalCompositeOperation = 'source-over';
   o.save(); o.shadowColor = 'rgba(0,0,0,.55)'; o.shadowBlur = 24 * U; o.shadowOffsetY = 10 * U;
   if (M.tpl === 'mystere') {
-    const dark = cv(W, H), d = dark.getContext('2d'); d.drawImage(base, 0, 0); d.globalCompositeOperation = 'source-atop'; d.fillStyle = 'rgba(8,0,0,.88)'; d.fillRect(0, 0, W, H);
+    const dark = cv(W, H), d = dark.getContext('2d'); temps.push(dark); d.drawImage(base, 0, 0); d.globalCompositeOperation = 'source-atop'; d.fillStyle = 'rgba(8,0,0,.88)'; d.fillRect(0, 0, W, H);
     o.drawImage(dark, 0, 0);
   } else o.drawImage(base, 0, 0);
   o.restore();
-  fxCache = { key, canvas: out, pad };
+  free(...temps);
+  fxCache = { key, canvas: out, pad, w, h };
+  remember('fx|' + key, fxCache);
   void exportScale;
   return fxCache;
 }
@@ -250,6 +257,7 @@ function cleanBackground() {
     for (const k of [1, 0.5]) for (let i = 0; i < 24; i++) { const a = (i / 24) * Math.PI * 2; og.drawImage(sil, M.cutAt.x + Math.cos(a) * d * k, M.cutAt.y + Math.sin(a) * d * k); }
     og.drawImage(sil, M.cutAt.x, M.cutAt.y);
     hg.globalCompositeOperation = 'destination-out'; hg.drawImage(hole, 0, 0); hg.globalCompositeOperation = 'source-over';
+    free(hole, sil);
     const levels = [holed];
     while (levels[levels.length - 1].width > 6 && levels[levels.length - 1].height > 6) {
       const p = levels[levels.length - 1], n = cv(Math.ceil(p.width / 2), Math.ceil(p.height / 2)), g = n.getContext('2d');
@@ -259,8 +267,10 @@ function cleanBackground() {
       const l = levels[i], f = cv(l.width, l.height), g = f.getContext('2d');
       g.imageSmoothingQuality = 'high'; g.drawImage(levels[i + 1], 0, 0, l.width, l.height);
       g.drawImage(levels[i + 1], 0, 0, l.width, l.height); g.drawImage(l, 0, 0);
+      free(levels[i + 1], l);
       levels[i] = f;
     }
+    if (M.clean) free(M.clean);
     M.clean = levels[0];
   } else M.clean = holed;
   M.clean.__for = M.cut;
@@ -309,15 +319,51 @@ function badge(ctx, text, align, U, color, font) {
   ctx.restore();
   return { x: x0 - 6 * U, y: -6 * U, w: bw + 12 * U, h: bh + 12 * U };
 }
-/** Dessine un élément à son ancre + déplacement / taille / rotation choisis ; enregistre son cadre à l'écran. */
-function placed(ctx, el, ax, ay, W, H, baseRot, drawFn) {
+/** Petit cache d'images pré-calculées (fond, textes) : l'aperçu ne recalcule que ce qui a changé. */
+const cache = new Map();
+const canvasOf = v => (v && (v.canvas || v.c)) || (v && v.width !== undefined ? v : null);
+const pxOf = v => { const c = canvasOf(v); return c ? c.width * c.height : 0; };
+let cachePx = 0;
+const PX_BUDGET = 22e6;   // ≈ 90 Mo de mémoire graphique au plus pour les images gardées
+function remember(key, v) {
+  const old = cache.get(key); if (old) { cachePx -= pxOf(old); cache.delete(key); }
+  cache.set(key, v); cachePx += pxOf(v);
+  while ((cachePx > PX_BUDGET || cache.size > 60) && cache.size > 1) {
+    const [k, ev] = cache.entries().next().value;
+    cache.delete(k); cachePx -= pxOf(ev);
+    if (ev !== fxCache && ev !== lastFx?.src) free(canvasOf(ev));
+  }
+}
+function clearCaches() { cache.forEach(v => free(canvasOf(v))); cache.clear(); cachePx = 0; fxCache = { key: '' }; lastFx = null; }
+function cached(key, make) {
+  let v = cache.get(key);
+  if (v) { cache.delete(key); cache.set(key, v); return v; }
+  v = make();
+  if (v) remember(key, v);
+  return v;
+}
+const idOf = o => (o ? (o.__id || (o.__id = ++imgSeq)) : 0);
+/** Dessine une fois un élément (texte, badge) dans sa propre image, avec la marge de son ombre. */
+function sprite(key, U, drawFn) {
+  return cached('spr|' + key, () => {
+    const probe = cv(4, 4).getContext('2d');
+    const r = drawFn(probe);
+    if (!r) return null;
+    const pad = Math.ceil(40 * U);
+    const c = cv(r.w + pad * 2, r.h + pad * 2), g = c.getContext('2d');
+    g.translate(pad - r.x, pad - r.y); drawFn(g);
+    return { c, ox: r.x - pad, oy: r.y - pad, r };
+  });
+}
+/** Pose un élément à son ancre + déplacement / taille / rotation choisis ; enregistre son cadre à l'écran. */
+function placed(ctx, el, ax, ay, W, H, baseRot, spr) {
+  if (!spr) { ctx.__hit[el] = null; return null; }
   const p = M.pos[ctx.__fmt][el];
   const x = ax + p.dx * W, y = ay + p.dy * H, rot = baseRot + (p.rot * Math.PI) / 180;
   ctx.save(); ctx.translate(x, y); ctx.rotate(rot); ctx.scale(p.k, p.k);
-  const r = drawFn();
+  ctx.drawImage(spr.c, spr.ox, spr.oy);
   ctx.restore();
-  if (!r) { ctx.__hit[el] = null; return null; }
-  const c = Math.cos(rot) * p.k, s = Math.sin(rot) * p.k;
+  const r = spr.r, c = Math.cos(rot) * p.k, s = Math.sin(rot) * p.k;
   const pts = [[r.x, r.y], [r.x + r.w, r.y], [r.x, r.y + r.h], [r.x + r.w, r.y + r.h]].map(([u, v]) => [x + u * c - v * s, y + u * s + v * c]);
   const xs = pts.map(q => q[0]), ys = pts.map(q => q[1]);
   const box = { x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys), pts };
@@ -332,62 +378,70 @@ function photoFor(mode) {
   if (mode === 'photo') return M.src;
   return null;
 }
+/** Fond complet (photo, couleurs, rayons, trame, palmiers, vignettage, étoiles) : calculé une fois par réglage. */
+function backgroundLayer(W, H, fmt, tplName, t, U, L) {
+  const photo = photoFor(M.bg), accent = M.c2 || t.glow;
+  const key = ['bg', W, H, fmt, tplName, M.bg, M.bgBlur, M.bgBright, idOf(photo), idOf(M.cut), accent].join('|');
+  return cached(key, () => {
+    const c = cv(W, H), ctx = c.getContext('2d');
+    ctx.imageSmoothingQuality = 'high';
+    const blur = M.bgBlur * U, filter = `${blur > 0.2 ? `blur(${blur.toFixed(1)}px) ` : ''}brightness(${(M.bgBright / 100).toFixed(2)}) saturate(1.2)`;
+    const focusX = M.cut && M.bg !== 'other' && M.src ? (M.cutAt.x + M.cut.width / 2) / M.src.width : 0.5;
+    const cover = (img, zoom, f) => {
+      const k = Math.max(W / img.width, H / img.height) * zoom, iw = img.width * k, ih = img.height * k;
+      const ox = Math.min(0, Math.max(W - iw, W / 2 - focusX * iw));
+      ctx.save(); ctx.filter = f; ctx.drawImage(img, ox, (H - ih) / 2, iw, ih); ctx.restore();
+    };
+    if (t.panels) {
+      const [a, b, cc] = t.panels;
+      ctx.fillStyle = a; ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = b; ctx.beginPath(); ctx.moveTo(W * 0.42, 0); ctx.lineTo(W, 0); ctx.lineTo(W, H); ctx.lineTo(W * 0.22, H); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = cc; ctx.beginPath(); ctx.moveTo(W * 0.78, 0); ctx.lineTo(W, 0); ctx.lineTo(W, H); ctx.lineTo(W * 0.62, H); ctx.closePath(); ctx.fill();
+      if (photo) { ctx.save(); ctx.globalAlpha = 0.3; ctx.globalCompositeOperation = 'multiply'; cover(photo, 1.05, `grayscale(1) contrast(1.4) blur(${2 * U}px)`); ctx.restore(); }
+    } else {
+      const g = ctx.createLinearGradient(0, 0, W, H); g.addColorStop(0, '#1a0638'); g.addColorStop(0.6, '#5a0f5e'); g.addColorStop(1, '#ff6a3d');
+      ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+      if (photo) cover(photo, blur > 0.2 ? 1.04 : 1, filter);
+    }
+    if (t.grade) {
+      const g = ctx.createLinearGradient(0, 0, fmt === 'short' ? 0 : W, fmt === 'short' ? H : 0);
+      g.addColorStop(0, t.grade[0]); g.addColorStop(1, t.grade[1]);
+      ctx.save(); if (photo) ctx.globalAlpha = 0.75; ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); ctx.restore();
+    }
+    if (t.sun) retroSun(ctx, fmt === 'short' ? W * 0.5 : W * 0.72, fmt === 'short' ? H * 0.40 : H * 0.42, Math.min(W, H) * 0.26);
+    if (t.rays) rays(ctx, W * L.sub.x, H * (fmt === 'short' ? 0.62 : 0.52), Math.hypot(W, H), accent, 20, 0.15);
+    if (t.halftone) halftone(ctx, W, H, t.halftone, U, fmt !== 'short');
+    if (t.palms) {
+      const pc = 'rgba(10,6,25,.88)';
+      palm(ctx, W * 0.03, H * 1.02, H * 0.7, 0.18, pc); palm(ctx, W * 0.11, H * 1.02, H * 0.55, 0.28, pc);
+      palm(ctx, W * 0.97, H * 1.02, H * 0.68, -0.2, pc);
+    }
+    if (t.vignette) vignette(ctx, W, H, t.vignette * (photo ? 0.85 : 1));
+    if (t.stars) {
+      const r = 30 * U, n = 5, gap = r * 2.3, x0 = fmt === 'short' ? W / 2 - (gap * (n - 1)) / 2 : W - gap * n - 10 * U, y0 = fmt === 'short' ? H * 0.95 : 52 * U;
+      for (let i = 0; i < n; i++) star(ctx, x0 + i * gap + r, y0, r, i < 4 ? '#ffffff' : 'rgba(255,255,255,.25)', '#000', 5 * U);
+    }
+    return c;
+  });
+}
+let lastFx = null, interactUntil = 0, refineTimer = 0;
+/** Pendant un glisser / un redimensionnement : on réutilise le contour déjà calculé (agrandi), puis on l'affine à l'arrêt. */
+function interacting() { interactUntil = performance.now() + 350; clearTimeout(refineTimer); refineTimer = setTimeout(() => draw(), 380); }
 function render(ctx, W, H, opts = {}) {
   const fmt = opts.format || M.format, tplName = opts.tpl || M.tpl, t = TPL[tplName], U = Math.min(W, H) / 720;
   const L = layout(fmt, !!M.cut);
   ctx.__fmt = fmt; ctx.__hit = {};
-  ctx.save(); ctx.clearRect(0, 0, W, H); ctx.imageSmoothingQuality = 'high';
-  // ---- fond
-  const photo = photoFor(M.bg);
-  const blur = M.bgBlur * U, filter = `${blur > 0.2 ? `blur(${blur.toFixed(1)}px) ` : ''}brightness(${(M.bgBright / 100).toFixed(2)}) saturate(1.2)`;
-  const focusX = M.cut && M.bg !== 'other' ? (M.cutAt.x + M.cut.width / 2) / M.src.width : 0.5;
-  const cover = (img, zoom, f) => {
-    const k = Math.max(W / img.width, H / img.height) * zoom, iw = img.width * k, ih = img.height * k;
-    const ox = Math.min(0, Math.max(W - iw, W / 2 - focusX * iw));
-    ctx.save(); ctx.filter = f; ctx.drawImage(img, ox, (H - ih) / 2, iw, ih); ctx.restore();
-  };
-  if (t.panels) {
-    const [a, b, c] = t.panels;
-    ctx.fillStyle = a; ctx.fillRect(0, 0, W, H);
-    ctx.fillStyle = b; ctx.beginPath(); ctx.moveTo(W * 0.42, 0); ctx.lineTo(W, 0); ctx.lineTo(W, H); ctx.lineTo(W * 0.22, H); ctx.closePath(); ctx.fill();
-    ctx.fillStyle = c; ctx.beginPath(); ctx.moveTo(W * 0.78, 0); ctx.lineTo(W, 0); ctx.lineTo(W, H); ctx.lineTo(W * 0.62, H); ctx.closePath(); ctx.fill();
-    if (photo) { ctx.save(); ctx.globalAlpha = 0.3; ctx.globalCompositeOperation = 'multiply'; cover(photo, 1.05, `grayscale(1) contrast(1.4) blur(${2 * U}px)`); ctx.restore(); }
-  } else {
-    const g = ctx.createLinearGradient(0, 0, W, H); g.addColorStop(0, '#1a0638'); g.addColorStop(0.6, '#5a0f5e'); g.addColorStop(1, '#ff6a3d');
-    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
-    if (photo) cover(photo, blur > 0.2 ? 1.04 : 1, filter);
-  }
-  if (t.grade) {
-    const g = ctx.createLinearGradient(0, 0, fmt === 'short' ? 0 : W, fmt === 'short' ? H : 0);
-    g.addColorStop(0, t.grade[0]); g.addColorStop(1, t.grade[1]);
-    ctx.save(); if (photo) ctx.globalAlpha = 0.75; ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); ctx.restore();
-  }
+  ctx.save(); ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(backgroundLayer(W, H, fmt, tplName, t, U, L), 0, 0);
   // ---- sujet : taille / position
   const img = M.cut, P = M.pos[fmt];
   let sub = null;
   if (img) {
     const fit = Math.min((W * L.sub.w) / img.width, (H * L.sub.h) / img.height) * M.subScale * P.sub.k;
     const sw = img.width * fit, sh = img.height * fit, e = edgesCut();
-    // buste coupé en bas de la photo : posé sur le bas de la miniature
     const cy0 = e.b ? H - sh / 2 + 2 : H * L.sub.y;
     sub = { w: sw, h: sh, cx: W * L.sub.x + P.sub.dx * W, cy: cy0 + P.sub.dy * H };
-    if (opts.exportW) M.upscale = (img.width * fit * (opts.exportW / W)) / img.width;
-    else M.upscale = (img.width * fit * (SIZES[fmt][0] / W)) / img.width;
-  }
-  const focus = sub ? [sub.cx, sub.cy] : [W * L.sub.x, H * 0.5];
-  const accent = M.c2 || t.glow;
-  if (t.sun) retroSun(ctx, fmt === 'short' ? W * 0.5 : W * 0.72, fmt === 'short' ? H * 0.40 : H * 0.42, Math.min(W, H) * 0.26);
-  if (t.rays) rays(ctx, focus[0], focus[1], Math.hypot(W, H), accent, 20, 0.15);
-  if (t.halftone) halftone(ctx, W, H, t.halftone, U, fmt !== 'short');
-  if (t.palms) {
-    const c = 'rgba(10,6,25,.88)';
-    palm(ctx, W * 0.03, H * 1.02, H * 0.7, 0.18, c); palm(ctx, W * 0.11, H * 1.02, H * 0.55, 0.28, c);
-    palm(ctx, W * 0.97, H * 1.02, H * 0.68, -0.2, c);
-  }
-  if (t.vignette) vignette(ctx, W, H, t.vignette * (photo ? 0.85 : 1));
-  if (t.stars) {
-    const r = 30 * U, n = 5, gap = r * 2.3, x0 = fmt === 'short' ? W / 2 - (gap * (n - 1)) / 2 : W - gap * n - 10 * U, y0 = fmt === 'short' ? H * 0.95 : 52 * U;
-    for (let i = 0; i < n; i++) star(ctx, x0 + i * gap + r, y0, r, i < 4 ? '#ffffff' : 'rgba(255,255,255,.25)', '#000', 5 * U);
+    if (opts.preview) M.upscale = (sw * (SIZES[fmt][0] / W)) / img.width;
   }
   // ---- textes et sujet (ordre réglable : texte devant ou derrière le sujet)
   const font = opts.font || M.font;
@@ -396,16 +450,27 @@ function render(ctx, W, H, opts = {}) {
   const t1 = M.c1 ? [M.c1, shade(M.c1, -0.25)] : t.t1;
   const t2 = t.t2box ? t.t2 : (M.c2 && tplName !== 'clean' ? [M.c2, shade(M.c2, -0.3)] : t.t2);
   const tilt = fmt === 'short' ? -0.02 : -0.035;
+  const fontsOk = document.fonts.status === 'loaded' ? 1 : 0;
   const drawTexts = () => {
-    placed(ctx, 'l1', tx, ty, W, H, tilt, () => titleLine(ctx, M.l1, big, maxW, L.text.align, font, t1, t, U));
-    placed(ctx, 'l2', tx, ty + big * 0.98, W, H, tilt, () => titleLine(ctx, M.l2, small, maxW, L.text.align, font, t2, t, U, t.t2box));
+    const k1 = [tplName, M.l1, big.toFixed(2), maxW.toFixed(1), L.text.align, font, t1, fontsOk].join('|');
+    placed(ctx, 'l1', tx, ty, W, H, tilt, M.l1 ? sprite('l1|' + k1, U, g => titleLine(g, M.l1, big, maxW, L.text.align, font, t1, t, U)) : null);
+    const k2 = [tplName, M.l2, small.toFixed(2), maxW.toFixed(1), L.text.align, font, t2, t.t2box || '', fontsOk].join('|');
+    placed(ctx, 'l2', tx, ty + big * 0.98, W, H, tilt, M.l2 ? sprite('l2|' + k2, U, g => titleLine(g, M.l2, small, maxW, L.text.align, font, t2, t, U, t.t2box)) : null);
   };
   const drawSubject = () => {
     if (!sub) return;
-    const fx = subjectFx(img, sub.w, sub.h, t, U);
+    let fx;
+    if (opts.preview && lastFx && performance.now() < interactUntil && lastFx.img === img && lastFx.canvas.width > 0) {
+      fx = lastFx; // contour de l'étape précédente, juste agrandi : fluide pendant le geste
+    } else {
+      fx = subjectFx(img, sub.w, sub.h, t, U);
+      if (opts.preview) lastFx = { ...fx, img, src: fx, w: fx.w, h: fx.h };
+    }
+    const kx = sub.w / (fx.w || sub.w), ky = sub.h / (fx.h || sub.h);
     const p = P.sub, rot = (p.rot * Math.PI) / 180;
-    ctx.save(); ctx.translate(sub.cx, sub.cy); ctx.rotate(rot);
-    ctx.drawImage(fx.canvas, -sub.w / 2 - fx.pad, -sub.h / 2 - fx.pad);
+    ctx.save(); ctx.translate(sub.cx, sub.cy); ctx.rotate(rot); ctx.scale(kx, ky);
+    const fw = fx.w || sub.w, fh = fx.h || sub.h;
+    ctx.drawImage(fx.canvas, -fw / 2 - fx.pad, -fh / 2 - fx.pad);
     ctx.restore();
     const c = Math.cos(rot), s = Math.sin(rot), hw = sub.w / 2, hh = sub.h / 2;
     const pts = [[-hw, -hh], [hw, -hh], [-hw, hh], [hw, hh]].map(([u, v]) => [sub.cx + u * c - v * s, sub.cy + u * s + v * c]);
@@ -425,8 +490,8 @@ function render(ctx, W, H, opts = {}) {
     arrow(ctx, ax, ay, bx, by, U, '#ff2a2a');
   }
   if (M.badge) {
-    const by = Math.max(14 * U, ty - (fmt === 'short' ? 74 : 82) * U);
-    placed(ctx, 'badge', fmt === 'short' ? tx : tx + 4 * U, by, W, H, 0, () => badge(ctx, M.badge.toUpperCase(), L.text.align, U, M.c2 && !t.panels ? M.c2 : t.badge, font));
+    const by = Math.max(14 * U, ty - (fmt === 'short' ? 74 : 82) * U), txt = M.badge.toUpperCase(), col = M.c2 && !t.panels ? M.c2 : t.badge;
+    placed(ctx, 'badge', fmt === 'short' ? tx : tx + 4 * U, by, W, H, 0, sprite(['badge', txt, L.text.align, U.toFixed(3), col, font, fontsOk].join('|'), U, g => badge(g, txt, L.text.align, U, col, font)));
   } else ctx.__hit.badge = null;
   if (t.grain) grain(ctx, W, H);
   // ---- sélection (aperçu seulement, jamais dans l'export)
@@ -445,7 +510,7 @@ function fitCanvas() {
   const st = $('#mStage'), [w, h] = SIZES[M.format];
   const availW = st.clientWidth - 32, availH = st.clientHeight - 40;
   if (availW < 50 || availH < 50) return false;
-  const k = Math.min(availW / w, availH / h), dpr = Math.min(2, window.devicePixelRatio || 1);
+  const k = Math.min(availW / w, availH / h), dpr = Math.min(1.5, window.devicePixelRatio || 1);
   const cw = Math.round(w * k), ch = Math.round(h * k);
   canvas.style.width = cw + 'px'; canvas.style.height = ch + 'px';
   const pw = Math.round(cw * dpr), ph = Math.round(ch * dpr);
@@ -481,9 +546,7 @@ const thumbs = debounce(() => {
     }
     b.classList.toggle('on', k === M.tpl);
     const c = b.querySelector('canvas'); c.width = w * 2; c.height = h * 2;
-    const saved = fxCache; fxCache = { key: '' };
     try { render(c.getContext('2d'), c.width, c.height, { tpl: k }); } catch (e) { K.errors.push('mini thumb ' + e.message); }
-    fxCache = saved;
   });
   box.style.gridTemplateColumns = M.format === 'short' ? 'repeat(6, 1fr)' : 'repeat(3, 1fr)';
   box.classList.toggle('tall', M.format === 'short');
@@ -512,10 +575,10 @@ function syncSel() {
   $('#mSelRot').value = Math.round(p.rot);
   $('#mSelRotV').textContent = Math.round(p.rot) + '°';
 }
-$('#mSelSize').oninput = e => { if (!M.sel) return; M.pos[M.format][M.sel].k = +e.target.value / 100; draw(); thumbs(); };
-$('#mSelRot').oninput = e => { if (!M.sel) return; M.pos[M.format][M.sel].rot = +e.target.value; draw(); thumbs(); };
-$('#mSelReset').onclick = () => { if (!M.sel) return; M.pos[M.format][M.sel] = { dx: 0, dy: 0, k: 1, rot: 0 }; refresh(); };
-$('#mResetAll').onclick = () => { M.pos[M.format] = freshPos(); refresh(); };
+$('#mSelSize').oninput = e => { if (!M.sel) return; M.pos[M.format][M.sel].k = +e.target.value / 100; interacting(); draw(); };
+$('#mSelRot').oninput = e => { if (!M.sel) return; M.pos[M.format][M.sel].rot = +e.target.value; draw(); };
+$('#mSelReset').onclick = () => { if (!M.sel) return; M.pos[M.format][M.sel] = { dx: 0, dy: 0, k: 1, rot: 0 }; draw(); };
+$('#mResetAll').onclick = () => { M.pos[M.format] = freshPos(); draw(); };
 $('#mSelNone').onclick = () => select(null);
 
 let drag = null;
@@ -546,9 +609,9 @@ canvas.addEventListener('pointermove', e => {
   if (!drag) { canvas.style.cursor = targetAt(x, y) ? 'grab' : 'default'; return; }
   const p = M.pos[M.format][drag.tg];
   p.dx = drag.dx + (x - drag.x) / canvas.width; p.dy = drag.dy + (y - drag.y) / canvas.height;
-  draw();
+  interacting(); draw();
 });
-const endDrag = () => { if (drag) { drag = null; canvas.classList.remove('dragging'); thumbs(); } };
+const endDrag = () => { if (drag) { drag = null; canvas.classList.remove('dragging'); draw(); } };
 canvas.addEventListener('pointerup', endDrag); canvas.addEventListener('pointercancel', endDrag);
 canvas.addEventListener('wheel', e => {
   e.preventDefault();
@@ -556,12 +619,12 @@ canvas.addEventListener('wheel', e => {
   const p = M.pos[M.format][tg];
   if (e.shiftKey) p.rot = Math.max(-180, Math.min(180, p.rot + (e.deltaY < 0 ? 2 : -2)));
   else p.k = Math.max(0.2, Math.min(4, p.k * (e.deltaY < 0 ? 1.06 : 1 / 1.06)));
-  M.sel = tg; draw(); thumbs();
+  M.sel = tg; interacting(); draw();
 }, { passive: false });
 canvas.addEventListener('dblclick', e => {
   const [x, y] = toCanvas(e), tg = targetAt(x, y);
   if (tg) M.pos[M.format][tg] = { dx: 0, dy: 0, k: 1, rot: 0 }; else M.pos[M.format] = freshPos();
-  refresh();
+  draw();
 });
 // clavier : flèches = déplacer, + / − = taille, Suppr = désélectionner
 document.addEventListener('keydown', e => {
@@ -571,7 +634,9 @@ document.addEventListener('keydown', e => {
   if (!map[e.key]) return;
   e.preventDefault(); map[e.key](); draw();
 });
-new ResizeObserver(() => draw()).observe($('#mStage'));
+new ResizeObserver(() => { interacting(); draw(); }).observe($('#mStage'));
+canvas.addEventListener('contextlost', () => { K.log('Mini-Maker : contexte graphique perdu (mémoire graphique saturée ?)'); clearCaches(); });
+canvas.addEventListener('contextrestored', () => { clearCaches(); refresh(); });
 
 // ===================================================================== contrôles
 const bind = (sel, key, conv = v => v, evt = 'input') => {
@@ -582,7 +647,7 @@ bind('#mL1', 'l1', v => v.toUpperCase()); bind('#mL2', 'l2', v => v.toUpperCase(
 bind('#mFont', 'font', v => { try { store?.setItem('leonida_mini_font', '1'); } catch {} return v; }, 'change');
 bind('#mTextSize', 'textScale', v => +v / 100);
 bind('#mC1', 'c1'); bind('#mC2', 'c2');
-bind('#mSubScale', 'subScale', v => +v / 100);
+bind('#mSubScale', 'subScale', v => { interacting(); return +v / 100; });
 bind('#mStroke', 'stroke', v => +v); bind('#mGlow', 'glow', v => +v);
 bind('#mFlip', 'flip', v => !!v, 'change');
 bind('#mBehind', 'textBehind', v => !!v, 'change');
@@ -676,7 +741,8 @@ async function exportFmt(fmt) {
   render(c.getContext('2d'), w, h, { format: fmt });
   fxCache = saved;
   const name = [M.l1, M.l2].filter(Boolean).join(' ').trim() || 'miniature';
-  return api('mini.save', { data: jpegUnder(c, 1.95 * 1024 * 1024), kind: fmt, name: `${name} - ${fmt === 'short' ? 'Short' : 'YouTube'}` });
+  const data = jpegUnder(c, 1.95 * 1024 * 1024); free(c);
+  return api('mini.save', { data, kind: fmt, name: `${name} - ${fmt === 'short' ? 'Short' : 'YouTube'}` });
 }
 async function doExport(fmts) {
   if (!M.src) { toast('Ouvre d\'abord une image.', 'warn'); return; }
@@ -789,10 +855,22 @@ LS.mini = {
   shown: () => { draw(); thumbs(); },
   // autotest : image + détourage fournis par le moteur (sans passer par le dialogue)
   select: el => select(el),
-  move: (el, dx, dy, k, rot) => { Object.assign(M.pos[M.format][el], { dx, dy, k: k ?? 1, rot: rot ?? 0 }); M.sel = el; refresh(); },
+  move: (el, dx, dy, k, rot) => { Object.assign(M.pos[M.format][el], { dx, dy, k: k ?? 1, rot: rot ?? 0 }); M.sel = el; interacting(); draw(); },
   bg: v => { M.bg = v; syncInputs(); refresh(); },
   test: async (path, fmt, tpl) => { if (fmt) M.format = fmt; if (tpl) M.tpl = tpl; syncInputs(); if (path && path !== M.path) await open(path); else refresh(); return { cut: !!M.cut, w: M.cut?.width || 0, h: M.cut?.height || 0 }; },
   set: (fmt, tpl) => { M.format = fmt || M.format; M.tpl = tpl || M.tpl; syncInputs(); fxCache = { key: '' }; refresh(); },
+  perf: () => { const c = document.querySelector('#mCanvas'), g = c.getContext('2d'), W = c.width, H = c.height, t = TPL[M.tpl], U = Math.min(W, H) / 720, out = {};
+    const fl = () => g.getImageData(0, 0, 1, 1);
+    const T = (k, f) => { fl(); const t0 = performance.now(); f(); fl(); out[k] = Math.round(performance.now() - t0); };
+    render(g, W, H, { preview: true });
+    const bgc = backgroundLayer(W, H, M.format, M.tpl, t, U, layout(M.format, true));
+    T('drawBg', () => g.drawImage(bgc, 0, 0));
+    T('drawFx', () => g.drawImage(fxCache.canvas, 0, 0));
+    T('grain', () => grain(g, W, H));
+    T('renderAll', () => render(g, W, H, { preview: true }));
+    T('renderAll2', () => render(g, W, H, { preview: true }));
+    out.size = [W, H, fxCache.canvas.width, fxCache.canvas.height, cache.size];
+    return out; },
   state: () => ({ path: M.path, cut: !!M.cut, person: M.person, tpl: M.tpl, format: M.format, font: M.font, pricedown: M.pricedown, upscale: +M.upscale.toFixed(2) }),
 };
 })();

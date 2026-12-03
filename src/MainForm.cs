@@ -88,6 +88,14 @@ public sealed class MainForm : Form
             if (!e.Uri.StartsWith($"https://{WebBridge.AppHost}/", StringComparison.OrdinalIgnoreCase)) { e.Cancel = true; OpenExternal(e.Uri); }
         };
         wv.NavigationCompleted += (_, e) => { if (e.IsSuccess) Ready.TrySetResult(); };
+        // moteur d'affichage planté (mémoire graphique, pilote…) : noté dans le journal et page rechargée au lieu d'un écran vide
+        wv.ProcessFailed += (_, e) =>
+        {
+            RenameService.Journal($"WEBVIEW2 : processus {e.ProcessFailedKind} arrêté ({e.Reason}, code {e.ExitCode})");
+            if (e.ProcessFailedKind is CoreWebView2ProcessFailedKind.RenderProcessExited or CoreWebView2ProcessFailedKind.RenderProcessUnresponsive
+                or CoreWebView2ProcessFailedKind.FrameRenderProcessExited)
+                BeginInvoke(new Action(() => { try { wv.Reload(); } catch { } }));
+        };
 
         _bridge = new WebBridge(this, wv);
         _bridge.LoadDb();

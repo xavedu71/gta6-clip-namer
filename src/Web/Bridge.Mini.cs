@@ -36,6 +36,8 @@ public sealed partial class WebBridge
 
     void RegisterMini()
     {
+        // erreurs de l'interface écrites dans le journal (diagnostic sans avoir l'écran sous les yeux)
+        On("ui.log", a => { RenameService.Journal("UI : " + Str(a, "text")); return null; });
         On("mini.status", _ => new { model = BackgroundRemover.ModelInstalled, dir = ThumbsRoot });
         OnAsync("mini.install", async _ =>
         {

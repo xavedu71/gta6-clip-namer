@@ -10,8 +10,11 @@ const stamp = s => { s = Math.max(0, +s || 0); const m = Math.floor(s / 60), r =
 const stampShort = s => { s = Math.max(0, +s || 0); const m = Math.floor(s / 60); return s >= 3600 ? `${Math.floor(s / 3600)}:${String(m % 60).padStart(2, '0')}:${String(Math.floor(s % 60)).padStart(2, '0')}` : `${m}:${String(Math.floor(s % 60)).padStart(2, '0')}`; };
 const debounce = (f, ms) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => f(...a), ms); }; };
 const errors = [];
-window.addEventListener('error', e => errors.push(String(e.message || e)));
-window.addEventListener('unhandledrejection', e => { if (!(e.reason && e.reason.handled)) errors.push(String(e.reason && (e.reason.message || e.reason))); });
+// erreurs de l'interface : gardées pour l'autotest et écrites dans le journal de l'appli (diagnostic à distance)
+let logged = 0;
+function uiLog(text) { if (logged++ < 40) try { window.chrome?.webview?.postMessage({ id: '', cmd: 'ui.log', args: { text: String(text).slice(0, 600) } }); } catch {} }
+window.addEventListener('error', e => { const m = String(e.message || e) + (e.filename ? ` (${e.filename.split('/').pop()}:${e.lineno})` : ''); errors.push(m); uiLog('ERREUR ' + m); });
+window.addEventListener('unhandledrejection', e => { if (!(e.reason && e.reason.handled)) { const m = String(e.reason && (e.reason.message || e.reason)); errors.push(m); uiLog('ERREUR (promesse) ' + m); } });
 
 // ===================================================================== pont avec le C#
 const wv = window.chrome && window.chrome.webview ? window.chrome.webview : (window.__mock || null);
@@ -1018,5 +1021,5 @@ LS.test = {
 };
 LS.api = api;
 // boîte à outils partagée avec mini.js (Mini-Maker)
-LS.k = { $, $$, esc, api, send, on, quiet, debounce, toast, openModal, closeModal, ask, showProgress, hideProgress, setTab, S, pickFiles, errors };
+LS.k = { $, $$, esc, api, send, on, quiet, debounce, toast, openModal, closeModal, ask, showProgress, hideProgress, setTab, S, pickFiles, errors, log: uiLog };
 })();

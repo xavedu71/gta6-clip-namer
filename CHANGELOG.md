@@ -1,5 +1,10 @@
 # Nouveautés
 
+## 4.2.2 — Aperçus qui disparaissaient / fenêtre qui clignotait
+- **Corrigé : aperçus vides et fenêtre qui clignote** (surtout en agrandissant la fenêtre ou en zoomant dans le Mini-Maker). Le Mini-Maker créait beaucoup de grandes images de travail sans rendre la mémoire de la carte graphique ; une fois pleine, l'affichage effaçait tous les aperçus. Les images de travail sont maintenant libérées tout de suite, la mémoire gardée est plafonnée, et si l'affichage plante quand même il est relancé tout seul.
+- **Mini-Maker beaucoup plus fluide** : le fond, les textes et le contour du sujet sont calculés une fois puis réutilisés (≈ 30 ms par image au lieu de 0,6 à 2 s) ; pendant un glisser, un zoom ou un agrandissement de la fenêtre, l'aperçu reste affiché et s'affine à l'arrêt.
+- Les erreurs de l'interface sont écrites dans le journal de l'appli, pour pouvoir diagnostiquer un problème à distance.
+
 ## 4.2.1 — Détourage précis, éléments libres, fonds
 - **Détourage bien plus précis** : deux modèles d'IA travaillent ensemble (le modèle général pour les contours fins + un modèle spécialisé « personnes » qui voit les cheveux et les vêtements en entier). Plus de cheveux ou de haut à moitié transparents ; sujet petit dans l'image = 2e passage zoomé sur lui ; bords calés sur les vrais contours de la photo (filtre guidé) au lieu d'un bord flou. Choix « Type de sujet » : automatique, personnage, véhicule / objet. (≈ 176 Mo de plus à télécharger une fois.)
 - **Halo et contour corrigés** : ils ne passent plus à travers le sujet (fini les cheveux « blanchis ») ; pas de trait le long d'un sujet coupé par le bord de la photo (buste), posé directement en bas de la miniature.

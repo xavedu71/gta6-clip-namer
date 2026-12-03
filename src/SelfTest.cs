@@ -373,5 +373,16 @@ public static class SelfTest
             Js(f, $"LS.mini.set('{fmt}', '{tpl}')"); Pump(1.4);
             CapturePage(f, Path.Combine(dir, $"mini-{fmt}-{tpl}.png"));
         }
+        // usage intensif (zooms, styles, formats) : l'aperçu ne doit jamais devenir vide ni clignoter
+        Js(f, "LS.mini.set('youtube', 'neon')"); Pump(0.8);
+        for (int i = 0; i < 40; i++) { Js(f, $"LS.mini.move('sub', {(i % 7) * 0.01:0.00}, 0, {0.6 + (i % 20) * 0.08:0.00}, 0)"); Pump(0.05); }
+        foreach (var tpl in new[] { "ocean", "wanted", "loading", "clean", "mystere", "neon" }) { Js(f, $"LS.mini.set(null, '{tpl}')"); Pump(0.3); }
+        Js(f, "LS.mini.set('short', null)"); Pump(0.5); Js(f, "LS.mini.set('youtube', null)"); Pump(1.5);
+        var px = Js(f, "(()=>{const c=document.querySelector('#mCanvas');const d=c.getContext('2d').getImageData(0,0,c.width,c.height).data;let n=0,t=0;for(let i=3;i<d.length;i+=400){t++;if(d[i]>0)n++}return n+'/'+t})()");
+        var thumbs = Js(f, "[...document.querySelectorAll('.mini-tpl canvas')].filter(c=>{const d=c.getContext('2d').getImageData(0,0,c.width,c.height).data;for(let i=3;i<d.length;i+=40)if(d[i]>0)return true;return false}).length");
+        L($"mini-maker : après usage intensif, aperçu {px} pixels dessinés, {thumbs} vignettes affichées, mesures {Js(f, "JSON.stringify(LS.mini.perf())")}");
+        CapturePage(f, Path.Combine(dir, "mini-stress.png"));
+        var parts = px.Trim('"').Split('/');
+        if (parts.Length != 2 || parts[0] != parts[1] || !thumbs.Contains("6")) throw new Exception("Mini-Maker : aperçu ou vignettes vides après usage intensif");
     }
 }
