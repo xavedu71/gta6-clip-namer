@@ -490,7 +490,7 @@ $('#mIdeas').onclick = async () => {
       syncInputs(); refresh();
     }));
   } catch {}
-  finally { btn.disabled = false; btn.textContent = '💡 Idées de titres (IA)'; }
+  finally { btn.disabled = false; btn.textContent = '💡 Titres IA'; }
 };
 
 // ===================================================================== export
