@@ -1,5 +1,8 @@
 # Nouveautés
 
+## 4.3.1
+- La base Leonida vérifie toute seule sa mise à jour sur GitHub à chaque démarrage (en arrière-plan ; tes ajouts perso ne sont jamais effacés).
+
 ## 4.3.0 — Production complète IA, MiniaMaker-CTR, base Leonida, IA intégrée
 - **🚀 Production complète IA** (onglet Montage auto) : à partir des rushs importés (OBS ou clé USB PS5), l'appli enchaîne tout : analyse, vidéo YouTube 16:9, Shorts 9:16, extraction des 3 meilleures images HD (sans menus), puis miniatures CTR prêtes à publier (principale + 2 variantes A/B, en 16:9 et 9:16).
 - **MiniaMaker-CTR × CTR-Optimizer** : 3 combos « titre + concept » (curiosité, contraste, choc) dont le texte (0 à 4 mots en 16:9, 0 à 3 en 9:16) ne répète jamais le titre ; règle des 3 éléments (sujet + 1 élément d'attention + texte) ; flèche 3D ou cercle de focus déplaçables ; rim-light sur le sujet ; fond bokeh ; contraste.

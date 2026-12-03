@@ -38,6 +38,20 @@ public sealed partial class WebBridge
     {
         try { LoadCatalog(); } catch (Exception ex) { RenameService.Journal("BASE LEONIDA ERREUR : " + ex.Message); }
         LeonidaCatalog Cat() => LeonidaCatalog.Current ?? LoadCatalog();
+        // à chaque démarrage : nouvelle version de la base sur GitHub ? (en arrière-plan, sans Internet = rien)
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await Task.Delay(4000);
+                using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+                var (updated, version, count) = await LeonidaCatalog.UpdateFromGitHubAsync(AiFactory.Http, JsonVersion(EmbeddedCatalog()), cts.Token);
+                if (!updated) return;
+                LoadCatalog();
+                Toast($"📚 Base Leonida mise à jour : version {version} ({count} éléments).", "ok");
+            }
+            catch (Exception ex) { RenameService.Journal("BASE LEONIDA : pas de mise à jour au démarrage (" + ex.Message + ")"); }
+        });
         On("catalog.stats", _ =>
         {
             var c = Cat();
