@@ -208,7 +208,7 @@ public sealed class VideoBuilder
                 RenderSteps.Set(RenderSteps.Voice, 1);
                 var args = FfmpegCommands.Render(plan, clips, ov, music, _s.GameVolume, _s.MusicVolume, _ff.VideoCodec, fps, rendered, vertical: true);
                 // un short est rendu en une passe : netteté / couleurs, rendu GPU et musique en même temps
-                await _ff.RunOrThrowAsync(args, new Progress<double>(x => { prog?.Report(x); RenderSteps.Set(RenderSteps.Look, x); RenderSteps.Set(RenderSteps.Render, x); }), plan.Total, ct);
+                await _ff.RunOrThrowAsync(args, new Progress<double>(x => { ((IProgress<double>?)prog)?.Report(x); RenderSteps.Set(RenderSteps.Look, x); RenderSteps.Set(RenderSteps.Render, x); }), plan.Total, ct);
                 if (lines != null)
                     await _ff.RunOrThrowAsync(FfmpegCommands.MixVoice(rendered, plan.Total, lines, VoiceVolume, output), RenderSteps.Track(RenderSteps.Mix), plan.Total, ct);
                 RenderSteps.Set(RenderSteps.Mix, 1);
