@@ -1,0 +1,406 @@
+<!DOCTYPE html>
+<html lang="fr" data-theme="sunset">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: https://*.leonida; media-src 'self' https://*.leonida https:; style-src 'self' 'unsafe-inline'; script-src 'self'; font-src 'self'; connect-src 'self'">
+<title>Leonida Studio</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<!-- décor Vice City : ciel, soleil, mer, palmiers (flous) -->
+<div class="scene" aria-hidden="true">
+  <div class="sky"></div>
+  <div class="sun"></div>
+  <div class="sea"></div>
+  <svg class="palms" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMax slice">
+    <defs>
+      <g id="palm">
+        <path d="M0 0 C 6 -120 -8 -260 10 -400 L 22 -400 C 8 -260 20 -120 16 0 Z"/>
+        <path d="M16 -400 C -60 -440 -140 -420 -190 -360 C -130 -400 -60 -410 16 -392 Z"/>
+        <path d="M16 -400 C -40 -470 -120 -500 -170 -480 C -110 -470 -50 -440 16 -392 Z"/>
+        <path d="M16 -400 C 40 -480 110 -510 170 -490 C 110 -470 60 -440 16 -392 Z"/>
+        <path d="M16 -400 C 90 -440 170 -420 220 -350 C 160 -400 90 -410 16 -392 Z"/>
+        <path d="M16 -400 C 0 -470 -20 -520 -10 -560 C 10 -520 20 -470 20 -396 Z"/>
+        <path d="M16 -400 C 70 -410 130 -370 150 -300 C 110 -360 60 -385 16 -392 Z"/>
+        <path d="M16 -400 C -40 -410 -100 -370 -120 -300 C -80 -360 -30 -385 16 -392 Z"/>
+      </g>
+    </defs>
+    <use href="#palm" class="palm p1" transform="translate(110 920) scale(1.75) rotate(-6)"/>
+    <use href="#palm" class="palm p2" transform="translate(300 930) scale(1.25) rotate(5)"/>
+    <use href="#palm" class="palm p3" transform="translate(1470 930) scale(1.6) rotate(7)"/>
+    <use href="#palm" class="palm far p4" transform="translate(1290 900) scale(0.95) rotate(-4)"/>
+    <use href="#palm" class="palm far p5" transform="translate(640 880) scale(0.5) rotate(3)"/>
+    <use href="#palm" class="palm far p6" transform="translate(720 880) scale(0.42) rotate(-3)"/>
+  </svg>
+  <div class="grain"></div>
+</div>
+
+<!-- bords de la fenêtre : redimensionnement natif -->
+<div class="edge e-top" data-edge="top"></div><div class="edge e-bottom" data-edge="bottom"></div>
+<div class="edge e-left" data-edge="left"></div><div class="edge e-right" data-edge="right"></div>
+<div class="edge e-tl" data-edge="topleft"></div><div class="edge e-tr" data-edge="topright"></div>
+<div class="edge e-bl" data-edge="bottomleft"></div><div class="edge e-br" data-edge="bottomright"></div>
+
+<div class="app">
+  <!-- barre de titre -->
+  <header class="titlebar glass" id="titlebar">
+    <div class="brand" data-drag>
+      <img src="icon.png" alt="" class="logo">
+      <div class="brand-text"><span class="gta-title">Leonida Studio</span><span class="sub">Montage auto &amp; médias GTA VI</span></div>
+    </div>
+    <nav class="tabs" id="tabs">
+      <span class="tab-ink" id="tabInk"></span>
+      <button class="tab" data-tab="rename"><i>✎</i><span>Renommer</span></button>
+      <button class="tab" data-tab="video"><i>🏁</i><span>Montage véhicules</span></button>
+      <button class="tab" data-tab="auto"><i>✦</i><span>Montage auto</span></button>
+      <button class="tab" data-tab="settings"><i>⚙</i><span>Réglages</span></button>
+    </nav>
+    <div class="title-spacer" data-drag></div>
+    <div class="title-tools">
+      <span class="chip obs" id="obsChip" title="Surveillance des dossiers OBS"><span class="dot"></span><span class="txt">OBS</span></span>
+      <button class="pill glass-pill sm" id="themeBtn" title="Changer d'ambiance">🌅 Sunset</button>
+      <button class="pill glass-pill sm ghost" id="versionBtn" title="Mises à jour">v4.0.0</button>
+    </div>
+    <div class="winbtns">
+      <button id="wMin" title="Réduire"><svg viewBox="0 0 10 10"><path d="M1 5h8"/></svg></button>
+      <button id="wMax" title="Agrandir"><svg viewBox="0 0 10 10"><rect x="1.5" y="1.5" width="7" height="7" rx="1"/></svg></button>
+      <button id="wClose" class="close" title="Fermer"><svg viewBox="0 0 10 10"><path d="M1.5 1.5l7 7M8.5 1.5l-7 7"/></svg></button>
+    </div>
+  </header>
+
+  <div class="usb-banner glass" id="usbBanner" hidden>
+    <span class="usb-ico">🎮</span>
+    <div class="usb-text"><b>Clé USB PS5 détectée</b> — Importer les nouveaux clips et captures ? <span class="muted" id="usbDetail"></span></div>
+    <button class="pill primary" id="usbImport">Importer</button>
+    <button class="pill glass-pill" id="usbLater">Plus tard</button>
+  </div>
+
+  <main class="views" id="views">
+    <!-- ============================================================ RENOMMER -->
+    <section class="view" data-view="rename">
+      <div class="toolbar glass">
+        <button class="pill glass-pill" id="rAdd">＋ Ajouter des fichiers…</button>
+        <button class="pill glass-pill" id="rPs5" title="Choisir la clé USB ou son dossier PS5">🎮 Importer une clé PS5…</button>
+        <button class="pill glass-pill" id="rAnalyze">🔍 Analyser</button>
+        <button class="pill primary" id="rRenameChecked">✏️ Renommer les cochés</button>
+        <button class="pill glass-pill" id="rToVideo">🎬 Envoyer au montage</button>
+        <button class="pill glass-pill" id="rExportThumbs">🖼 Exporter les miniatures</button>
+        <button class="pill glass-pill" id="rClear">Vider la liste</button>
+        <button class="pill glass-pill" id="rDb">Base des véhicules…</button>
+        <label class="switch"><input type="checkbox" id="rAuto"><span class="track"><span class="knob"></span></span><span>⚡ Tout automatique</span></label>
+        <div class="tb-fill"></div>
+        <span class="chip obs-inline" id="obsInline"><span class="dot"></span>Surveillance OBS active</span>
+        <span class="stats" id="rStats"></span>
+      </div>
+      <div class="progress glass" data-scope="rename" hidden><div class="bar"><i></i></div><span class="plabel"></span><button class="pill glass-pill xs stop" data-stop="rename.stop">⏹ Arrêter</button></div>
+      <div class="split">
+        <div class="panel glass list-panel drop" data-drop="rename">
+          <table class="grid" id="rGrid">
+            <thead><tr><th class="c-check"><input type="checkbox" id="rAll" title="Tout cocher"></th><th>Statut</th><th>Fichier</th><th>Prise</th><th>Véhicule</th><th>Set</th><th>Type</th><th>Nouveau nom</th></tr></thead>
+            <tbody></tbody>
+          </table>
+          <div class="empty" id="rEmpty">
+            <div class="empty-art">📂</div>
+            <h2 class="gta-title">Glisse tes clips et captures ici</h2>
+            <p>Clips et captures PS5 (clé USB, dossier <code>PS5\CREATE</code>) ou enregistrements OBS.<br>Le véhicule est reconnu tout seul, les captures deviennent des miniatures.</p>
+            <div class="row center"><button class="pill primary" id="rAdd2">＋ Ajouter des fichiers</button><button class="pill glass-pill" id="rPs52">🎮 Clé PS5</button></div>
+          </div>
+        </div>
+        <div class="panel glass detail" id="rDetail">
+          <div class="preview zoomable" id="rPreview"><div class="ph">Sélectionne un fichier dans la liste</div></div>
+          <div class="detail-body">
+            <div class="row between"><div class="sel-file" id="rSelFile"></div><span class="badge thumb" id="rThumbBadge" hidden>SCREEN / MINIATURE</span></div>
+            <h1 class="gta-title proposal" id="rProposal"></h1>
+            <div class="newname" id="rNewName"></div>
+            <div class="muted small" id="rDetailText"></div>
+            <div class="suggest" id="rSuggest"></div>
+            <div class="row">
+              <div class="vsearch" id="rSearch"><input type="text" placeholder="🔎 Chercher un véhicule (nom, marque, set)…"><div class="vlist glass"></div></div>
+            </div>
+            <div class="row">
+              <button class="pill primary big" id="rValidate">✔ C'est bon : renommer et passer au suivant</button>
+              <button class="pill glass-pill" id="rCopyThumb" hidden>🖼 Copier vers Miniatures</button>
+            </div>
+            <details class="ocr"><summary>Texte lu à l'écran</summary><pre id="rOcr"></pre></details>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================================================ MONTAGE VÉHICULES -->
+    <section class="view" data-view="video">
+      <div class="toolbar glass">
+        <button class="pill glass-pill" id="vAdd">＋ Ajouter des clips…</button>
+        <button class="pill glass-pill" id="vAnalyze">🔍 Analyser</button>
+        <button class="pill primary" id="vShorts">🎬 Créer les shorts</button>
+        <button class="pill glass-pill" id="vCombine" title="Un seul short avec 2 ou 3 véhicules cochés">➕ Short à plusieurs</button>
+        <span class="sep"></span>
+        <select class="glass-select" id="vRegion"></select>
+        <button class="pill primary" id="vRegionBtn">▶ Créer la vidéo YouTube</button>
+        <div class="tb-fill"></div>
+        <button class="pill glass-pill" id="vFolder">📁 Vidéos créées</button>
+        <button class="pill glass-pill" id="vRemove">Retirer</button>
+      </div>
+      <div class="progress glass" data-scope="video" hidden><div class="bar"><i></i></div><span class="plabel"></span><button class="pill glass-pill xs stop" data-stop="video.stop">⏹ Arrêter</button></div>
+      <div class="split">
+        <div class="panel glass list-panel drop" data-drop="video">
+          <table class="grid" id="vGrid">
+            <thead><tr><th class="c-check"><input type="checkbox" id="vAll"></th><th>Statut</th><th>Véhicule</th><th>Set</th><th>Région</th><th>Carte</th><th>Short</th><th>Fichier</th></tr></thead>
+            <tbody></tbody>
+          </table>
+          <div class="empty" id="vEmpty">
+            <div class="empty-art">🏁</div>
+            <h2 class="gta-title">Tes clips renommés arrivent ici</h2>
+            <p>« Envoyer au montage » depuis Renommer, ou glisse tes clips. Shorts de 1:01 pile et vidéos YouTube par région.</p>
+          </div>
+        </div>
+        <div class="panel glass detail" id="vDetail">
+          <div class="detail-body">
+            <h1 class="gta-title vtitle" id="vTitle">Sélectionne un clip</h1>
+            <div class="muted small" id="vSeg"></div>
+            <div class="previews">
+              <figure><div class="frame" id="vArrival"></div><figcaption>Arrivée</figcaption></figure>
+              <figure><div class="frame clickable" id="vMap"><span class="pin" id="vPin"></span></div><figcaption>Carte · clic = repère au curseur</figcaption></figure>
+              <figure><div class="frame clickable" id="vReveal"><span class="crop" id="vCrop"></span></div><figcaption>Véhicule · clic = cadrage du short</figcaption></figure>
+            </div>
+            <div class="form">
+              <label>Véhicule</label><div class="vsearch" id="vSearch"><input type="text" placeholder="🔎 Véhicule…"><div class="vlist glass"></div></div>
+              <label>Région</label><select class="glass-select" id="vClipRegion"></select>
+              <label>Carte : début (s)</label><input type="number" step="0.1" min="0" id="vStart">
+              <label>Carte : fin (s)</label><input type="number" step="0.1" min="0" id="vEnd">
+              <label>Indice (anglais)</label><input type="text" id="vHint" placeholder="Under the carport behind the pink house">
+              <label>Indice (français)</label><input type="text" id="vHintFr" placeholder="Sous le porche derrière la maison rose">
+            </div>
+            <div class="row">
+              <button class="pill accent" id="vBig">🔍 Ajuster en grand</button>
+              <button class="pill accent" id="vRedetect">↺ Re-détecter la carte</button>
+              <button class="pill accent" id="vOneShort">🎬 Short de ce véhicule</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================================================ MONTAGE AUTO -->
+    <section class="view" data-view="auto">
+      <div class="toolbar glass">
+        <button class="pill glass-pill" id="aAdd">＋ Ajouter des rushs…</button>
+        <button class="pill glass-pill" id="aAnalyze">🔍 Analyser</button>
+        <button class="pill primary" id="aYouTube">▶ Créer la vidéo YouTube</button>
+        <button class="pill primary" id="aShorts">🎬 Créer les shorts</button>
+        <div class="tb-fill"></div>
+        <button class="pill glass-pill" id="aFolder">📁 Vidéos créées</button>
+        <button class="pill glass-pill" id="aRemove">Retirer</button>
+      </div>
+      <div class="toolbar glass options">
+        <label>Jeu <input type="text" id="aGame" class="w-sm"></label>
+        <label>Vidéo YouTube (min, 0 = auto) <input type="number" min="0" max="60" step="0.5" id="aMinutes" class="w-xs"></label>
+        <label>Shorts <input type="number" min="0" max="5" id="aShortsN" class="w-xs"></label>
+        <label class="switch"><input type="checkbox" id="aBlur"><span class="track"><span class="knob"></span></span><span>Short : fond flou</span></label>
+        <label class="switch"><input type="checkbox" id="aLight"><span class="track"><span class="knob"></span></span><span>Corriger la lumière</span></label>
+        <label class="switch"><input type="checkbox" id="aSpeed"><span class="track"><span class="knob"></span></span><span>Accélérer les temps calmes</span></label>
+      </div>
+      <div class="progress glass" data-scope="auto" hidden><div class="bar"><i></i></div><span class="plabel"></span><button class="pill glass-pill xs stop" data-stop="auto.stop">⏹ Arrêter</button></div>
+      <div class="split auto-split">
+        <div class="panel glass list-panel drop" data-drop="auto">
+          <table class="grid" id="aGrid">
+            <thead><tr><th>Rush</th><th>Durée</th><th>Analyse</th><th>Gardé</th></tr></thead>
+            <tbody></tbody>
+          </table>
+          <div class="empty" id="aEmpty">
+            <div class="empty-art">✦</div>
+            <h2 class="gta-title">Dépose tes rushs de gameplay</h2>
+            <p>Jusqu'à 3 heures par rush. Plusieurs rushs : l'IA trouve d'abord le fil conducteur (chasse aux véhicules, easter egg, exploration…).</p>
+          </div>
+        </div>
+        <div class="panel glass detail" id="aDetail">
+          <div class="detail-body">
+            <h1 class="gta-title" id="aTitle">Sélectionne un rush</h1>
+            <div class="story" id="aStory" hidden></div>
+            <label class="block">Ce que tu fais dans ce rush (puis « Analyser » de nouveau)
+              <input type="text" id="aGoal" placeholder="ex. easter egg : fragment de météorite + arme unique"></label>
+            <div class="player"><video id="aVideo" preload="metadata" muted playsinline></video><img id="aFrame" alt=""></div>
+            <div class="timeline" id="aTimeline"><div class="tl-segs"></div><div class="tl-head"></div><div class="tl-ticks"></div></div>
+            <div class="legend">
+              <span><i class="c-Action"></i>Action</span><span><i class="c-Calm"></i>Calme</span><span><i class="c-Travel"></i>Trajet</span>
+              <span><i class="c-Idle"></i>Temps mort</span><span><i class="c-Menu"></i>Menu / carte</span><span><i class="c-Black"></i>Écran noir</span>
+              <span class="muted">★ moment clé · plein = gardé · pâle = coupé · hauteur = intérêt</span>
+            </div>
+            <div class="seg-info glass-inset" id="aSegInfo" hidden>
+              <div class="seg-text"></div>
+              <div class="row">
+                <button class="pill glass-pill xs" data-seg="lock">🔒 Verrouiller</button>
+                <button class="pill glass-pill xs" data-seg="cut">✂ Supprimer</button>
+                <button class="pill glass-pill xs" data-seg="auto">↺ Choix auto</button>
+              </div>
+            </div>
+            <table class="grid compact" id="aSegs">
+              <thead><tr><th>Garder</th><th>Début</th><th>Durée</th><th>Type</th><th>Intérêt</th><th>Ce qu'on voit</th></tr></thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================================================ RÉGLAGES -->
+    <section class="view" data-view="settings">
+      <div class="settings-wrap">
+        <div class="settings-grid" id="settingsForm">
+          <article class="card glass">
+            <h3 class="gta-title">Apparence</h3>
+            <p class="muted">Ambiance de l'interface (tes vidéos gardent toujours leur propre style).</p>
+            <div class="seg-toggle" id="sTheme"><button data-v="sunset">🌅 Sunset</button><button data-v="ocean">🏖 Ocean Drive Day</button></div>
+          </article>
+
+          <article class="card glass wide">
+            <h3 class="gta-title">Sources &amp; Automatisation</h3>
+            <p class="muted">PC / OBS Studio en direct, ou PS5 sans boîtier (clé USB, glisser-déposer).</p>
+            <div class="form">
+              <label>Dossier des enregistrements (OBS / PC)</label><div class="path"><input type="text" data-k="obsVideoDir"><button class="pill glass-pill xs" data-browse="obsVideoDir">Parcourir…</button></div>
+              <label>Dossier des captures d'écran (OBS / PC)</label><div class="path"><input type="text" data-k="obsShotDir"><button class="pill glass-pill xs" data-browse="obsShotDir">Parcourir…</button></div>
+            </div>
+            <label class="switch"><input type="checkbox" data-k="watchObs"><span class="track"><span class="knob"></span></span><span>Surveiller automatiquement les nouveaux clips et captures OBS</span></label>
+            <label class="switch"><input type="checkbox" data-k="autoRenameObs"><span class="track"><span class="knob"></span></span><span>Renommer automatiquement dès la fin du rec / screen</span></label>
+            <label class="switch"><input type="checkbox" data-k="watchPs5Usb"><span class="track"><span class="knob"></span></span><span>Proposer l'import quand une clé USB PS5 est branchée</span></label>
+            <p class="muted small">Un fichier n'est traité que lorsqu'OBS a fini de l'écrire (taille stable 3 s et fichier libéré).</p>
+          </article>
+
+          <article class="card glass">
+            <h3 class="gta-title">Captures miniatures</h3>
+            <div class="form">
+              <label>Suffixe</label><select class="glass-select" data-k="thumbSuffix"><option>[MINIATURE]</option><option>- Miniature</option></select>
+              <label>Dossier Miniatures</label><div class="path"><input type="text" data-k="thumbDir" data-ph="thumbDir"><button class="pill glass-pill xs" data-browse="thumbDir">Parcourir…</button></div>
+            </div>
+            <label class="switch"><input type="checkbox" data-k="thumbVisualAi"><span class="track"><span class="knob"></span></span><span>Reconnaître le véhicule à l'image (IA) quand aucun texte n'est lisible</span></label>
+            <p class="muted small">Une capture prise moins de 2 minutes après un clip reprend son véhicule. Plusieurs captures du même véhicule : _01, _02…</p>
+          </article>
+
+          <article class="card glass">
+            <h3 class="gta-title">Dossiers &amp; son</h3>
+            <div class="form">
+              <label>Dossier des vidéos</label><div class="path"><input type="text" data-k="outputDir" data-ph="outputDir"><button class="pill glass-pill xs" data-browse="outputDir">Parcourir…</button></div>
+              <label>Dossier musique</label><div class="path"><input type="text" data-k="musicDir" data-ph="musicDir"><button class="pill glass-pill xs" data-browse="musicDir">Parcourir…</button></div>
+              <label>Son du jeu</label><div class="range"><input type="range" min="0" max="1" step="0.05" data-k="gameVolume"><output></output></div>
+              <label>Musique</label><div class="range"><input type="range" min="0" max="1" step="0.05" data-k="musicVolume"><output></output></div>
+              <label>Véhicules à trouver</label><input type="number" min="1" max="999" data-k="totalVehicles">
+              <label>Durée des shorts (s)</label><input type="number" min="10" max="180" step="0.5" data-k="shortSeconds">
+            </div>
+            <button class="pill primary" id="sMusic">🎵 Musique libre de droits…</button>
+          </article>
+
+          <article class="card glass">
+            <h3 class="gta-title">Image &amp; rendu</h3>
+            <label class="switch"><input type="checkbox" data-k="enhance.on"><span class="track"><span class="knob"></span></span><span>✨ Sublimer l'image (netteté + couleurs)</span></label>
+            <div class="form">
+              <label>Netteté</label><div class="range"><input type="range" min="0" max="1" step="0.05" data-k="enhance.sharpen"><output></output></div>
+              <label>Couleurs</label><div class="range"><input type="range" min="0" max="1.5" step="0.05" data-k="enhance.color"><output></output></div>
+              <label>Encodeur</label><select class="glass-select" data-k="encoder">
+                <option value="auto">Automatique (carte graphique si possible)</option><option value="h264_nvenc">NVIDIA (NVENC)</option>
+                <option value="h264_amf">AMD (AMF)</option><option value="h264_qsv">Intel (Quick Sync)</option><option value="libx264">Processeur (x264)</option></select>
+            </div>
+            <label class="switch"><input type="checkbox" data-k="enhance.softCurve"><span class="track"><span class="knob"></span></span><span>Courbe douce (déboucher les ombres)</span></label>
+            <p class="muted small" id="sEncoder"></p>
+          </article>
+
+          <article class="card glass">
+            <h3 class="gta-title">Réseaux</h3>
+            <p class="muted small">Affichés à la fin des vidéos avec leur logo, et ajoutés aux descriptions.</p>
+            <div class="form">
+              <label><img src="logo-youtube.png" class="logo-inline" alt="">Chaîne YouTube</label><input type="text" data-k="channel" placeholder="@FroZn">
+              <label><img src="logo-tiktok.png" class="logo-inline" alt="">Compte TikTok</label><input type="text" data-k="tikTok" placeholder="@frozn.gta">
+              <label>Logo YouTube (option)</label><div class="path"><input type="text" data-k="youTubeLogo" placeholder="vide = logo intégré"><button class="pill glass-pill xs" data-browse-file="youTubeLogo">Parcourir…</button></div>
+              <label>Logo TikTok (option)</label><div class="path"><input type="text" data-k="tikTokLogo" placeholder="vide = logo intégré"><button class="pill glass-pill xs" data-browse-file="tikTokLogo">Parcourir…</button></div>
+            </div>
+            <p class="muted small">Pictos YouTube et TikTok : picto designed by <a href="https://www.get-picto.com" target="_blank">get-picto.com</a></p>
+          </article>
+
+          <article class="card glass">
+            <h3 class="gta-title">Voix off</h3>
+            <label class="switch"><input type="checkbox" data-k="voiceFr"><span class="track"><span class="knob"></span></span><span>Français</span></label>
+            <label class="switch"><input type="checkbox" data-k="voiceEn"><span class="track"><span class="knob"></span></span><span>Anglais</span></label>
+            <div class="form">
+              <label>Voix française</label><select class="glass-select" data-k="voiceIdFr" id="sVoiceFr"></select>
+              <label>Voix anglaise</label><select class="glass-select" data-k="voiceIdEn" id="sVoiceEn"></select>
+            </div>
+            <p class="muted small">Rien de coché = pas de voix. Les deux = deux vidéos. Le son du jeu et la musique baissent tout seuls pendant la voix.</p>
+          </article>
+
+          <article class="card glass">
+            <h3 class="gta-title">IA</h3>
+            <div class="form">
+              <label>IA qui regarde les images</label><select class="glass-select" data-k="aiProvider"><option value="None">Aucune</option><option value="Gemini">Google Gemini (clé gratuite)</option><option value="Claude">Claude (clé payante)</option></select>
+              <label>Clé Gemini</label><div class="path"><input type="password" id="sGemKey" placeholder="colle ta clé"><a class="pill glass-pill xs" href="https://aistudio.google.com/apikey" target="_blank">Obtenir</a></div>
+              <label>Clé Claude</label><div class="path"><input type="password" id="sClaudeKey" placeholder="colle ta clé"><a class="pill glass-pill xs" href="https://console.anthropic.com/settings/keys" target="_blank">Obtenir</a></div>
+            </div>
+            <div class="row"><button class="pill accent" id="sTestAi">Tester l'IA</button><span class="muted small" id="sAiResult"></span></div>
+            <p class="muted small">Saturée (503 / 429) : 3 nouveaux essais (1,5 s, 3 s, 6 s) puis modèle de secours, sans bloquer l'appli.</p>
+          </article>
+
+          <article class="card glass">
+            <h3 class="gta-title">Base &amp; mises à jour</h3>
+            <p class="muted" id="sDbInfo"></p>
+            <div class="row"><button class="pill glass-pill" id="sDbOpen">Ouvrir vehicules.csv</button><button class="pill glass-pill" id="sDbReload">Recharger la base</button></div>
+            <div class="row"><button class="pill glass-pill" id="sUpdate">Rechercher une mise à jour</button><span class="muted small" id="sUpdateInfo"></span></div>
+          </article>
+        </div>
+        <div class="settings-foot glass">
+          <span class="muted small" id="sDirty"></span>
+          <button class="pill glass-pill" id="sCancel">Annuler</button>
+          <button class="pill primary" id="sSave">✔ Enregistrer</button>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<!-- fenêtres modales -->
+<div class="modal-layer" id="modalLayer" hidden>
+  <div class="modal glass" id="modal"></div>
+</div>
+<div class="toasts" id="toasts"></div>
+<div class="drop-hint" id="dropHint"><div class="glass"><span>⬇</span> Lâche tes fichiers ici</div></div>
+
+<template id="tplFraming">
+  <div class="framing">
+    <div class="mhead"><h2 class="gta-title">Ajuster en grand</h2>
+      <div class="seg-toggle" id="fMode"><button data-v="map" class="on">🗺 Carte</button><button data-v="vehicle">🚗 Véhicule</button></div>
+      <button class="pill glass-pill xs" data-close>✕</button></div>
+    <div class="fstage" id="fStage">
+      <video id="fVideo" preload="auto" muted playsinline></video><img id="fImg" alt="">
+      <span class="pin big" id="fPin"></span><span class="crop big" id="fCrop"></span>
+    </div>
+    <div class="fbar">
+      <button class="pill glass-pill xs" id="fPlay">▶</button>
+      <input type="range" id="fSeek" min="0" step="0.05" value="0"><span class="mono" id="fTime">0:00.0</span>
+    </div>
+    <div class="ftrack" id="fTrack"><span class="fmap" id="fMapRange"></span><span class="fshot" id="fShot"></span><span class="fhead" id="fHead"></span></div>
+    <div class="row" id="fMapTools">
+      <button class="pill accent" id="fStart">⏮ Début de la carte ici</button>
+      <button class="pill accent" id="fEnd">⏭ Fin de la carte ici</button>
+      <button class="pill glass-pill" id="fCenter">◎ Repère au centre</button>
+      <span class="muted small">Clique sur la carte à l'endroit du curseur du jeu pour placer le repère.</span>
+    </div>
+    <div class="row" id="fVehTools" hidden>
+      <button class="pill accent" id="fShotHere">📸 Image du véhicule ici</button>
+      <span class="muted small">Clique (ou glisse) sur l'image pour centrer le cadre vertical du short sur le véhicule.</span>
+    </div>
+    <div class="mfoot"><button class="pill glass-pill" data-close>Annuler</button><button class="pill primary" id="fSave">✔ Enregistrer</button></div>
+  </div>
+</template>
+
+<template id="tplMusic">
+  <div class="music">
+    <div class="mhead"><h2 class="gta-title">Musique libre de droits</h2><button class="pill glass-pill xs" data-close>✕</button></div>
+    <p class="muted small">Openverse : uniquement CC0, domaine public et CC BY (vidéos monétisables) ; le crédit est ajouté tout seul aux descriptions.</p>
+    <div class="row"><input type="text" id="mQ" placeholder="synthwave, chill, action…"><button class="pill primary" id="mGo">🔍 Chercher</button></div>
+    <div class="moods" id="mMoods"></div>
+    <div class="mlist" id="mList"></div>
+    <div class="mfoot"><button class="pill glass-pill" id="mMore">Plus de résultats</button><audio id="mAudio"></audio></div>
+  </div>
+</template>
+
+<script src="app.js"></script>
+</body>
+</html>

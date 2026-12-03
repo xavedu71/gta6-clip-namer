@@ -6,7 +6,7 @@ namespace GtaClipNamer;
 /// <summary>Types de fichiers pris en charge.</summary>
 public static class MediaFiles
 {
-    public static readonly string[] VideoExt = { ".mp4", ".webm", ".mkv", ".mov" };
+    public static readonly string[] VideoExt = { ".mp4", ".webm", ".mkv", ".mov", ".m4v", ".avi" };
     public static readonly string[] ImageExt = { ".jpg", ".jpeg", ".png", ".webp" };
     public static bool IsVideo(string p) => VideoExt.Contains(Path.GetExtension(p).ToLowerInvariant());
     public static bool IsImage(string p) => ImageExt.Contains(Path.GetExtension(p).ToLowerInvariant());

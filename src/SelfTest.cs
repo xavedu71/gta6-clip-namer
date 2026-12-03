@@ -30,8 +30,8 @@ public static class SelfTest
         }) { IsBackground = true }.Start();
         try
         {
-            Theme.LoadFonts();
-            L("Polices : Bebas=" + Theme.DisplayFamily.Name + " Barlow=" + Theme.StrongFamily.Name + " Condensed=" + Theme.LabelFamily.Name);
+            Brand.LoadFonts();
+            L("Polices : Bebas=" + Brand.DisplayFamily.Name + " Barlow=" + Brand.StrongFamily.Name + " Condensed=" + Brand.LabelFamily.Name);
             var v = new Vehicle { Name = "Thirsty Grouse", Make = "Willard", Set = "Demolition Derby", Type = "Sedan", TypeFr = "Berline" };
             var v2 = new Vehicle { Name = "Dirt Rocket Zombie Bobber", Make = "Western", Set = "All-Terrain", Type = "Chopper" };
             var o = Path.Combine(outDir, "overlays");
@@ -232,98 +232,105 @@ public static class SelfTest
     static Action<string>? _log;
     static volatile object? _pumpAt;
     static DateTime? PumpAt { get => (DateTime?)_pumpAt; set => _pumpAt = value; }
-    static void Capture(Control c, string file)
+    /// <summary>Attend une tâche en laissant tourner la boucle de messages (WebView2 en a besoin).</summary>
+    static T Wait<T>(Task<T> t, double timeoutSeconds = 60)
+    {
+        var sw = Stopwatch.StartNew();
+        while (!t.IsCompleted && sw.Elapsed.TotalSeconds < timeoutSeconds) { PumpAt = DateTime.UtcNow; Application.DoEvents(); PumpAt = null; Thread.Sleep(10); }
+        if (!t.IsCompleted) throw new TimeoutException("délai dépassé");
+        return t.GetAwaiter().GetResult();
+    }
+    static void Wait(Task t, double timeoutSeconds = 60) => Wait(t.ContinueWith(x => { x.GetAwaiter().GetResult(); return 0; }), timeoutSeconds);
+
+    /// <summary>Capture de la page affichée par WebView2 (PNG).</summary>
+    static void CapturePage(MainForm f, string file)
     {
         _log?.Invoke("capture " + Path.GetFileName(file));
         Directory.CreateDirectory(Path.GetDirectoryName(file)!);
-        using var bmp = new System.Drawing.Bitmap(Math.Max(1, c.Width), Math.Max(1, c.Height));
-        c.DrawToBitmap(bmp, new System.Drawing.Rectangle(0, 0, c.Width, c.Height));
-        bmp.Save(file, System.Drawing.Imaging.ImageFormat.Png);
+        using var fs = File.Create(file);
+        Wait(f.Web.CoreWebView2.CapturePreviewAsync(Microsoft.Web.WebView2.Core.CoreWebView2CapturePreviewImageFormat.Png, fs));
     }
 
-    /// <summary>Captures de l'interface à plusieurs tailles de fenêtre (vérifie que rien n'est caché).</summary>
+    static string Js(MainForm f, string script) => Wait(f.Web.CoreWebView2.ExecuteScriptAsync(script));
+
+    /// <summary>
+    /// Captures de l'interface WebView2 : chaque onglet, les deux ambiances, plusieurs tailles de fenêtre, la fenêtre de cadrage,
+    /// les réglages et la musique. Vérifie aussi que la page n'a eu aucune erreur JavaScript.
+    /// </summary>
     static void Screens(string outDir, string clip, Ffmpeg ff, Action<string> L)
     {
         var dir = Path.Combine(outDir, "screens");
         _log = L;
         L("captures : début");
-        var proj = VideoProject.DefaultPath;
-        string? backup = File.Exists(proj) ? File.ReadAllText(proj) : null;
+        var backups = new[] { VideoProject.DefaultPath, AutoProject.DefaultPath }.Select(p => (p, bak: p + ".selftest-bak")).ToList();
+        foreach (var (p, bak) in backups) if (File.Exists(p)) File.Copy(p, bak, true);
         try
         {
-            var p = new VideoProject { Version = 2 };
-            p.Clips.Add(new VideoClip { Path = clip, VehicleName = "Thirsty Grouse", Region = "Vice City", Duration = 42, MapStart = 10, MapEnd = 24, SegmentsSure = true, Analyzed = true, ShortStatus = "✔ 02/12 18:00", Hint = "Inside the parking garage behind the motel, level 2", Captured = DateTime.Now.AddMinutes(-3) });
-            p.Clips.Add(new VideoClip { Path = clip.Replace("clip.mp4", "clip2.mp4"), VehicleName = "Dirt Rocket Zombie Bobber", Region = "Vice City", Duration = 42, MapStart = 10, MapEnd = 24, SegmentsSure = false, Analyzed = true, Captured = DateTime.Now.AddMinutes(-2) });
-            p.Clips.Add(new VideoClip { Path = clip.Replace("clip.mp4", "clip3.mp4"), Captured = DateTime.Now.AddMinutes(-1) });
-            p.Save();
+            // projet d'essai : un clip analysé, un rush analysé
+            var proj = VideoProject.Shared;
+            proj.Clips.Clear();
+            proj.Clips.Add(new VideoClip { Path = clip, VehicleName = "Thirsty Grouse", Region = "Vice City", MapStart = 10, MapEnd = 24, SegmentsSure = true, Analyzed = true, Duration = 42,
+                Hint = "Inside the parking garage behind the motel, level 2", HintFr = "Dans le parking derrière le motel, niveau 2", ShortStatus = "✔ 02/12 21:14" });
+            proj.Clips.Add(new VideoClip { Path = Path.Combine(Path.GetDirectoryName(clip)!, "clip-b.mp4"), VehicleName = "", Region = "", Analyzed = false });
+            proj.Settings.Channel = "@FroZn"; proj.Settings.TikTok = "@frozn.gta";
+            proj.Save();
+            var ap = AutoProject.Load(Path.Combine(outDir, "auto-project.json"));
+            foreach (var r in ap.Rushes) { r.Goal = "easter egg : fragment de météorite + arme unique"; r.Story = "[easter egg / secret] fragment de météorite sur le toit du phare — ici : la montée et la récompense"; }
+            ap.Save();
 
-            using var f = new MainForm { StartPosition = FormStartPosition.Manual, Location = new System.Drawing.Point(0, 0), ShowInTaskbar = false };
-            L("fenêtre principale créée");
+            var data = Path.Combine(Path.GetTempPath(), "GtaClipNamer-selftest-webview");
+            using var f = new MainForm(data) { StartPosition = FormStartPosition.Manual, Location = new System.Drawing.Point(0, 0), ShowInTaskbar = false };
+            f.Size = new System.Drawing.Size(1440, 900);
             f.Show();
-            L("fenêtre principale affichée");
-            Pump(2);
-            var sizes = new[] { (1320, 880), (1024, 700), (860, 600) };
-            foreach (var (w, h) in sizes) { f.Size = new System.Drawing.Size(w, h); Pump(1.2); Capture(f, Path.Combine(dir, $"renommer-{w}.png")); }
-            f.ShowTab(true);
+            Wait(f.Ready.Task, 90);
+            L("page chargée");
+            Pump(1.5);
+            var shot = Path.Combine(Path.GetDirectoryName(clip)!, "GTA_20261202153100.png");
+            ff.RunAsync(new List<string> { "-hide_banner", "-v", "error", "-y", "-ss", "3", "-i", clip, "-frames:v", "1", shot }, null, 0, CancellationToken.None).GetAwaiter().GetResult();
+            f.Bridge!.SelfTestSeed(clip, shot);
             Pump(1);
-            foreach (var (w, h) in sizes) { f.Size = new System.Drawing.Size(w, h); Pump(3); Capture(f, Path.Combine(dir, $"montage-{w}.png")); }
+            foreach (var theme in new[] { "sunset", "ocean" })
+            {
+                Js(f, $"LS.test.theme('{theme}')");
+                foreach (var tab in new[] { "rename", "video", "auto", "settings" })
+                {
+                    Js(f, $"LS.test.tab('{tab}')");
+                    Pump(tab == "rename" ? 1.6 : 1.2);
+                    CapturePage(f, Path.Combine(dir, $"{theme}-{tab}-1440.png"));
+                }
+            }
+            Js(f, "LS.test.theme('sunset')");
+            foreach (var (w, h) in new[] { (1100, 720), (900, 620) })
+            {
+                f.Size = new System.Drawing.Size(w, h); Pump(1);
+                foreach (var tab in new[] { "rename", "video", "auto" })
+                {
+                    Js(f, $"LS.test.tab('{tab}')"); Pump(1);
+                    CapturePage(f, Path.Combine(dir, $"sunset-{tab}-{w}.png"));
+                }
+            }
+            f.Size = new System.Drawing.Size(1440, 900); Pump(1);
+            Js(f, "LS.test.tab('video')"); Pump(0.6);
+            Js(f, "LS.test.framing()"); Pump(2.5);
+            CapturePage(f, Path.Combine(dir, "sunset-cadrage.png"));
+            Js(f, "LS.test.closeModal()"); Pump(0.5);
+            Js(f, "LS.test.music()"); Pump(1.5);
+            CapturePage(f, Path.Combine(dir, "sunset-musique.png"));
+            Js(f, "LS.test.closeModal()"); Pump(0.5);
+            Js(f, "LS.test.usbBanner()"); Js(f, "LS.test.tab('rename')"); Pump(1.2);
+            CapturePage(f, Path.Combine(dir, "sunset-usb-banner.png"));
+            var errors = Js(f, "JSON.stringify(LS.test.errors())");
+            L("erreurs JavaScript : " + errors);
+            if (errors.Trim('"') != "[]" && errors != "\"[]\"") throw new Exception("erreurs JavaScript dans l'interface : " + errors);
             f.Close();
-
-            // onglet Montage auto avec le rush analysé
-            var autoPath = AutoProject.DefaultPath;
-            string? autoBackup = File.Exists(autoPath) ? File.ReadAllText(autoPath) : null;
-            try
-            {
-                var ap = Path.Combine(outDir, "auto-project.json");
-                if (File.Exists(ap)) { Directory.CreateDirectory(Path.GetDirectoryName(autoPath)!); File.Copy(ap, autoPath, true); }
-                using var f2 = new MainForm { StartPosition = FormStartPosition.Manual, Location = new System.Drawing.Point(0, 0), ShowInTaskbar = false };
-                f2.Show(); Pump(2);
-                L("onglet Montage auto : ouverture");
-                f2.ShowTab(2);
-                L("onglet Montage auto : créé");
-                Pump(2);
-                foreach (var (w, h) in sizes) { f2.Size = new System.Drawing.Size(w, h); Pump(3); Capture(f2, Path.Combine(dir, $"auto-{w}.png")); }
-                f2.Close();
-            }
-            finally { if (autoBackup != null) File.WriteAllText(autoPath, autoBackup); else try { File.Delete(autoPath); } catch { } }
-
-            using (var sf = new SettingsForm(new VideoSettings { Channel = "@FroZn", TikTok = "@frozn.gta", VoiceFr = true }, () => { }) { StartPosition = FormStartPosition.Manual, Location = new System.Drawing.Point(0, 0), ShowInTaskbar = false })
-            {
-                sf.Show(); Pump(1.5); Capture(sf, Path.Combine(dir, "reglages-860.png"));
-                sf.Size = new System.Drawing.Size(600, 520); Pump(1); Capture(sf, Path.Combine(dir, "reglages-600.png"));
-                sf.Close();
-            }
-            using (var mf = new MusicLibraryForm(new VideoSettings(), () => { }) { StartPosition = FormStartPosition.Manual, Location = new System.Drawing.Point(0, 0), ShowInTaskbar = false })
-            {
-                mf.Show(); Pump(1.5); Capture(mf, Path.Combine(dir, "musique.png")); mf.Close();
-            }
-
-            var c = new VideoClip { Path = clip, MapStart = 10, MapEnd = 24, PinX = 0.5, PinY = 0.5, FocusX = 0.7 };
-            ff.ProbeAsync(c, CancellationToken.None).GetAwaiter().GetResult();
-            using var ed = new FramingEditor(c, ff, false) { StartPosition = FormStartPosition.Manual, Location = new System.Drawing.Point(0, 0), ShowInTaskbar = false };
-            ed.Show(); Pump(4);
-            Capture(ed, Path.Combine(dir, "editeur-1360.png"));
-            ed.Size = new System.Drawing.Size(900, 640); Pump(3);
-            Capture(ed, Path.Combine(dir, "editeur-900.png"));
-            ed.Close();
-            // ambiance Ocean Drive Day
-            Theme.ApplyMode(UiMode.OceanDay);
-            try
-            {
-                using var fo = new MainForm { StartPosition = FormStartPosition.Manual, Location = new System.Drawing.Point(0, 0), ShowInTaskbar = false };
-                fo.Show(); Pump(2);
-                fo.Size = new System.Drawing.Size(1320, 880); Pump(1.2); Capture(fo, Path.Combine(dir, "ocean-renommer-1320.png"));
-                fo.ShowTab(true); Pump(2); Capture(fo, Path.Combine(dir, "ocean-montage-1320.png"));
-                fo.Close();
-                using var so = new SettingsForm(new VideoSettings { Channel = "@FroZn", TikTok = "@frozn.gta" }, () => { }) { StartPosition = FormStartPosition.Manual, Location = new System.Drawing.Point(0, 0), ShowInTaskbar = false };
-                so.Show(); Pump(1.5); Capture(so, Path.Combine(dir, "ocean-reglages.png")); so.Close();
-            }
-            finally { Theme.ApplyMode(UiMode.Sunset); }
             L("Captures d'écran : " + Directory.GetFiles(dir).Length);
         }
         finally
         {
-            if (backup != null) File.WriteAllText(proj, backup); else try { File.Delete(proj); } catch { }
+            foreach (var (p, bak) in backups)
+            {
+                try { if (File.Exists(bak)) { File.Copy(bak, p, true); File.Delete(bak); } else if (File.Exists(p)) File.Delete(p); } catch { }
+            }
         }
     }
 }

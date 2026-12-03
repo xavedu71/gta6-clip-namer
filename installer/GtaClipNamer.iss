@@ -1,8 +1,8 @@
-﻿; Installateur Inno Setup de GTA VI Clip Namer (compilé automatiquement par GitHub Actions)
+﻿; Installateur Inno Setup de Leonida Studio (ex GTA VI Clip Namer), compilé automatiquement par GitHub Actions
 #ifndef MyAppVersion
-  #define MyAppVersion "3.2.0"
+  #define MyAppVersion "4.0.0"
 #endif
-#define MyAppName "GTA VI Clip Namer"
+#define MyAppName "Leonida Studio"
 #define MyAppExe "GtaClipNamer.exe"
 
 [Setup]
@@ -33,6 +33,7 @@ WizardSmallImageFile=wizard-small.bmp
 CloseApplications=yes
 RestartApplications=no
 UninstallDisplayName={#MyAppName}
+; même AppId que GTA VI Clip Namer : la mise à jour remplace l'ancienne version au même endroit
 
 [Languages]
 Name: "french"; MessagesFile: "compiler:Languages\French.isl"
@@ -45,6 +46,12 @@ Name: "updatecheck"; Description: "Me prévenir des mises à jour (notification 
 Source: "..\publish\{#MyAppExe}"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\fonts\OFL-*.txt"; DestDir: "{app}\licences"; Flags: ignoreversion
 
+[InstallDelete]
+; anciens raccourcis « GTA VI Clip Namer » (renommé Leonida Studio)
+Type: files; Name: "{autoprograms}\GTA VI Clip Namer.lnk"
+Type: files; Name: "{autodesktop}\GTA VI Clip Namer.lnk"
+Type: files; Name: "{userstartup}\GTA VI Clip Namer - mises à jour.lnk"
+
 [Icons]
 Name: "{autoprograms}\{#MyAppName}"; Filename: "{app}\{#MyAppExe}"
 Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExe}"; Tasks: desktopicon
@@ -53,3 +60,55 @@ Name: "{userstartup}\{#MyAppName} - mises à jour"; Filename: "{app}\{#MyAppExe}
 
 [Run]
 Filename: "{app}\{#MyAppExe}"; Description: "{cm:LaunchProgram,{#MyAppName}}"; Flags: nowait postinstall
+
+[Code]
+// L'interface de Leonida Studio est affichée par Microsoft Edge WebView2 (présent sur Windows 10/11 à jour).
+// S'il manque, on télécharge et installe le petit programme officiel de Microsoft avant de continuer.
+const
+  WebView2Key = '{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}';
+  WebView2Url = 'https://go.microsoft.com/fwlink/p/?LinkId=2124703';
+var
+  DownloadPage: TDownloadWizardPage;
+
+function HasVersion(Root: Integer; Key: String): Boolean;
+var
+  V: String;
+begin
+  Result := RegQueryStringValue(Root, Key, 'pv', V) and (V <> '') and (V <> '0.0.0.0');
+end;
+
+function WebView2Installed: Boolean;
+begin
+  Result := HasVersion(HKLM, 'SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\' + WebView2Key)
+         or HasVersion(HKLM, 'SOFTWARE\Microsoft\EdgeUpdate\Clients\' + WebView2Key)
+         or HasVersion(HKCU, 'Software\Microsoft\EdgeUpdate\Clients\' + WebView2Key);
+end;
+
+procedure InitializeWizard;
+begin
+  DownloadPage := CreateDownloadPage(SetupMessage(msgWizardPreparing), 'Téléchargement de Microsoft Edge WebView2 (affichage de l''interface)…', nil);
+end;
+
+function NextButtonClick(CurPageID: Integer): Boolean;
+var
+  Code: Integer;
+begin
+  Result := True;
+  if (CurPageID = wpReady) and not WebView2Installed then
+  begin
+    DownloadPage.Clear;
+    DownloadPage.Add(WebView2Url, 'MicrosoftEdgeWebview2Setup.exe', '');
+    DownloadPage.Show;
+    try
+      try
+        DownloadPage.Download;
+        Exec(ExpandConstant('{tmp}\MicrosoftEdgeWebview2Setup.exe'), '/silent /install', '', SW_HIDE, ewWaitUntilTerminated, Code);
+      except
+        MsgBox('Microsoft Edge WebView2 n''a pas pu être installé automatiquement (' + GetExceptionMessage + ').' + #13#10 +
+               'Installe-le depuis ' + WebView2Url + ' puis relance Leonida Studio.', mbInformation, MB_OK);
+      end;
+    finally
+      DownloadPage.Hide;
+    end;
+  end;
+end;

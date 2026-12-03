@@ -96,6 +96,9 @@ public sealed class VideoSettings
     /// <summary>Reconnaître le véhicule d'une capture par l'image (IA) quand aucun texte du jeu n'est lisible.</summary>
     public bool ThumbVisualAi { get; set; } = true;
 
+    // Renommer : « Tout automatique » (analyse dès l'ajout et renomme ce qui est sûr)
+    public bool RenameAuto { get; set; } = true;
+
     // Interface
     public string Theme { get; set; } = "sunset";
 

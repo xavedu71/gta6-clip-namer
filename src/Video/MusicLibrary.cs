@@ -92,6 +92,6 @@ public static class MusicLibrary
         return file;
     }
 
-    public static string DefaultDir => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyMusic), "Clip Namer");
+    public static string DefaultDir => AppInfo.MusicDir;
 }
 

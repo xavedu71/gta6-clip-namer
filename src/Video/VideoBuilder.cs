@@ -59,7 +59,7 @@ public sealed class VideoBuilder
         => VoicePlacement.Place(lines, total, gap, tail);
 
     public string OutputDir => string.IsNullOrWhiteSpace(_s.OutputDir)
-        ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyVideos), "Clip Namer")
+        ? AppInfo.VideosDir
         : _s.OutputDir;
 
     static string NewTemp()

@@ -135,87 +135,6 @@ public static class Updater
     }
 }
 
-/// <summary>Fenêtre « Mise à jour disponible ».</summary>
-public sealed class UpdateDialog : GlassForm
-{
-    readonly UpdateInfo _u;
-    readonly Button _install = new(), _later = new();
-    readonly ProgressBar _bar = new();
-    readonly Label _status = new();
-    CancellationTokenSource? _cts;
-
-    public UpdateDialog(UpdateInfo u)
-    {
-        _u = u;
-        Text = "Clip Namer — mise à jour";
-        Icon = Theme.LoadIcon();
-        StartPosition = FormStartPosition.CenterScreen;
-        FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = false; MinimizeBox = false;
-        ClientSize = new Size(560, 400);
-        Theme.DarkTitleBar(this);
-        BackColor = Theme.Bg; ForeColor = Theme.Ink; Font = Theme.Body(10.5f);
-        TopMost = true;
-
-        var strip = new SunsetStrip();
-        var title = new Label { Text = "MISE À JOUR DISPONIBLE", Font = Theme.Display(30f), ForeColor = Theme.Ink, AutoSize = true, Location = new Point(24, 22) };
-        var line = new Label
-        {
-            Text = $"La version {u.Version} est sortie (tu as la {Updater.CurrentText}).",
-            Font = Theme.BodyStrong(11.5f), ForeColor = Theme.Gold, AutoSize = true, Location = new Point(26, 74)
-        };
-        var notes = new TextBox
-        {
-            Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, BorderStyle = BorderStyle.None,
-            BackColor = Theme.Surface, ForeColor = Theme.Ink, Font = Theme.Body(10.5f),
-            Location = new Point(26, 108), Size = new Size(508, 180),
-            Text = string.IsNullOrWhiteSpace(u.Notes) ? "Améliorations et corrections." : u.Notes.Replace("\n", Environment.NewLine)
-        };
-        _bar.Location = new Point(26, 300); _bar.Size = new Size(508, 8); _bar.Visible = false; _bar.Maximum = 1000;
-        _status.Location = new Point(26, 312); _status.AutoSize = true; _status.ForeColor = Theme.Muted; _status.Font = Theme.Body(9.5f);
-
-        bool canInstall = u.SetupUrl != null;
-        Theme.Primary(_install, canInstall ? "Installer maintenant" : "Ouvrir la page de téléchargement");
-        Theme.Secondary(_later, "Plus tard");
-        _install.Location = new Point(26, 342);
-        _later.Location = new Point(300, 342);
-        _install.Click += async (_, _) => await InstallAsync();
-        _later.Click += (_, _) => { Updater.Snooze(_u); Close(); };
-        Controls.AddRange(new Control[] { strip, title, line, notes, _bar, _status, _install, _later });
-        Shown += (_, _) => { _later.Left = _install.Right + 10; _install.Focus(); };
-        FormClosing += (_, _) => _cts?.Cancel();
-    }
-
-    async Task InstallAsync()
-    {
-        if (_u.SetupUrl == null) { Updater.OpenReleasePage(_u.PageUrl); Close(); return; }
-        _install.Enabled = _later.Enabled = false;
-        _bar.Visible = true;
-        _status.Text = "Téléchargement de la mise à jour…";
-        _cts = new CancellationTokenSource();
-        try
-        {
-            var prog = new Progress<double>(p => { _bar.Value = (int)(p * 1000); _status.Text = $"Téléchargement… {p:P0}"; });
-            if (await Updater.DownloadAndInstallAsync(_u, prog, _cts.Token))
-            {
-                _status.Text = "Installation en cours, le logiciel va se relancer…";
-                await Task.Delay(800);
-                Application.Exit();
-            }
-        }
-        catch (Exception ex)
-        {
-            _status.Text = "Échec du téléchargement : " + ex.Message;
-            _install.Text = "Ouvrir la page de téléchargement";
-            _install.Enabled = _later.Enabled = true;
-            _install.Click += (_, _) => Updater.OpenReleasePage(_u.PageUrl);
-        }
-    }
-}
-
-/// <summary>
-/// Mode « --check-update » (lancé à l'ouverture de session) : pas de fenêtre ; si une mise à jour existe,
-/// notification Windows + icône dans la barre des tâches jusqu'à ce que tu choisisses.
-/// </summary>
 public sealed class UpdateNotifierContext : ApplicationContext
 {
     readonly NotifyIcon _tray = new();
@@ -227,8 +146,8 @@ public sealed class UpdateNotifierContext : ApplicationContext
         // pas de fenêtre ici : on installe le contexte WinForms pour que la suite reste sur le fil de l'interface
         if (SynchronizationContext.Current is not WindowsFormsSynchronizationContext)
             SynchronizationContext.SetSynchronizationContext(new WindowsFormsSynchronizationContext());
-        _tray.Icon = Theme.LoadIcon() ?? SystemIcons.Application;
-        _tray.Text = "GTA VI Clip Namer";
+        _tray.Icon = Brand.LoadIcon() ?? SystemIcons.Application;
+        _tray.Text = "Leonida Studio";
         _timeout.Tick += (_, _) => Quit();
         _ = RunAsync();
     }
@@ -246,17 +165,23 @@ public sealed class UpdateNotifierContext : ApplicationContext
         _tray.Visible = true;
         _tray.BalloonTipClicked += (_, _) => ShowDialog();
         _tray.MouseClick += (_, e) => { if (e.Button == MouseButtons.Left) ShowDialog(); };
-        _tray.ShowBalloonTip(15000, "Hey ! Une mise à jour de Clip Namer est dispo",
+        _tray.ShowBalloonTip(15000, "Hey ! Une mise à jour de Leonida Studio est dispo",
             $"La version {_u.Version} est prête (tu as la {Updater.CurrentText}). Clique ici pour l'installer.", ToolTipIcon.Info);
         _timeout.Start();
     }
 
-    void ShowDialog()
+    /// <summary>Installe directement (la fenêtre de mise à jour est désormais dans l'appli elle-même).</summary>
+    async void ShowDialog()
     {
         if (_u == null) return;
         _timeout.Stop();
-        using var dlg = new UpdateDialog(_u);
-        dlg.ShowDialog();
+        _tray.ShowBalloonTip(8000, "Leonida Studio", $"Téléchargement de la version {_u.Version}…", ToolTipIcon.Info);
+        try
+        {
+            if (!await Updater.DownloadAndInstallAsync(_u, new Progress<double>(_ => { }), CancellationToken.None))
+                Updater.OpenReleasePage(_u.PageUrl);
+        }
+        catch { Updater.OpenReleasePage(_u.PageUrl); }
         Quit();
     }
 

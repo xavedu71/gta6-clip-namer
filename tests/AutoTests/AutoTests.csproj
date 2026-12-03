@@ -3,6 +3,7 @@
   <ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable></PropertyGroup>
   <ItemGroup>
     <Compile Include="../../src/Matcher.cs" />
+    <Compile Include="../../src/AppInfo.cs" />
     <Compile Include="../../src/Video/VideoModels.cs" />
     <Compile Include="../../src/Video/Timeline.cs" />
     <Compile Include="../../src/Video/FfmpegCommands.cs" />

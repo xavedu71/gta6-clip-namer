@@ -54,13 +54,13 @@ public sealed class ClipAnalyzer
     public static bool IsImage(string path)
     {
         var e = System.IO.Path.GetExtension(path).ToLowerInvariant();
-        return e == ".jpg" || e == ".jpeg" || e == ".png";
+        return e == ".jpg" || e == ".jpeg" || e == ".png" || e == ".webp";
     }
 
     public static bool IsVideo(string path)
     {
         var e = System.IO.Path.GetExtension(path).ToLowerInvariant();
-        return e == ".mp4" || e == ".webm";
+        return e == ".mp4" || e == ".webm" || e == ".mov" || e == ".mkv";
     }
 
     /// <summary>Un instant par seconde (le nom s'affiche quelques secondes en montant dans le véhicule).</summary>

@@ -25,7 +25,7 @@ public sealed class AutoBuilder
     string OutDir(Rush r)
     {
         var root = string.IsNullOrWhiteSpace(_vs.OutputDir)
-            ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyVideos), "Clip Namer")
+            ? AppInfo.VideosDir
             : _vs.OutputDir;
         var d = Path.Combine(root, "Montage auto", VideoBuilder.SafeName(r.Name));
         Directory.CreateDirectory(d);

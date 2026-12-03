@@ -271,7 +271,7 @@ public static class AutoAi
         var e = new RushEdit
         {
             Title = $"{game} – {r.Name}",
-            Description = fr ? $"Session de gameplay {game}, montée automatiquement avec Clip Namer." : $"{game} gameplay session, auto-edited with Clip Namer.",
+            Description = fr ? $"Session de gameplay {game}, montée automatiquement avec Leonida Studio." : $"{game} gameplay session, auto-edited with Leonida Studio.",
         };
         e.Lines.Add(new NarrationLine { At = 0.3, Text = (fr ? hooksFr : hooksEn)[rnd.Next(4)] });
         e.Lines.Add(new NarrationLine { At = Math.Max(1, total - 3.4), Text = (fr ? outFr : outEn)[rnd.Next(3)] });
