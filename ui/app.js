@@ -663,9 +663,7 @@ async function loadSettings() {
     if (el.dataset.ph && d.defaults[el.dataset.ph]) el.placeholder = d.defaults[el.dataset.ph];
     if (el.type === 'range') el.nextElementSibling.textContent = Math.round(el.value * 100) + ' %';
   });
-  $('#sGemKey').value = ''; $('#sClaudeKey').value = '';
-  $('#sGemKey').placeholder = d.keys.gemini ? '•••••• enregistrée (colle une autre clé pour la changer)' : 'colle ta clé';
-  $('#sClaudeKey').placeholder = d.keys.claude ? '•••••• enregistrée (colle une autre clé pour la changer)' : 'colle ta clé';
+  showKeys(d.keys);
   $('#sEncoder').textContent = d.engine.encoderLabel ? `Encodeur détecté : ${d.engine.encoderLabel} (${d.engine.encoder}).` : (d.engine.ffmpeg ? 'Encodeur choisi au premier montage.' : 'Moteur vidéo pas encore installé (proposé au premier montage).');
   $('#sDbInfo').textContent = `La base contient ${S.vehicles.length} véhicules (vehicules.csv à côté du programme).`;
   applyObs(d.obs);
@@ -692,8 +690,9 @@ async function saveSettings(silent) {
   try {
     const d = await api('settings.save', { settings: collectSettings() });
     S.settings = d; S.settingsDirty = false; $('#sDirty').textContent = '';
-    $('#sGemKey').value = ''; $('#sClaudeKey').value = '';
+    showKeys(d.keys);
     $('#rAuto').checked = d.settings.renameAuto;
+    $('[data-k="aiProvider"]').value = d.settings.aiProvider;
     applyObs(d.obs);
     if (!silent) toast('Réglages enregistrés.', 'ok');
     return true;
@@ -711,13 +710,49 @@ $$('[data-browse-file]').forEach(b => (b.onclick = async () => {
   const f = await pickFiles('image', false);
   if (f.length) { input.value = f[0]; S.settingsDirty = true; }
 }));
+// clés : jamais affichées en clair, mais on montre qu'elles sont bien enregistrées (début et fin)
+function showKeys(k) {
+  $('#sGemKey').value = ''; $('#sClaudeKey').value = '';
+  $('#sGemKey').placeholder = k.gemini ? `✔ enregistrée : ${k.geminiHint} (colle une autre clé pour la changer)` : 'colle ta clé (AIza…)';
+  $('#sClaudeKey').placeholder = k.claude ? `✔ enregistrée : ${k.claudeHint} (colle une autre clé pour la changer)` : 'colle ta clé (sk-ant-…)';
+}
+// « Tester l'IA » : teste la clé tapée (même pas enregistrée), affiche chaque étape, enregistre si ça marche
+let aiSteps = null;
+on('ai.test', d => { if (aiSteps) { aiSteps.push(d.text); renderAiSteps(); } });
+function renderAiSteps(final, ok) {
+  const out = $('#sAiLog');
+  out.hidden = false;
+  out.className = 'ailog ' + (final ? (ok ? 'ok' : 'bad') : '');
+  out.innerHTML = (aiSteps || []).map(t => `<div>${esc(t)}</div>`).join('') + (final ? `<div class="final">${esc(final)}</div>` : '');
+  out.scrollTop = out.scrollHeight;
+}
 $('#sTestAi').onclick = async () => {
-  if (S.settingsDirty && !(await saveSettings(true))) return;
+  const btn = $('#sTestAi');
+  if (btn.classList.contains('disabled')) return;
+  let provider = $('[data-k="aiProvider"]').value;
+  const geminiKey = $('#sGemKey').value.trim(), claudeKey = $('#sClaudeKey').value.trim();
+  if (provider === 'None' && (geminiKey || claudeKey)) { provider = geminiKey ? 'Gemini' : 'Claude'; $('[data-k="aiProvider"]').value = provider; }
+  aiSteps = [];
   const out = $('#sAiResult'); const t0 = Date.now();
+  btn.classList.add('disabled');
   const timer = setInterval(() => (out.textContent = `Test en cours… ${Math.floor((Date.now() - t0) / 1000)} s`), 250);
-  try { const r = await api('ai.test'); out.textContent = '✔ ' + r.text; }
-  catch (e) { out.textContent = '✖ ' + e.message; }
-  finally { clearInterval(timer); }
+  renderAiSteps();
+  try {
+    const r = await Promise.race([
+      send('ai.test', { provider, geminiKey, claudeKey }),
+      new Promise((_, rej) => setTimeout(() => rej(new Error('Pas de réponse du moteur après 70 s.')), 70000)),
+    ]);
+    out.textContent = '✔ OK';
+    renderAiSteps('✔ ' + r.text, true);
+    if (S.settings) { S.settings.settings.aiProvider = r.provider; }
+    const k = S.settings ? S.settings.keys : {};
+    if (r.provider === 'Gemini') { k.gemini = true; k.geminiHint = r.hint; } else { k.claude = true; k.claudeHint = r.hint; }
+    showKeys(k);
+    toast(`${r.provider} fonctionne, clé enregistrée.`, 'ok');
+  } catch (e) {
+    out.textContent = '✖ Échec';
+    renderAiSteps('✖ ' + e.message, false);
+  } finally { clearInterval(timer); btn.classList.remove('disabled'); }
 };
 $('#sDbOpen').onclick = () => quiet(send('db.open'));
 $('#sDbReload').onclick = async () => { const r = await quiet(api('db.reload')); if (r) toast(`Base rechargée : ${r.count} véhicules.`, 'ok'); };

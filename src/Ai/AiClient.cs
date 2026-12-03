@@ -56,6 +56,27 @@ public static class KeyStore
         catch { return ""; }
     }
 
+    /// <summary>Aperçu sans dévoiler la clé : début et 4 derniers caractères (« AIza…1a2B »).</summary>
+    public static string Hint(string name)
+    {
+        var k = Get(name);
+        return k.Length < 10 ? "" : k[..4] + "…" + k[^4..];
+    }
+
+    /// <summary>Vérifie la forme d'une clé (avertissement seulement : les formats peuvent évoluer).</summary>
+    public static string? FormatWarning(AiProvider p, string key)
+    {
+        key = key.Trim();
+        if (key.Length == 0) return null;
+        if (key.Any(char.IsWhiteSpace)) return "La clé contient des espaces ou un retour à la ligne : recopie-la d'un seul bloc.";
+        if (p == AiProvider.Gemini && !key.StartsWith("AIza"))
+            return "Une clé Gemini commence en général par « AIza » (environ 39 caractères), à créer sur aistudio.google.com/apikey. " +
+                   (key.StartsWith("GOCSPX") || key.Contains(".apps.googleusercontent.com") ? "Ce que tu as collé ressemble à un identifiant OAuth Google Cloud, pas à une clé API." : "Vérifie que tu as copié la bonne valeur.");
+        if (p == AiProvider.Claude && !key.StartsWith("sk-ant-"))
+            return "Une clé Claude commence par « sk-ant- » (console.anthropic.com → API Keys).";
+        return null;
+    }
+
     public static void Set(string name, string value)
     {
         Directory.CreateDirectory(Dir);
@@ -105,6 +126,15 @@ public static class KeyStore
 
 public static class AiFactory
 {
+    /// <summary>IA avec une clé donnée (pour tester une clé avant de l'enregistrer).</summary>
+    public static IVisionAi? Create(VideoSettings s, AiProvider p, string key)
+        => key.Trim().Length == 0 ? null : p switch
+        {
+            AiProvider.Gemini => new GeminiAi(key.Trim(), s),
+            AiProvider.Claude => new ClaudeAi(key.Trim(), s),
+            _ => null,
+        };
+
     /// <summary>L'IA choisie dans les réglages, ou null si aucune (ou pas de clé).</summary>
     public static IVisionAi? Create(VideoSettings s)
     {
@@ -131,6 +161,10 @@ public static class AiFactory
     /// <summary>Messages d'état non bloquants (« Gemini saturé, nouvel essai dans 3 s… »), affichés en petit dans l'interface.</summary>
     public static event Action<string>? Status;
     internal static void Report(string msg) { try { Status?.Invoke(msg); } catch { } }
+
+    /// <summary>Étapes détaillées (utilisé par « Tester l'IA » pour montrer où ça bloque).</summary>
+    public static Action<string>? Trace { get; set; }
+    internal static void Step(string msg) { try { Trace?.Invoke(msg); } catch { } }
 
     /// <summary>Extrait l'objet JSON d'une réponse (enlève les ``` éventuels).</summary>
     public static JsonNode ParseJson(string text)
@@ -159,6 +193,7 @@ public static class AiFactory
         for (int attempt = 0; ; attempt++)
         {
             using var req = make();
+            Step($"{who} : requête {req.Method} {req.RequestUri?.AbsolutePath}…");
             HttpResponseMessage resp;
             try { resp = await Http.SendAsync(req, ct); }
             catch (HttpRequestException) when (attempt < tries)
@@ -175,6 +210,7 @@ public static class AiFactory
                 string msg = body;
                 try { msg = JsonNode.Parse(body)?["error"]?["message"]?.GetValue<string>() ?? body; } catch { }
                 int code = (int)resp.StatusCode;
+                Step($"{who} : réponse {code} — {Short(msg)}");
                 if (code is 401 or 403 || msg.Contains("API key not valid", StringComparison.OrdinalIgnoreCase) || msg.Contains("invalid x-api-key", StringComparison.OrdinalIgnoreCase))
                     throw new AiException($"{who} : clé API refusée. Vérifie-la dans Réglages → IA.\n({Short(msg)})");
                 bool quota = code == 429 && (msg.Contains("quota", StringComparison.OrdinalIgnoreCase) || msg.Contains("limit: 0", StringComparison.OrdinalIgnoreCase)
@@ -267,10 +303,13 @@ public sealed class GeminiAi : IVisionAi
                 : new JsonObject { ["temperature"] = 1.0 },
         };
         AiException? last = null;
-        foreach (var model in (await CandidatesAsync(ct)).Take(4))
+        var cands = await CandidatesAsync(ct);
+        AiFactory.Step("Gemini : modèles disponibles pour cette clé : " + string.Join(", ", cands.Take(4)));
+        foreach (var model in cands.Take(4))
         {
             try
             {
+                AiFactory.Step($"Gemini : essai du modèle {model}…");
                 string body = await AiFactory.SendAsync(() =>
                 {
                     var r = new HttpRequestMessage(HttpMethod.Post, $"{Base}/models/{model}:generateContent")

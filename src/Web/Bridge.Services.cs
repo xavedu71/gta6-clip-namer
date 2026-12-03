@@ -177,22 +177,61 @@ public sealed partial class WebBridge
         });
 
         // ---- IA
-        OnAsync("ai.test", async _ =>
+        OnAsync("ai.test", async a => await TestAiAsync(a));
+    }
+
+    /// <summary>
+    /// Test de l'IA : utilise la clé tapée dans le formulaire (même pas encore enregistrée) ou celle enregistrée,
+    /// montre chaque étape, et n'enregistre la clé et le choix d'IA que si le test réussit.
+    /// </summary>
+    async Task<object?> TestAiAsync(JsonNode? a)
+    {
+        var provider = Enum.TryParse<AiProvider>(Str(a, "provider", Settings.AiProvider.ToString()), true, out var pv) ? pv : Settings.AiProvider;
+        var gem = Str(a, "geminiKey").Trim();
+        var cla = Str(a, "claudeKey").Trim();
+        // clé collée mais IA laissée sur « Aucune » : on devine
+        if (provider == AiProvider.None) provider = gem.Length > 0 || (cla.Length == 0 && KeyStore.Get("gemini").Length > 0) ? AiProvider.Gemini : cla.Length > 0 || KeyStore.Get("claude").Length > 0 ? AiProvider.Claude : AiProvider.None;
+        if (provider == AiProvider.None) throw new BridgeException("AI", "Choisis Gemini ou Claude dans « IA qui regarde les images », colle la clé, puis « Tester l'IA ».");
+        var typed = provider == AiProvider.Gemini ? gem : cla;
+        var keyName = provider == AiProvider.Gemini ? "gemini" : "claude";
+        var key = typed.Length > 0 ? typed : KeyStore.Get(keyName);
+        if (key.Length == 0) throw new BridgeException("AI", $"Aucune clé {provider} : colle-la dans le champ puis « Tester l'IA ».");
+        var warn = KeyStore.FormatWarning(provider, key);
+        void step(string m) => Emit("ai.test", new { text = m });
+        if (warn != null) step("⚠ " + warn);
+        // modèle repris de zéro pour une nouvelle clé
+        var probe = new VideoSettings { GeminiModel = typed.Length > 0 ? "" : Settings.GeminiModel, ClaudeModel = typed.Length > 0 ? "" : Settings.ClaudeModel };
+        var ai = AiFactory.Create(probe, provider, key)!;
+        ai.MaxRetries = 0;
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(45));
+        var sw = Stopwatch.StartNew();
+        AiFactory.Trace = step;
+        step($"Connexion à {ai.Name} avec la clé {key[..Math.Min(4, key.Length)]}…{(key.Length > 8 ? key[^4..] : "")}…");
+        try
         {
-            var ai = AiFactory.Create(Settings) ?? throw new BridgeException("AI", "Choisis une IA et colle sa clé, puis enregistre.");
-            ai.MaxRetries = 0;
-            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(45));
-            var sw = Stopwatch.StartNew();
-            try
+            var ans = await ai.AskAsync("Tu réponds très brièvement.", "Réponds juste : OK", Array.Empty<byte[]>(), false, cts.Token);
+            // succès : la clé et le choix d'IA sont enregistrés
+            if (typed.Length > 0) KeyStore.Set(keyName, typed);
+            Settings.AiProvider = provider;
+            if (provider == AiProvider.Gemini) Settings.GeminiModel = probe.GeminiModel; else Settings.ClaudeModel = probe.ClaudeModel;
+            _proj.Save();
+            var model = provider == AiProvider.Gemini ? probe.GeminiModel : probe.ClaudeModel;
+            return new
             {
-                var ans = await ai.AskAsync("Tu réponds très brièvement.", "Réponds juste : OK", Array.Empty<byte[]>(), false, cts.Token);
-                _proj.Save();
-                var model = ai is GeminiAi ? Settings.GeminiModel : Settings.ClaudeModel;
-                return new { ok = true, text = $"{ai.Name} répond ({model}) en {sw.Elapsed.TotalSeconds:0.0} s : « {ans.Trim()} »" };
-            }
-            catch (OperationCanceledException) { throw new BridgeException("AI", $"{ai.Name} n'a pas répondu en 45 s. Réessaie un peu plus tard."); }
-            catch (AiException ex) { throw new BridgeException("AI", ex.Message); }
-        });
+                ok = true, provider = provider.ToString(), hint = KeyStore.Hint(keyName),
+                text = $"{ai.Name} répond ({model}) en {sw.Elapsed.TotalSeconds:0.0} s : « {ans.Trim()} ». Clé enregistrée.",
+            };
+        }
+        catch (OperationCanceledException) { Fail($"{ai.Name} n'a pas répondu en 45 s (connexion bloquée ? pare-feu / antivirus / VPN)."); throw; }
+        catch (AiException ex) { Fail(ex.Message); throw; }
+        catch (Exception ex) { Fail($"{ai.Name} : erreur inattendue ({ex.GetType().Name}) : {ex.Message}"); throw; }
+        finally { AiFactory.Trace = null; }
+
+        void Fail(string msg)
+        {
+            RenameService.Journal("TEST IA ÉCHEC : " + msg);
+            throw new BridgeException("AI", msg + (warn != null ? "\n" + warn : ""));
+        }
     }
 
     object EngineStatus() => new

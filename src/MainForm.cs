@@ -58,7 +58,15 @@ public sealed class MainForm : Form
         }
         var wv = _web.CoreWebView2;
         var s = wv.Settings;
-        s.AreDefaultContextMenusEnabled = false;
+        // clic droit : menu Couper / Copier / Coller seulement dans les champs de saisie (coller une clé API…)
+        s.AreDefaultContextMenusEnabled = true;
+        wv.ContextMenuRequested += (_, e) =>
+        {
+            if (!e.ContextMenuTarget.IsEditable) { e.Handled = true; return; }
+            var keep = new HashSet<string> { "cut", "copy", "paste", "pasteAndMatchStyle", "selectAll", "undo", "redo" };
+            for (int i = e.MenuItems.Count - 1; i >= 0; i--)
+                if (!keep.Contains(e.MenuItems[i].Name)) e.MenuItems.RemoveAt(i);
+        };
         s.IsStatusBarEnabled = false;
         s.IsZoomControlEnabled = false;
         s.AreBrowserAcceleratorKeysEnabled = false;

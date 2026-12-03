@@ -29,6 +29,8 @@ public sealed partial class WebBridge
             {
                 var k = Str(p, field);
                 if (k.Trim().Length == 0) continue;
+                // clé collée alors que l'IA est sur « Aucune » : on choisit l'IA de cette clé
+                if (k != "-" && Settings.AiProvider == AiProvider.None) Settings.AiProvider = name == "gemini" ? AiProvider.Gemini : AiProvider.Claude;
                 KeyStore.Set(name, k == "-" ? "" : k.Trim());
                 // nouvelle clé : le modèle sera choisi à nouveau pour elle
                 if (name == "gemini") Settings.GeminiModel = ""; else Settings.ClaudeModel = "";
@@ -56,7 +58,11 @@ public sealed partial class WebBridge
     object SettingsDto() => new
     {
         settings = Settings,
-        keys = new { gemini = KeyStore.Get("gemini").Length > 0, claude = KeyStore.Get("claude").Length > 0 },
+        keys = new
+        {
+            gemini = KeyStore.Get("gemini").Length > 0, claude = KeyStore.Get("claude").Length > 0,
+            geminiHint = KeyStore.Hint("gemini"), claudeHint = KeyStore.Hint("claude"),
+        },
         defaults = new
         {
             outputDir = AppInfo.VideosDir,

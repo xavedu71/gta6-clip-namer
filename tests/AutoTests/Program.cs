@@ -180,6 +180,19 @@ Check(tr.Count == 1 && tr[0].Seconds == 185 && tr[0].Credit.Contains("CC BY 4.0"
     AiFactory.Delay = Task.Delay;
 }
 
+Check(KeyStore.FormatWarning(AiProvider.Gemini, "AIzaSyA1234567890abcdefghijklmnopqrstuv") == null, "clé Gemini au bon format acceptée");
+Check(KeyStore.FormatWarning(AiProvider.Gemini, "GOCSPX-abc")?.Contains("OAuth") == true, "identifiant OAuth collé à la place d'une clé : expliqué");
+Check(KeyStore.FormatWarning(AiProvider.Gemini, "AIza Sy12")?.Contains("espaces") == true, "clé coupée par un espace : signalé");
+{
+    var steps = new List<string>();
+    AiFactory.Trace = steps.Add;
+    AiFactory.Http = new HttpClient(new FakeHandler(_ => (400, "{\"error\":{\"message\":\"API key not valid. Please pass a valid API key.\"}}")));
+    Exception? bad = null;
+    try { await new GeminiAi("AIzaBAD", new VideoSettings()) { MaxRetries = 0 }.AskAsync("s", "p", Array.Empty<byte[]>(), false, CancellationToken.None); } catch (Exception ex) { bad = ex; }
+    AiFactory.Trace = null;
+    Check(bad is AiException && bad.Message.Contains("clé API refusée") && steps.Any(x => x.Contains("400")), "clé refusée par Google : message clair et étapes visibles (" + steps.Count + " étapes)");
+}
+
 // ============================================================ fil conducteur : réponse de l'IA → texte
 Check(AutoAi.StoryText("easter egg / secret", "fragment de météorite sur le toit du phare") == "[easter egg / secret] fragment de météorite sur le toit du phare", "fil conducteur : type + phrase");
 {

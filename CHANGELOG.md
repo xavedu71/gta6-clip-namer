@@ -1,5 +1,12 @@
 # Nouveautés
 
+## 4.0.1
+- **Tester l'IA** : teste directement la clé collée dans le champ (plus besoin d'enregistrer avant), affiche chaque étape (connexion, réponse de Google / Anthropic, modèles trouvés, modèle essayé) et le message exact en cas de refus. La clé et le choix d'IA ne sont enregistrés que si le test réussit.
+- Clé collée alors que l'IA est sur « Aucune » : l'appli choisit Gemini ou Claude toute seule.
+- Une clé enregistrée n'« disparaît » plus : le champ indique « ✔ enregistrée : AIza…1a2B ».
+- Avertissement si ce qui est collé ne ressemble pas à une clé (Gemini : « AIza… » ; identifiant OAuth Google Cloud ; espaces ou retour à la ligne).
+- Clic droit → Coller fonctionne dans les champs de saisie.
+
 ## 4.0.0 — Leonida Studio
 - **Nouveau nom : Leonida Studio.** Mise à jour en place depuis GTA VI Clip Namer (mêmes réglages, mêmes dossiers).
 - **Nouvelle interface en HTML / CSS affichée par Microsoft Edge WebView2**, « Vice City 2026 × iOS 26 Liquid Glass » : vrai flou d'arrière-plan, reflets spéculaires, transitions fluides entre les onglets (la pastille de l'onglet « coule » de l'un à l'autre), boutons en pilule avec reflet au survol, fenêtre sans bordure avec barre de titre maison (réduire, agrandir, fermer ; aimantation Windows conservée). Ambiances Sunset et Ocean Drive Day instantanées. Vidéos lues directement dans l'appli, captures en HD zoomables, glisser-déposer partout.

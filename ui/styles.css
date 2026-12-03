@@ -442,3 +442,10 @@ label.block { display: flex; flex-direction: column; gap: 6px; color: var(--mute
 
 #rDetail.nosel .detail-body > :not(.row.between) { display: none; }
 #rDetail.nosel .detail-body::after { content: "Choisis un fichier à gauche : le véhicule proposé, le nouveau nom et les suggestions s'affichent ici."; color: var(--muted); padding: 8px 0; }
+
+.ailog { font-family: Consolas, "Cascadia Mono", monospace; font-size: 11.5px; line-height: 1.45; max-height: 190px; overflow: auto; padding: 8px 10px; border-radius: 12px;
+  background: rgba(0, 0, 0, 0.28); border: 1px solid rgba(255, 255, 255, 0.2); user-select: text; white-space: pre-wrap; word-break: break-word; }
+.ailog div { color: var(--muted); }
+.ailog .final { color: #fff; font-weight: 600; margin-top: 4px; font-family: "Segoe UI Variable Text", "Segoe UI", sans-serif; font-size: 13px; }
+.ailog.ok { border-color: rgba(75, 227, 160, 0.8); box-shadow: 0 0 14px rgba(75, 227, 160, 0.25); }
+.ailog.bad { border-color: rgba(255, 107, 127, 0.9); box-shadow: 0 0 14px rgba(255, 107, 127, 0.25); }
