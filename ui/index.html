@@ -230,6 +230,7 @@
       <div class="toolbar glass">
         <button class="pill glass-pill" id="aAdd">＋ Ajouter des rushs…</button>
         <button class="pill glass-pill" id="aAnalyze">🔍 Analyser</button>
+        <button class="pill accent big-cta" id="aFull" title="Analyse, montage YouTube + Shorts, puis miniatures CTR (principale + A/B) en 16:9 et 9:16">🚀 Production complète IA</button>
         <button class="pill primary" id="aYouTube">▶ Créer la vidéo YouTube</button>
         <button class="pill primary" id="aShorts">🎬 Créer les shorts</button>
         <div class="tb-fill"></div>
@@ -294,9 +295,10 @@
         <button class="pill glass-pill" id="mOpen">＋ Ouvrir une image…</button>
         <button class="pill primary" id="mCut">✂️ Détourer</button>
         <button class="pill glass-pill" id="mRetouch" disabled>🖌 Retoucher</button>
-        <button class="pill glass-pill" id="mIdeas" title="L'IA regarde l'image et propose des titres">💡 Titres IA</button>
+        <button class="pill accent" id="mCtr" title="3 combos titre + concept (curiosité, contraste, choc), sans redondance">🎯 CTR-Optimizer</button>
         <div class="tb-fill"></div>
         <div class="seg-toggle" id="mFormat"><button data-v="youtube" class="on">▶ YouTube 16:9</button><button data-v="short">▮ Short 9:16</button></div>
+        <button class="pill glass-pill" id="mDecline" title="Décliner dans l'autre format : sujet recentré, fond adapté, texte repositionné">⇄ Décliner</button>
         <button class="pill primary" id="mExport">💾 Exporter</button>
       </div>
       <div class="progress glass" data-scope="mini" hidden><div class="bar"><i></i></div><span class="plabel"></span></div>
@@ -314,6 +316,12 @@
         </div>
         <div class="panel glass detail mini-side">
           <div class="detail-body">
+            <div class="mini-audit glass-inset" id="mAudit">
+              <div class="row between"><b>🧪 Audit CTR</b><span class="audit-score" id="mAuditScore">–/10</span></div>
+              <div class="audit-bars" id="mAuditBars"></div>
+              <div class="audit-warn" id="mAuditWarn"></div>
+              <div class="row"><label class="chk"><input type="checkbox" id="mSafe"> Zones mortes</label><button class="pill glass-pill xs" id="mSim">👁 Simulateur</button></div>
+            </div>
             <div class="mini-sel glass-inset" id="mSelBox" hidden>
               <div class="row between"><b>✥ <span id="mSelName"></span></b><span class="row"><button class="pill glass-pill xs" id="mSelReset">Recentrer</button><button class="pill glass-pill xs" id="mSelNone">✕</button></span></div>
               <div class="form mini-form">
@@ -324,17 +332,19 @@
             </div>
             <h3 class="gta-title mini-h">Style</h3>
             <div class="mini-templates" id="mTemplates"></div>
+            <div class="row wrap"><button class="pill glass-pill xs" id="mStylePrompt">🎨 Style par prompt</button><button class="pill glass-pill xs" id="mStyleRef">🖼 Copier une miniature</button><button class="pill glass-pill xs" id="mVariants">🎲 6 variations</button></div>
             <h3 class="gta-title mini-h">Texte</h3>
             <div class="mini-texts">
+              <input type="text" id="mTitle" maxlength="100" placeholder="Titre de la vidéo YouTube (pour l'audit : ne pas le répéter sur la miniature)">
               <input type="text" id="mL1" maxlength="40" placeholder="Ligne 1 (gros titre)">
               <input type="text" id="mL2" maxlength="40" placeholder="Ligne 2">
               <input type="text" id="mBadge" maxlength="24" placeholder="Badge (ex. GTA 6, NOUVEAU)">
             </div>
-            <div class="mini-ideas" id="mIdeasList"></div>
             <div class="form mini-form">
               <label>Police</label><select id="mFont" class="glass-select"></select>
               <label>Taille du texte</label><input type="range" id="mTextSize" min="60" max="150" value="100">
-              <label>Couleur du titre</label><div class="row"><input type="color" id="mC1"><label class="muted small">Accent</label><input type="color" id="mC2"></div>
+              <label>Couleur du titre</label><div class="row"><input type="color" id="mC1"><button class="pill glass-pill xs pick" id="mPick1" title="Pipette : prendre une couleur à l'écran">💧</button><label class="muted small">Accent</label><input type="color" id="mC2"><button class="pill glass-pill xs pick" id="mPick2" title="Pipette">💧</button></div>
+              <label>Élément d'attention</label><select id="mMark" class="glass-select"><option value="none">Aucun</option><option value="fleche">Flèche 3D</option><option value="cercle">Cercle de focus</option></select>
             </div>
             <div class="mini-font-note glass-inset" id="mFontNote" hidden>
               <span><b>Vraie typo GTA :</b> installe la police <i>Pricedown</i> (gratuite pour un usage personnel) sur ton PC, puis relance l'app : elle sera utilisée automatiquement.</span>
@@ -349,17 +359,21 @@
             </div>
             <label class="switch"><input type="checkbox" id="mFlip"><span class="track"><span class="knob"></span></span><span>Retourner le sujet (miroir)</span></label>
             <label class="switch"><input type="checkbox" id="mBehind"><span class="track"><span class="knob"></span></span><span>Texte derrière le sujet</span></label>
+            <label class="switch"><input type="checkbox" id="mRim" checked><span class="track"><span class="knob"></span></span><span>Rim-light (liseré de lumière)</span></label>
             <h3 class="gta-title mini-h">Fond</h3>
             <div class="form mini-form">
               <label>Image de fond</label><select id="mBg" class="glass-select"><option value="clean">Photo sans le sujet</option><option value="photo">Photo d'origine</option><option value="other">Une autre image…</option><option value="none">Décor du style seulement</option></select>
               <label>Flou</label><input type="range" id="mBgBlur" min="0" max="30" value="6">
               <label>Luminosité</label><input type="range" id="mBgBright" min="30" max="130" value="90">
+              <label>Contraste</label><input type="range" id="mContrast" min="80" max="160" value="110">
             </div>
+            <label class="switch"><input type="checkbox" id="mBokeh"><span class="track"><span class="knob"></span></span><span>Bokeh (taches de lumière)</span></label>
             <button class="pill glass-pill xs" id="mResetAll">↺ Tout remettre en place</button>
             <div class="row mini-actions">
               <button class="pill primary" id="mExportYt">▶ Exporter YouTube</button>
               <button class="pill primary" id="mExportSh">▮ Exporter Short</button>
               <button class="pill glass-pill" id="mExportBoth">Les deux</button>
+              <button class="pill accent" id="mExportAB" title="Miniature principale + 2 variantes pour le test A/B de YouTube Studio">🅰🅱 Export A/B (3)</button>
               <button class="pill glass-pill" id="mSaveCut" disabled>💾 Détourage PNG</button>
               <button class="pill glass-pill" id="mFolder">📂 Dossier</button>
             </div>

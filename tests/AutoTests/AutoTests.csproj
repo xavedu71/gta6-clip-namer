@@ -23,6 +23,7 @@
     <Compile Include="../../src/Sources/MediaNaming.cs" />
     <Compile Include="../../src/Sources/VisualMatcher.cs" />
     <Compile Include="../../src/Mini/MaskOps.cs" />
+    <Compile Include="../../src/Mini/CtrRules.cs" />
     <Compile Include="../../src/Catalog/LeonidaCatalog.cs" />
     <Compile Include="../../src/Catalog/CatalogVision.cs" />
   </ItemGroup>

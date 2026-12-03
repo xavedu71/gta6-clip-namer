@@ -22,6 +22,32 @@ public sealed class AutoBuilder
         Ai = AiFactory.Create(vs);
     }
 
+    /// <summary>
+    /// Les N meilleures images HD du rush pour les miniatures : passages les mieux notés, sans menu / écran noir,
+    /// au moins 20 s d'écart entre elles, prises au milieu du passage (hors fondus et interface qui apparaît en début de plan).
+    /// </summary>
+    public async Task<List<string>> BestFramesAsync(Rush r, int n, CancellationToken ct)
+    {
+        var picks = new List<RushSeg>();
+        foreach (var s in r.Segs.Where(s => s.Class is not (SegClass.Black or SegClass.Menu) && s.End - s.Start >= 1.5).OrderByDescending(RushAnalyzer.FinalScore))
+        {
+            if (picks.Any(p => Math.Abs(p.Mid - s.Mid) < 20)) continue;
+            picks.Add(s);
+            if (picks.Count == n) break;
+        }
+        var dir = Path.Combine(OutDir(r), "Images pour miniatures");
+        Directory.CreateDirectory(dir);
+        var files = new List<string>();
+        int k = 1;
+        foreach (var s in picks)
+        {
+            var f = Path.Combine(dir, $"{VideoBuilder.SafeName(r.Name)} - image {k++}.jpg");
+            await _ff.RunOrThrowAsync(FfmpegCommands.ExtractFrame(r.Path, s.Mid, f, 1920), null, 0, ct);
+            if (File.Exists(f)) files.Add(f);
+        }
+        return files;
+    }
+
     string OutDir(Rush r)
     {
         var root = string.IsNullOrWhiteSpace(_vs.OutputDir)

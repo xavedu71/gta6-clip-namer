@@ -673,6 +673,34 @@ const saveAutoOptions = debounce(async () => {
 ['#aGame', '#aMinutes', '#aShortsN', '#aBlur', '#aLight', '#aSpeed'].forEach(s => $(s).addEventListener('change', saveAutoOptions));
 $('#aAdd').onclick = async () => { const f = await pickFiles('video'); if (f.length) quiet(api('auto.add', { paths: f })); };
 $('#aAnalyze').onclick = () => quiet(api('auto.analyze', { ids: [] }).then(() => S.auto.sel && selectRush(S.auto.sel, false)));
+// 🚀 production complète : analyse → vidéo YouTube → Shorts → 3 meilleures images → miniatures CTR (A/B, 16:9 + 9:16)
+let fullRunning = false;
+$('#aFull').onclick = async () => {
+  if (fullRunning) return;
+  const list = (S.auto.rushes || []).filter(r => !S.auto.sel || r.id === S.auto.sel);
+  if (!list.length) { toast('Ajoute d\'abord un rush (ou branche OBS / la clé USB PS5).', 'warn'); return; }
+  fullRunning = true; $('#aFull').classList.add('disabled');
+  const total = list.length, done = [];
+  const dock = (detail, p, k) => LeonidaProgress.update({ mode: 'PRODUCTION IA', heading: `Production complète ${k + 1}/${total}`, detail, percent: ((k + p) / total) * 100, cancel: false });
+  try {
+    for (let k = 0; k < total; k++) {
+      const r = list[k], id = r.id;
+      if (!r.analyzed) { dock('Analyse du rush (fenêtres temporelles)…', 0.02, k); await api('auto.analyze', { ids: [id] }); }
+      dock('Montage de la vidéo YouTube…', 0.25, k); const yt = await api('auto.build', { id, kind: 'youtube' });
+      dock('Montage des Shorts…', 0.5, k); await api('auto.build', { id, kind: 'short' });
+      dock('Extraction des 3 meilleures images HD…', 0.7, k); const fr = await api('auto.bestFrames', { id, n: 3 });
+      const title = fr.name;
+      const th = await LS.mini.produce(fr.files, title, (t, p) => dock(t, 0.72 + p * 0.27, k));
+      done.push({ name: r.name || title, dir: yt && yt.dir, thumbs: th.dir });
+    }
+    LeonidaProgress.update({ mode: 'TERMINÉ', heading: 'Production complète terminée !', detail: `${done.length} rush(s) : vidéo YouTube, Shorts et 6 miniatures chacun`, percent: 100, done: true });
+    dockS.scope = 'auto'; dockS.done = { file: done[0].dir || '', dir: done[0].dir || done[0].thumbs }; dockHide(30000);
+    toast(`🚀 Production terminée : ${done.map(d => d.name).join(', ')}`, 'ok');
+  } catch (e) {
+    LeonidaProgress.hide();
+    if (!e.handled) toast('Production interrompue : ' + e.message, 'error');
+  } finally { fullRunning = false; $('#aFull').classList.remove('disabled'); }
+};
 $('#aYouTube').onclick = () => S.auto.sel ? quiet(api('auto.build', { id: S.auto.sel, kind: 'youtube' }).then(openResult)) : toast('Sélectionne un rush.', 'warn');
 $('#aShorts').onclick = () => S.auto.sel ? quiet(api('auto.build', { id: S.auto.sel, kind: 'short' }).then(openResult)) : toast('Sélectionne un rush.', 'warn');
 $('#aFolder').onclick = () => quiet(send('auto.openFolder', { id: S.auto.sel || '' }));

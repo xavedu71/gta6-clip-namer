@@ -5,8 +5,8 @@ const LS = window.LS, K = LS.k;
 const { $, $$, esc, api, quiet, debounce, toast, openModal, closeModal } = K;
 
 // ===================================================================== état
-const EL = ['sub', 'l1', 'l2', 'badge'];
-const EL_NAME = { sub: 'Sujet', l1: 'Ligne 1', l2: 'Ligne 2', badge: 'Badge' };
+const EL = ['sub', 'l1', 'l2', 'badge', 'mark'];
+const EL_NAME = { sub: 'Sujet', l1: 'Ligne 1', l2: 'Ligne 2', badge: 'Badge', mark: 'Élément d\'attention' };
 const freshPos = () => Object.fromEntries(EL.map(e => [e, { dx: 0, dy: 0, k: 1, rot: 0 }]));
 const M = {
   path: '', src: null, cut: null, cutAt: { x: 0, y: 0 }, cutPath: '', person: false, mode: 'auto',
@@ -17,6 +17,7 @@ const M = {
   bg: 'clean', bgBlur: 6, bgBright: 90, bgImg: null, clean: null,
   pos: { youtube: freshPos(), short: freshPos() },
   sel: null, hit: {}, pricedown: false, busy: false, upscale: 1,
+  mark: 'none', rim: true, bokeh: false, contrast: 1.1, title: '', safe: false,
 };
 const SIZES = { youtube: [1920, 1080], short: [1080, 1920] };
 const store = (() => { try { return window.localStorage; } catch { return null; } })();
@@ -51,6 +52,28 @@ const TPL = {
   },
 };
 const TPL_ORDER = Object.keys(TPL);
+const hexRgba = (h, a) => { const c = hexToRgb(h) || [255, 255, 255]; return `rgba(${c[0]},${c[1]},${c[2]},${a})`; };
+/** Style créé par l'IA (phrase libre ou miniature de référence) : part d'un style existant et change couleurs et effets. */
+function customTemplate(st) {
+  const base = TPL[st.base] && st.base !== 'custom' ? TPL[st.base] : TPL.neon;
+  const hex = (v, d) => (/^#[0-9a-f]{6}$/i.test(v || '') ? v : d);
+  const k = Math.max(0, Math.min(1, +st.gradeStrength || 0.6));
+  const t = {
+    ...base, name: String(st.name || 'Mon style').slice(0, 24),
+    glow: hex(st.accent, base.glow), stroke: hex(st.stroke, base.stroke), extrude: hex(st.extrude, base.extrude), badge: hex(st.badge, base.badge),
+    t1: [hex(st.title1, base.t1[0]), shade(hex(st.title1, base.t1[0]), -0.25)], t2: base.t2box ? base.t2 : [hex(st.title2, base.t2[0]), shade(hex(st.title2, base.t2[0]), -0.3)],
+    grade: [hexRgba(hex(st.grade1, '#20083c'), (0.75 * k).toFixed(2)), hexRgba(hex(st.grade2, '#ff2e88'), (0.35 * k).toFixed(2))],
+    rays: !!st.rays, halftone: st.halftone ? hexRgba(hex(st.accent, '#ff2e88'), 0.2) : false, palms: !!st.palms, sun: !!st.sun, stars: !!st.stars,
+    vignette: Math.max(0, Math.min(1, +st.vignette || 0)), panels: null, grain: true, custom: true,
+  };
+  TPL.custom = t;
+  if (!TPL_ORDER.includes('custom')) TPL_ORDER.push('custom');
+  if (st.blur !== undefined) M.bgBlur = Math.max(0, Math.min(30, +st.blur));
+  if (st.brightness !== undefined) M.bgBright = Math.max(30, Math.min(130, +st.brightness));
+  if (st.contrast !== undefined) M.contrast = Math.max(0.8, Math.min(1.6, +st.contrast));
+  if (st.bokeh !== undefined) M.bokeh = !!st.bokeh;
+  return t;
+}
 
 /** Emplacements par défaut (proportions du cadre). */
 function layout(format, hasSubject) {
@@ -163,6 +186,38 @@ function arrow(ctx, x1, y1, x2, y2, U, color) {
   ctx.save(); ctx.shadowColor = 'rgba(0,0,0,.6)'; ctx.shadowBlur = 14 * U; draw(30 * U, '#ffffff'); ctx.shadowBlur = 0; draw(18 * U, color); ctx.restore();
 }
 
+/** Flèche 3D (pointe vers la droite, origine à gauche) : relief sombre, contour blanc, dégradé. */
+function arrow3d(ctx, U, color) {
+  const L = 270 * U, T = 44 * U, Hh = 104 * U, depth = 12 * U;
+  const path = (dx, dy) => { ctx.beginPath(); ctx.moveTo(dx, dy - T / 2); ctx.lineTo(dx + L - Hh, dy - T / 2); ctx.lineTo(dx + L - Hh, dy - Hh / 2); ctx.lineTo(dx + L, dy); ctx.lineTo(dx + L - Hh, dy + Hh / 2); ctx.lineTo(dx + L - Hh, dy + T / 2); ctx.lineTo(dx, dy + T / 2); ctx.closePath(); };
+  ctx.save(); ctx.lineJoin = 'round';
+  ctx.shadowColor = 'rgba(0,0,0,.55)'; ctx.shadowBlur = 16 * U;
+  for (let i = depth; i > 0; i -= 2 * U) { path(i * 0.6, i); ctx.fillStyle = shade(/^#/.test(color) ? color : '#ff2a2a', -0.55); ctx.fill(); }
+  ctx.shadowBlur = 0;
+  path(0, 0); ctx.lineWidth = 9 * U; ctx.strokeStyle = '#fff'; ctx.stroke();
+  const g = ctx.createLinearGradient(0, -Hh / 2, 0, Hh / 2); g.addColorStop(0, shade(/^#/.test(color) ? color : '#ff2a2a', 0.25)); g.addColorStop(1, color);
+  ctx.fillStyle = g; ctx.fill();
+  ctx.restore();
+  return { x: -8 * U, y: -Hh / 2 - 8 * U, w: L + 22 * U, h: Hh + depth + 16 * U };
+}
+/** Cercle de mise en avant (anneau lumineux), centré sur son origine. */
+function focusCircle(ctx, U, color) {
+  const R = 150 * U;
+  ctx.save();
+  ctx.shadowColor = color; ctx.shadowBlur = 26 * U;
+  ctx.lineWidth = 26 * U; ctx.strokeStyle = '#fff'; ctx.beginPath(); ctx.arc(0, 0, R, 0, 6.283); ctx.stroke();
+  ctx.lineWidth = 16 * U; ctx.strokeStyle = color; ctx.stroke();
+  ctx.restore();
+  const m = R + 24 * U;
+  return { x: -m, y: -m, w: m * 2, h: m * 2 };
+}
+/** Zones mortes : minuteur en bas à droite (16:9) ; bas 20 % et marge droite des boutons (9:16). */
+function safeZones(fmt, W, H) {
+  return fmt === 'short'
+    ? [{ x: 0, y: H * 0.8, w: W, h: H * 0.2, label: 'Légende / titre du Short' }, { x: W * 0.86, y: H * 0.42, w: W * 0.14, h: H * 0.38, label: 'Boutons' }]
+    : [{ x: W * 0.82, y: H * 0.84, w: W * 0.18, h: H * 0.16, label: 'Durée' }];
+}
+
 // ===================================================================== sujet détouré : netteté, contour + halo (mis en cache)
 let fxCache = { key: '', canvas: null, pad: 0 };
 /** Accentue la netteté d'un sujet agrandi (masque flou inverse 3×3), alpha conservé. */
@@ -189,7 +244,7 @@ function edgesCut() {
 function subjectFx(img, w, h, t, U, exportScale) {
   const stroke = M.stroke * U * 0.9, glow = M.glow * U, outline = t.outline ? 9 * U : 0;
   const accent = M.c2 || t.glow;
-  const key = [img.__id, Math.round(w), Math.round(h), M.stroke, M.glow, M.flip, accent, t.stroke, t.outline, U.toFixed(3), M.tpl === 'mystere'].join('|');
+  const key = [img.__id, Math.round(w), Math.round(h), M.stroke, M.glow, M.flip, accent, t.stroke, t.outline, U.toFixed(3), M.tpl === 'mystere', M.rim].join('|');
   const hitFx = cache.get('fx|' + key);
   if (hitFx) return (fxCache = hitFx);
   const pad = Math.ceil(stroke + outline + glow * 1.6 + 4);
@@ -235,6 +290,14 @@ function subjectFx(img, w, h, t, U, exportScale) {
     o.drawImage(dark, 0, 0);
   } else o.drawImage(base, 0, 0);
   o.restore();
+  // rim-light : liseré de lumière sur le bord haut-gauche du sujet (détache le sujet du fond)
+  if (M.rim && M.tpl !== 'mystere') {
+    const rr = Math.max(3, Math.round(h * 0.012)), rim = cv(W, H), rg = rim.getContext('2d'); temps.push(rim);
+    rg.drawImage(hard, 0, 0); rg.globalCompositeOperation = 'source-in'; rg.fillStyle = shade(/^#/.test(accent) ? accent : '#ffffff', 0.55); rg.fillRect(0, 0, W, H);
+    rg.globalCompositeOperation = 'destination-out'; rg.drawImage(hard, rr, rr * 1.2);
+    rg.globalCompositeOperation = 'destination-in'; rg.drawImage(base, 0, 0);
+    o.save(); o.globalCompositeOperation = 'screen'; o.filter = `blur(${Math.max(1, rr * 0.35).toFixed(1)}px)`; o.globalAlpha = 0.9; o.drawImage(rim, 0, 0); o.restore();
+  }
   free(...temps);
   fxCache = { key, canvas: out, pad, w, h };
   remember('fx|' + key, fxCache);
@@ -381,11 +444,11 @@ function photoFor(mode) {
 /** Fond complet (photo, couleurs, rayons, trame, palmiers, vignettage, étoiles) : calculé une fois par réglage. */
 function backgroundLayer(W, H, fmt, tplName, t, U, L) {
   const photo = photoFor(M.bg), accent = M.c2 || t.glow;
-  const key = ['bg', W, H, fmt, tplName, M.bg, M.bgBlur, M.bgBright, idOf(photo), idOf(M.cut), accent].join('|');
+  const key = ['bg', W, H, fmt, tplName, M.bg, M.bgBlur, M.bgBright, M.contrast, M.bokeh, idOf(photo), idOf(M.cut), accent, t.custom ? JSON.stringify(t) : ''].join('|');
   return cached(key, () => {
     const c = cv(W, H), ctx = c.getContext('2d');
     ctx.imageSmoothingQuality = 'high';
-    const blur = M.bgBlur * U, filter = `${blur > 0.2 ? `blur(${blur.toFixed(1)}px) ` : ''}brightness(${(M.bgBright / 100).toFixed(2)}) saturate(1.2)`;
+    const blur = M.bgBlur * U, filter = `${blur > 0.2 ? `blur(${blur.toFixed(1)}px) ` : ''}brightness(${(M.bgBright / 100).toFixed(2)}) contrast(${M.contrast.toFixed(2)}) saturate(1.2)`;
     const focusX = M.cut && M.bg !== 'other' && M.src ? (M.cutAt.x + M.cut.width / 2) / M.src.width : 0.5;
     const cover = (img, zoom, f) => {
       const k = Math.max(W / img.width, H / img.height) * zoom, iw = img.width * k, ih = img.height * k;
@@ -407,6 +470,17 @@ function backgroundLayer(W, H, fmt, tplName, t, U, L) {
       const g = ctx.createLinearGradient(0, 0, fmt === 'short' ? 0 : W, fmt === 'short' ? H : 0);
       g.addColorStop(0, t.grade[0]); g.addColorStop(1, t.grade[1]);
       ctx.save(); if (photo) ctx.globalAlpha = 0.75; ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); ctx.restore();
+    }
+    if (M.bokeh) {   // bokeh : taches de lumière floues, couleurs du style
+      const r = rand(42), cols = [accent, '#ffffff', t.t1[0]];
+      ctx.save(); ctx.globalCompositeOperation = 'screen'; ctx.filter = `blur(${(3 * U).toFixed(1)}px)`;
+      for (let i = 0; i < 28; i++) {
+        const rad = Math.min(W, H) * (0.02 + r() * 0.07), x = r() * W, y = r() * H;
+        const g = ctx.createRadialGradient(x, y, rad * 0.2, x, y, rad);
+        g.addColorStop(0, hexRgba(/^#/.test(cols[i % 3]) ? cols[i % 3] : '#ffffff', 0.10 + r() * 0.22)); g.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, rad, 0, 6.283); ctx.fill();
+      }
+      ctx.restore();
     }
     if (t.sun) retroSun(ctx, fmt === 'short' ? W * 0.5 : W * 0.72, fmt === 'short' ? H * 0.40 : H * 0.42, Math.min(W, H) * 0.26);
     if (t.rays) rays(ctx, W * L.sub.x, H * (fmt === 'short' ? 0.62 : 0.52), Math.hypot(W, H), accent, 20, 0.15);
@@ -483,17 +557,27 @@ function render(ctx, W, H, opts = {}) {
     ctx.lineWidth = 14 * U; ctx.strokeStyle = '#000'; ctx.fillStyle = '#ff2a2a'; ctx.shadowColor = '#ff2a2a'; ctx.shadowBlur = 40 * U;
     ctx.strokeText('?', sub.cx, sub.cy + 100 * U); ctx.fillText('?', sub.cx, sub.cy + 100 * U); ctx.restore();
   }
-  const tb = ctx.__hit.l2 || ctx.__hit.l1;
-  if (t.arrow && sub && tb) {
-    const ax = fmt === 'short' ? W * 0.5 : tb.x + tb.w * 0.6, ay = tb.y + tb.h + 30 * U;
-    const bx = sub.cx - (fmt === 'short' ? 0 : sub.w * 0.32), by = sub.cy - sub.h * (fmt === 'short' ? 0.42 : 0.05);
-    arrow(ctx, ax, ay, bx, by, U, '#ff2a2a');
-  }
+  if (M.mark !== 'none') {
+    // flèche : à gauche du sujet (au-dessus en 9:16) ; cercle : sur le haut du sujet (visage, détail)
+    const circ = M.mark === 'cercle';
+    const mx = sub ? (circ ? sub.cx - (fmt === 'short' ? 0 : sub.w * 0.08) : fmt === 'short' ? sub.cx : sub.cx - sub.w * 0.5) : W * 0.5;
+    const my = sub ? (circ ? sub.cy - sub.h * 0.22 : fmt === 'short' ? sub.cy - sub.h * 0.5 : sub.cy - sub.h * 0.08) : H * 0.5;
+    const col = M.c2 && !t.panels ? M.c2 : '#ff2a2a';
+    placed(ctx, 'mark', mx, my, W, H, M.mark === 'fleche' && fmt === 'short' ? Math.PI / 2 : 0,
+      sprite(['mark', M.mark, U.toFixed(3), col].join('|'), U, g => (M.mark === 'cercle' ? focusCircle(g, U, col) : arrow3d(g, U, col))));
+  } else ctx.__hit.mark = null;
   if (M.badge) {
     const by = Math.max(14 * U, ty - (fmt === 'short' ? 74 : 82) * U), txt = M.badge.toUpperCase(), col = M.c2 && !t.panels ? M.c2 : t.badge;
     placed(ctx, 'badge', fmt === 'short' ? tx : tx + 4 * U, by, W, H, 0, sprite(['badge', txt, L.text.align, U.toFixed(3), col, font, fontsOk].join('|'), U, g => badge(g, txt, L.text.align, U, col, font)));
   } else ctx.__hit.badge = null;
   if (t.grain) grain(ctx, W, H);
+  // ---- zones mortes (aperçu seulement) : minuteur YouTube, boutons et légende des Shorts
+  if (opts.preview && M.safe) {
+    ctx.save(); ctx.setLineDash([10 * U, 7 * U]); ctx.lineWidth = 2.5 * U; ctx.strokeStyle = '#ff4d4d'; ctx.fillStyle = 'rgba(255,40,40,.16)';
+    ctx.font = `700 ${Math.round(16 * U)}px sans-serif`;
+    for (const z of safeZones(fmt, W, H)) { ctx.fillRect(z.x, z.y, z.w, z.h); ctx.strokeRect(z.x, z.y, z.w, z.h); ctx.fillStyle = '#fff'; ctx.fillText(z.label, z.x + 8 * U, z.y + 22 * U); ctx.fillStyle = 'rgba(255,40,40,.16)'; }
+    ctx.restore();
+  }
   // ---- sélection (aperçu seulement, jamais dans l'export)
   if (opts.preview && M.sel && ctx.__hit[M.sel]) {
     const b = ctx.__hit[M.sel], pts = b.pts;
@@ -525,6 +609,7 @@ function draw() {
     canvas.hidden = !has; $('#mEmpty').hidden = has; $('#mHint').hidden = !has;
     if (!has || !fitCanvas()) return;
     M.hit = render(canvas.getContext('2d'), canvas.width, canvas.height, { preview: true });
+    recordUndo(); runAudit();
     const warn = M.cut && M.upscale > 1.6;
     $('#mHint').textContent = warn
       ? `⚠ Image source petite : le sujet est agrandi ×${M.upscale.toFixed(1)} (peut manquer de netteté) — réduis-le ou prends une capture plus grande`
@@ -555,6 +640,7 @@ function refresh(all = true) { draw(); if (all) thumbs(); }
 
 function setTpl(k) {
   M.tpl = k; M.c1 = ''; M.c2 = '';
+  if (TPL[k].arrow && M.mark === 'none') { M.mark = 'fleche'; const sel = $('#mMark'); if (sel) sel.value = 'fleche'; }
   syncColors(); persist(); refresh();
 }
 function syncColors() {
@@ -652,6 +738,8 @@ bind('#mStroke', 'stroke', v => +v); bind('#mGlow', 'glow', v => +v);
 bind('#mFlip', 'flip', v => !!v, 'change');
 bind('#mBehind', 'textBehind', v => !!v, 'change');
 bind('#mBgBlur', 'bgBlur', v => +v); bind('#mBgBright', 'bgBright', v => +v);
+bind('#mContrast', 'contrast', v => +v / 100); bind('#mBokeh', 'bokeh', v => !!v, 'change'); bind('#mRim', 'rim', v => !!v, 'change');
+bind('#mMark', 'mark', v => v, 'change'); bind('#mTitle', 'title');
 $('#mBg').addEventListener('change', async e => {
   const v = e.target.value;
   if (v === 'other') {
@@ -673,6 +761,7 @@ function syncInputs() {
   $('#mTextSize').value = Math.round(M.textScale * 100); $('#mSubScale').value = Math.round(M.subScale * 100);
   $('#mStroke').value = M.stroke; $('#mGlow').value = M.glow; $('#mFlip').checked = M.flip; $('#mBehind').checked = M.textBehind;
   $('#mBg').value = M.bg; $('#mBgBlur').value = M.bgBlur; $('#mBgBright').value = M.bgBright; $('#mMode').value = M.mode;
+  $('#mContrast').value = Math.round(M.contrast * 100); $('#mBokeh').checked = M.bokeh; $('#mRim').checked = M.rim; $('#mMark').value = M.mark; $('#mTitle').value = M.title;
   $$('#mFormat button').forEach(x => x.classList.toggle('on', x.dataset.v === M.format));
   syncColors();
 }
@@ -713,21 +802,272 @@ async function choose() { const f = await K.pickFiles('image', false); if (f.len
 $('#mOpen').onclick = $('#mOpen2').onclick = choose;
 $('#mCut').onclick = () => (M.path ? quiet(cut()) : choose());
 
-// ===================================================================== idées de titres par l'IA
-$('#mIdeas').onclick = async () => {
-  if (!M.path) { toast('Ouvre d\'abord une image : l\'IA la regarde pour proposer des titres.', 'warn'); return; }
-  const btn = $('#mIdeas'); btn.disabled = true; btn.textContent = '💡 L\'IA réfléchit…';
+// ===================================================================== CTR-Optimizer : 3 combos titre + concept
+const ANGLE = { curiosite: '🔍 Curiosité / mystère', contraste: '⚖️ Contraste / avant-après', choc: '💥 Choc / enjeu fort' };
+let lastCombos = [];
+/** Applique un combo : texte (empilé sur 2 lignes), style, élément d'attention unique, texte devant / derrière. */
+function applyCombo(c) {
+  const words = (c.text || '').split(/\s+/).filter(Boolean);
+  const cut = words.length > 2 ? Math.ceil(words.length / 2) : 1;
+  M.l1 = words.slice(0, cut).join(' '); M.l2 = words.slice(cut).join(' ');
+  M.title = c.title || M.title;
+  if (TPL[c.style]) { M.tpl = c.style; M.c1 = ''; M.c2 = ''; }
+  M.mark = c.element === 'fleche' || c.element === 'cercle' ? c.element : 'none';
+  M.badge = c.element === 'badge' ? (c.badge || M.badge || 'GTA 6') : '';
+  M.textBehind = !!c.behind;
+  syncInputs(); refresh();
+}
+$('#mCtr').onclick = async () => {
+  if (!M.path) { toast('Ouvre d\'abord une image : l\'IA la regarde pour proposer les combos.', 'warn'); return; }
+  const btn = $('#mCtr'); btn.disabled = true; btn.textContent = '🎯 L\'IA réfléchit…';
   try {
-    const ideas = await api('mini.ideas', { path: M.path, lang: 'fr' });
-    $('#mIdeasList').innerHTML = ideas.map((x, i) => `<button data-i="${i}"><b>${esc(x.l1)}</b>${esc(x.l2)}${x.badge ? ` <i>· ${esc(x.badge)}</i>` : ''}</button>`).join('');
-    $$('#mIdeasList button').forEach(b => (b.onclick = () => {
-      const x = ideas[+b.dataset.i];
-      M.l1 = (x.l1 || '').toUpperCase(); M.l2 = (x.l2 || '').toUpperCase(); if (x.badge) M.badge = x.badge.toUpperCase();
-      syncInputs(); refresh();
-    }));
+    lastCombos = await api('mini.ctr', { path: M.path, format: M.format, lang: 'fr', context: M.title });
+    const m = openModal(`<div class="mhead"><h2 class="gta-title">CTR-Optimizer</h2><p class="muted small">3 angles psychologiques · texte de la miniature (${M.format === 'short' ? '0 à 3' : '0 à 4'} mots) qui ne répète jamais le titre · règle des 3 éléments</p></div>
+      <div class="ctr-grid">${lastCombos.map((c, i) => `<div class="ctr-card">
+        <span class="ctr-angle">${esc(ANGLE[c.angle] || c.angle)}</span>
+        <canvas data-i="${i}"></canvas>
+        <div class="ctr-title">${esc(c.title)}</div>
+        <div class="ctr-text">${esc(c.text || '(sans texte)')}</div>
+        <div class="ctr-concept">${esc(c.concept)} · ${esc({ fleche: 'flèche 3D', cercle: 'cercle de focus', badge: 'badge « ' + (c.badge || '') + ' »' }[c.element])} · style ${esc(TPL[c.style] ? TPL[c.style].name : c.style)}</div>
+        <div class="row"><button class="pill primary xs" data-apply="${i}">Appliquer</button><button class="pill glass-pill xs" data-copy="${i}">Copier le titre</button></div>
+      </div>`).join('')}</div>
+      <div class="mfoot"><button class="pill glass-pill" data-close>Fermer</button><button class="pill accent" id="ctrAB">🅰🅱 Exporter les 3 pour le test A/B</button></div>`, 'wide');
+    const saved = snapshot();
+    $$('canvas[data-i]', m).forEach(c => {
+      const [w, h] = M.format === 'short' ? [270, 480] : [480, 270];
+      c.width = w; c.height = h;
+      restore(saved); applyComboQuiet(lastCombos[+c.dataset.i]);
+      render(c.getContext('2d'), w, h, {});
+    });
+    restore(saved); syncInputs(); draw();
+    $$('[data-apply]', m).forEach(b => (b.onclick = () => { applyCombo(lastCombos[+b.dataset.apply]); closeModal(); toast('Combo appliqué', 'mini'); }));
+    $$('[data-copy]', m).forEach(b => (b.onclick = () => { navigator.clipboard?.writeText(lastCombos[+b.dataset.copy].title); toast('Titre copié', 'mini'); }));
+    $('#ctrAB', m).onclick = () => { closeModal(); exportAB(lastCombos); };
   } catch {}
-  finally { btn.disabled = false; btn.textContent = '💡 Titres IA'; }
+  finally { btn.disabled = false; btn.textContent = '🎯 CTR-Optimizer'; }
 };
+function applyComboQuiet(c) {
+  const words = (c.text || '').split(/\s+/).filter(Boolean), cut = words.length > 2 ? Math.ceil(words.length / 2) : 1;
+  M.l1 = words.slice(0, cut).join(' '); M.l2 = words.slice(cut).join(' ');
+  if (TPL[c.style]) { M.tpl = c.style; M.c1 = ''; M.c2 = ''; }
+  M.mark = c.element === 'fleche' || c.element === 'cercle' ? c.element : 'none';
+  M.badge = c.element === 'badge' ? (c.badge || 'GTA 6') : ''; M.textBehind = !!c.behind;
+}
+
+// ===================================================================== état complet : annuler / rétablir (Ctrl+Z, Ctrl+Y), variations
+const STYLE_KEYS = ['tpl', 'l1', 'l2', 'badge', 'font', 'textScale', 'c1', 'c2', 'textBehind', 'subScale', 'stroke', 'glow', 'flip', 'bg', 'bgBlur', 'bgBright', 'contrast', 'bokeh', 'rim', 'mark', 'title', 'format'];
+function snapshot() { const o = {}; STYLE_KEYS.forEach(k => (o[k] = M[k])); o.pos = JSON.parse(JSON.stringify(M.pos)); o.custom = TPL.custom ? { ...TPL.custom } : null; return o; }
+function restore(o) { STYLE_KEYS.forEach(k => (M[k] = o[k])); M.pos = JSON.parse(JSON.stringify(o.pos)); if (o.custom) TPL.custom = o.custom; }
+const undo = [], redo = [];
+let lastSnap = '';
+const recordUndo = debounce(() => {
+  const s = JSON.stringify(snapshot());
+  if (s === lastSnap) return;
+  if (lastSnap) { undo.push(lastSnap); if (undo.length > 60) undo.shift(); redo.length = 0; }
+  lastSnap = s;
+}, 350);
+function stepUndo(back) {
+  const from = back ? undo : redo, to = back ? redo : undo;
+  if (!from.length) return;
+  to.push(lastSnap); lastSnap = from.pop();
+  restore(JSON.parse(lastSnap)); syncInputs(); refresh();
+  toast(back ? '↶ Annulé' : '↷ Rétabli', 'mini');
+}
+document.addEventListener('keydown', e => {
+  if (K.S.tab !== 'mini' || !$('#modalLayer').hidden || e.target.closest('input[type=text], textarea')) return;
+  if (e.ctrlKey && !e.shiftKey && e.key.toLowerCase() === 'z') { e.preventDefault(); stepUndo(true); }
+  else if (e.ctrlKey && (e.key.toLowerCase() === 'y' || (e.shiftKey && e.key.toLowerCase() === 'z'))) { e.preventDefault(); stepUndo(false); }
+});
+
+/** 6 variations / remix : styles, couleurs, élément d'attention, texte devant / derrière, miroir. */
+$('#mVariants').onclick = () => {
+  if (!M.src) { toast('Ouvre d\'abord une image.', 'warn'); return; }
+  const base = snapshot(), r = rand(Date.now() % 100000 + 7), pick = a => a[Math.floor(r() * a.length)];
+  const hues = ['#ff2e88', '#2fe6ff', '#ffd23f', '#7cff6b', '#b66bff', '#ff7a1a', '#ffffff'];
+  const vars = Array.from({ length: 6 }, (_, i) => {
+    const v = JSON.parse(JSON.stringify(base));
+    v.tpl = TPL_ORDER[(TPL_ORDER.indexOf(base.tpl) + 1 + i) % TPL_ORDER.length];
+    v.c1 = i % 2 ? pick(['#fff36b', '#ffffff', '#7cffea', '#ffb347']) : ''; v.c2 = i % 3 === 0 ? '' : pick(hues);
+    v.mark = pick(['none', 'fleche', 'cercle', base.mark]); v.textBehind = r() < 0.35; v.flip = r() < 0.3 ? !base.flip : base.flip;
+    v.bokeh = r() < 0.5; v.glow = Math.round(20 + r() * 50); v.rim = true;
+    return v;
+  });
+  const [w, h] = M.format === 'short' ? [216, 384] : [384, 216];
+  const m = openModal(`<div class="mhead"><h2 class="gta-title">6 variations</h2><p class="muted small">Clique celle qui te plaît (Ctrl+Z pour revenir).</p></div>
+    <div class="var-grid ${M.format === 'short' ? 'tall' : ''}">${vars.map((_, i) => `<canvas data-v="${i}" width="${w * 2}" height="${h * 2}"></canvas>`).join('')}</div>
+    <div class="mfoot"><button class="pill glass-pill" data-close>Fermer</button></div>`, 'wide');
+  $$('canvas[data-v]', m).forEach(c => { restore(vars[+c.dataset.v]); render(c.getContext('2d'), c.width, c.height, {}); });
+  restore(base);
+  $$('canvas[data-v]', m).forEach(c => (c.onclick = () => { restore(vars[+c.dataset.v]); closeModal(); syncInputs(); refresh(); }));
+};
+
+// ===================================================================== styles infinis : phrase libre ou miniature de référence
+async function aiStyle(args) {
+  try {
+    const st = await api('mini.style', args);
+    customTemplate(st); M.tpl = 'custom'; M.c1 = ''; M.c2 = '';
+    syncInputs(); refresh();
+    toast(`🎨 Style « ${TPL.custom.name} » créé`, 'ok');
+  } catch {}
+}
+$('#mStylePrompt').onclick = () => {
+  const m = openModal(`<div class="mhead"><h2 class="gta-title">Style par prompt</h2></div>
+    <textarea id="spTxt" rows="3" placeholder="ex. coucher de soleil rose et violet, néons cyan, ambiance rétro années 80, gros contraste"></textarea>
+    <div class="mfoot"><button class="pill glass-pill" data-close>Annuler</button><button class="pill primary" id="spOk">Créer le style</button></div>`);
+  $('#spOk', m).onclick = () => { const v = $('#spTxt', m).value.trim(); if (!v) return; closeModal(); aiStyle({ prompt: v }); };
+};
+$('#mStyleRef').onclick = async () => { const f = await K.pickFiles('image', false); if (f.length) aiStyle({ refPath: f[0] }); };
+
+// ===================================================================== pipette
+async function eyedrop(key) {
+  if (!window.EyeDropper) { toast('Pipette indisponible ici.', 'warn'); return; }
+  try { const r = await new window.EyeDropper().open(); M[key] = r.sRGBHex; syncColors(); refresh(); } catch {}
+}
+$('#mPick1').onclick = () => eyedrop('c1');
+$('#mPick2').onclick = () => eyedrop('c2');
+
+// ===================================================================== décliner dans l'autre format (16:9 ↔ 9:16)
+$('#mDecline').onclick = () => {
+  const from = M.format, to = from === 'short' ? 'youtube' : 'short', P = M.pos[from];
+  // tailles et rotations gardées ; sujet recentré, texte empilé / repositionné par la mise en page de l'autre format
+  M.pos[to] = Object.fromEntries(EL.map(e => [e, { dx: 0, dy: 0, k: P[e].k, rot: e === 'sub' ? P[e].rot : 0 }]));
+  if (to === 'short' && !M.bokeh && M.bg !== 'none') M.bokeh = true;   // fond bokeh : remplit la hauteur du 9:16
+  M.format = to; fxCache = { key: '' };
+  syncInputs(); refresh();
+  toast(`⇄ Décliné en ${to === 'short' ? 'Short 9:16' : 'YouTube 16:9'}`, 'mini');
+};
+
+// ===================================================================== audit CTR (/10) et zones mortes
+const POWER = ['SECRET', 'CACHÉ', 'CACHE', 'RARE', 'INTROUVABLE', 'UNIQUE', 'INCROYABLE', 'JAMAIS', 'ENFIN', 'ATTENTION', 'NOUVEAU', 'GRATUIT', 'IMPOSSIBLE', 'RECORD', 'VS', 'AVANT', 'APRÈS', 'HIDDEN', 'NEVER', 'ONLY', 'NEW', 'FREE', '?', '!', 'TOP', '1'];
+const lum = hex => { const c = hexToRgb(hex) || [255, 255, 255]; const f = v => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]); };
+const overlaps = (a, b) => a && b && a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+function audit() {
+  if (!M.src) return null;
+  const fmt = M.format, [W, H] = fmt === 'short' ? [270, 480] : [480, 270], t = TPL[M.tpl];
+  const c = cv(W, H), g = c.getContext('2d', { willReadFrequently: true });
+  const U = Math.min(W, H) / 720, L = layout(fmt, !!M.cut);
+  const hit = render(g, W, H, {});
+  const words = [M.l1, M.l2].join(' ').split(/\s+/).filter(Boolean);
+  const res = { parts: [], warn: [] };
+  // 1. lisibilité mobile en 1 s : taille du texte et nombre de mots
+  const th = hit.l1 ? hit.l1.h / H : 0;
+  let s1 = words.length === 0 ? 2.0 : Math.min(1.5, Math.max(0, (th - 0.07) / 0.13) * 1.5) + (words.length <= 3 ? 1 : words.length === 4 ? 0.7 : 0.3);
+  if (words.length > (fmt === 'short' ? 3 : 4)) res.warn.push({ t: `Trop de mots (${words.length}) : ${fmt === 'short' ? '3' : '4'} au plus`, fix: null });
+  if (words.length && th < 0.12) res.warn.push({ t: 'Texte trop petit pour un téléphone', fix: 'bigger' });
+  res.parts.push(['Lisibilité 1 s', Math.min(2.5, s1)]);
+  // 2. contraste texte / fond sous le texte
+  let s2 = 1.6;
+  if (hit.l1) {
+    const bg = backgroundLayer(W, H, fmt, M.tpl, t, U, L), bgc = bg.getContext('2d', { willReadFrequently: true });
+    const b = hit.l1, d = bgc.getImageData(Math.max(0, b.x | 0), Math.max(0, b.y | 0), Math.max(1, Math.min(W - b.x, b.w) | 0), Math.max(1, Math.min(H - b.y, b.h) | 0)).data;
+    let sum = 0, n = 0; for (let i = 0; i < d.length; i += 16) { sum += 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2]; n++; }
+    const bgL = lum('#' + [0, 0, 0].map(() => Math.round(sum / n).toString(16).padStart(2, '0')).join(''));
+    const txt = /^#/.test(M.c1) ? M.c1 : t.t1[0], tl = lum(/^#/.test(txt) ? txt : '#ffffff');
+    const ratio = (Math.max(tl, bgL) + 0.05) / (Math.min(tl, bgL) + 0.05);
+    s2 = Math.min(2.0, Math.max(0, (ratio - 1.5) / 3) * 2) + (t.tStroke ? 0.5 : 0);
+    if (ratio < 3) res.warn.push({ t: `Contraste faible (${ratio.toFixed(1)}:1)`, fix: 'contrast' });
+  }
+  res.parts.push(['Contraste', Math.min(2.5, s2)]);
+  // 3. synergie titre / miniature : la miniature complète le titre, elle ne le répète pas
+  let s3 = 1.25;
+  if (M.title.trim()) {
+    const norm = w => w.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
+    const tw = new Set(M.title.split(/\s+/).map(norm).filter(w => w.length > 2 && !['gta', 'dans', 'les', 'des', 'the'].includes(w)));
+    const shared = words.map(norm).filter(w => tw.has(w)).length;
+    s3 = words.length ? 2.5 * (1 - shared / words.length) : 1.8;
+    if (shared) res.warn.push({ t: `La miniature répète ${shared} mot(s) du titre`, fix: null });
+  } else res.warn.push({ t: 'Écris le titre de la vidéo pour vérifier la synergie', fix: null });
+  res.parts.push(['Synergie titre', s3]);
+  // 4. force du hook : sujet assez grand, mots forts, 1 seul élément d'attention
+  const subA = hit.sub ? (hit.sub.w * hit.sub.h) / (W * H) : 0;
+  const power = words.some(w => POWER.includes(w.toUpperCase()) || /\d/.test(w)) || /[?!]/.test(M.l1 + M.l2);
+  const attention = (M.mark !== 'none' ? 1 : 0) + (M.badge ? 1 : 0);
+  let s4 = Math.min(1, subA / 0.22) + (power ? 0.75 : 0.2) + (attention === 1 ? 0.75 : attention === 0 ? 0.35 : 0.3);
+  if (attention > 1) res.warn.push({ t: 'Règle des 3 éléments : garde un seul élément d\'attention (flèche, cercle OU badge)', fix: 'one' });
+  if (subA < 0.15 && M.cut) res.warn.push({ t: 'Sujet trop petit', fix: 'subject' });
+  res.parts.push(['Force du hook', Math.min(2.5, s4)]);
+  // zones mortes
+  const zones = safeZones(fmt, W, H);
+  for (const el of ['l1', 'l2', 'badge', 'mark']) if (hit[el] && zones.some(z => overlaps(hit[el], z))) res.warn.unshift({ t: `${EL_NAME[el]} dans une zone morte`, fix: 'safe' });
+  free(c);
+  res.score = res.parts.reduce((a, p) => a + p[1], 0);
+  return res;
+}
+const FIX = {
+  safe: () => {   // sortir les éléments des zones mortes
+    const [W, H] = SIZES[M.format];
+    for (const el of ['l1', 'l2', 'badge', 'mark']) {
+      const b = M.hit[el]; if (!b) continue;
+      const k = canvas.width / W, zones = safeZones(M.format, canvas.width, canvas.height);
+      for (const z of zones) if (overlaps(b, z)) { M.pos[M.format][el].dy -= ((b.y + b.h) - z.y) / canvas.height + 0.02; if (M.format === 'short' && z.label === 'Boutons') M.pos[M.format][el].dx -= ((b.x + b.w) - z.x) / canvas.width + 0.02; }
+      void k; void H;
+    }
+  },
+  bigger: () => { M.textScale = Math.min(1.5, M.textScale * 1.15); },
+  contrast: () => { M.bgBright = Math.max(45, M.bgBright - 18); M.contrast = Math.min(1.5, M.contrast + 0.1); M.c1 = M.c1 || '#ffffff'; },
+  one: () => { if (M.mark !== 'none') M.badge = ''; },
+  subject: () => { M.subScale = Math.min(1.8, M.subScale * 1.2); },
+};
+const FIX_LABEL = { safe: 'Déplacer', bigger: 'Agrandir', contrast: 'Renforcer', one: 'Garder 1', subject: 'Agrandir' };
+const runAudit = debounce(() => {
+  const r = audit();
+  if (!r) { $('#mAuditScore').textContent = '–/10'; $('#mAuditBars').innerHTML = ''; $('#mAuditWarn').innerHTML = ''; return; }
+  const sc = $('#mAuditScore'); sc.textContent = `${r.score.toFixed(1)}/10`; sc.className = 'audit-score ' + (r.score >= 7.5 ? 'good' : r.score >= 5 ? 'mid' : 'bad');
+  $('#mAuditBars').innerHTML = r.parts.map(([n, v]) => `<span>${esc(n)}</span><i><b style="width:${(v / 2.5) * 100}%;background-position:${(v / 2.5) * 100}% 0"></b></i><span>${v.toFixed(1)}</span>`).join('');
+  const seen = new Set(), fixes = [];
+  $('#mAuditWarn').innerHTML = r.warn.filter(w => !seen.has(w.t) && seen.add(w.t)).slice(0, 4).map((w, i) => { fixes[i] = w.fix; return `<div class="w"><span>⚠ ${esc(w.t)}</span>${w.fix ? `<button class="pill glass-pill xs" data-fx="${i}">${FIX_LABEL[w.fix]}</button>` : ''}</div>`; }).join('');
+  $$('#mAuditWarn [data-fx]').forEach(b => (b.onclick = () => { FIX[fixes[+b.dataset.fx]](); syncInputs(); refresh(); }));
+}, 450);
+$('#mSafe').onchange = e => { M.safe = e.target.checked; draw(); };
+
+// ===================================================================== simulateur : flux YouTube PC et grille Shorts mobile
+$('#mSim').onclick = () => {
+  if (!M.src) return;
+  const saved = M.format;
+  const m = openModal(`<div class="mhead"><h2 class="gta-title">Simulateur</h2><p class="muted small">Ta miniature en vrai, à la taille où on la voit dans le fil.</p></div>
+    <div class="seg-toggle sim-tabs" id="simTab"><button data-v="yt" class="on">YouTube PC</button><button data-v="sh">Shorts mobile</button></div>
+    <div id="simBody"></div>
+    <div class="mfoot"><button class="pill glass-pill" data-close>Fermer</button></div>`, 'wide');
+  const shot = (fmt, w, h) => { const c = cv(w, h); M.format = fmt; render(c.getContext('2d'), w, h, {}); M.format = saved; return c; };
+  const show = v => {
+    const body = $('#simBody', m);
+    if (v === 'yt') {
+      body.innerHTML = `<div class="sim-yt">${[0, 1, 2, 3, 4, 5, 6, 7].map(i => i === 1 ? `<div class="card"><div class="th" id="simMine"><span class="dur">12:47</span></div><div class="meta"><div class="av"></div><div><div class="tt">${esc(M.title || [M.l1, M.l2].join(' ') || 'Titre de ta vidéo')}</div><div class="ch">Ta chaîne · 12 k vues · il y a 2 heures</div></div></div></div>`
+        : `<div class="card ph"><div class="th"></div><div class="meta"><div class="av"></div><div><div class="tt">placeholder title text here</div><div class="ch">channel</div></div></div></div>`).join('')}</div>`;
+      $('#simMine', m).prepend(shot('youtube', 640, 360));
+    } else {
+      body.innerHTML = `<div class="sim-sh"><div class="sim-phone">${[0, 1, 2, 3].map(i => i === 0 ? `<div class="th" id="simMineS"><span class="vw">48 k vues</span></div>` : '<div class="th ph"></div>').join('')}</div></div>`;
+      $('#simMineS', m).prepend(shot('short', 270, 480));
+    }
+  };
+  $$('#simTab button', m).forEach(b => (b.onclick = () => { $$('#simTab button', m).forEach(x => x.classList.toggle('on', x === b)); show(b.dataset.v); }));
+  show(M.format === 'short' ? 'sh' : 'yt');
+  if (M.format === 'short') $$('#simTab button', m).forEach(x => x.classList.toggle('on', x.dataset.v === 'sh'));
+};
+
+// ===================================================================== export A/B : principale + 2 variantes pour YouTube Studio
+async function exportAB(combos) {
+  if (!M.src) { toast('Ouvre d\'abord une image.', 'warn'); return; }
+  const base = snapshot(), fmt = M.format, res = [];
+  const variants = combos && combos.length >= 3 ? combos.slice(0, 3).map(c => () => applyComboQuiet(c))
+    : [() => {}, () => { M.tpl = TPL_ORDER[(TPL_ORDER.indexOf(base.tpl) + 2) % TPL_ORDER.length]; M.c1 = ''; M.c2 = ''; M.textBehind = !base.textBehind; },
+       () => { M.tpl = TPL_ORDER[(TPL_ORDER.indexOf(base.tpl) + 4) % TPL_ORDER.length]; M.c1 = ''; M.c2 = ''; M.mark = base.mark === 'none' ? 'fleche' : 'none'; M.flip = !base.flip; }];
+  try {
+    await document.fonts.ready;
+    for (let i = 0; i < 3; i++) {
+      restore(base); variants[i]();
+      const [w, h] = SIZES[fmt], c = cv(w, h);
+      render(c.getContext('2d'), w, h, { format: fmt });
+      const data = jpegUnder(c, 1.95 * 1024 * 1024); free(c);
+      const name = ([base.l1, base.l2].filter(Boolean).join(' ').trim() || 'miniature') + ` - test ${'ABC'[i]}`;
+      res.push(await api('mini.save', { data, kind: fmt, name }));
+    }
+    toast(`🅰🅱 3 miniatures pour le test A/B enregistrées (${res.map(r => r.kb + ' Ko').join(', ')})`, 'ok');
+    M.lastDir = res[res.length - 1].dir;
+  } catch {}
+  finally { restore(base); syncInputs(); refresh(); }
+}
+$('#mExportAB').onclick = () => exportAB(lastCombos);
 
 // ===================================================================== export
 function jpegUnder(c, maxBytes) {
@@ -871,6 +1211,34 @@ LS.mini = {
     T('renderAll2', () => render(g, W, H, { preview: true }));
     out.size = [W, H, fxCache.canvas.width, fxCache.canvas.height, cache.size];
     return out; },
+  /** Production complète : miniatures CTR à partir des meilleures images d'un rush (principale + 2 variantes, 16:9 puis 9:16). */
+  produce: async (frames, title, onStep) => {
+    if (!frames || !frames.length) throw new Error('Aucune image pour les miniatures.');
+    const step = (t, p) => onStep && onStep(t, p);
+    step('Détourage du sujet de la meilleure image…', 0.1);
+    M.title = title || M.title; M.format = 'youtube'; M.pos = { youtube: freshPos(), short: freshPos() };
+    await open(frames[0]);
+    let combos = [];
+    try { step('CTR-Optimizer : titres et concepts…', 0.35); combos = await api('mini.ctr', { path: M.path, format: 'youtube', lang: 'fr', context: M.title }); }
+    catch { combos = []; }   // sans IA : style et variantes automatiques
+    if (combos.length) applyComboQuiet(combos[0]);
+    syncInputs(); refresh();
+    step('Miniatures YouTube (A/B)…', 0.55);
+    await exportAB(combos);
+    step('Déclinaison 9:16 et miniatures Shorts (A/B)…', 0.8);
+    $('#mDecline').click();
+    let shortCombos = [];
+    try { if (combos.length) shortCombos = await api('mini.ctr', { path: M.path, format: 'short', lang: 'fr', context: M.title }); } catch {}
+    if (shortCombos.length) applyComboQuiet(shortCombos[0]);
+    syncInputs(); refresh();
+    await exportAB(shortCombos);
+    step('Miniatures prêtes', 1);
+    return { dir: M.lastDir, title: combos[0]?.title || M.title };
+  },
+  audit: () => { const r = audit(); return r ? { score: +r.score.toFixed(2), parts: r.parts, warn: r.warn.map(w => w.t) } : null; },
+  combo: c => applyCombo(c),
+  style: st => { customTemplate(st); M.tpl = 'custom'; syncInputs(); refresh(); },
+  decline: () => $('#mDecline').click(),
   state: () => ({ path: M.path, cut: !!M.cut, person: M.person, tpl: M.tpl, format: M.format, font: M.font, pricedown: M.pricedown, upscale: +M.upscale.toFixed(2) }),
 };
 })();

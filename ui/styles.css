@@ -686,3 +686,49 @@ body.intro-on .app { opacity: 0; transform: scale(0.97); }
 .cat-row .rar.chk { color: #fbbf24; }
 .cat-row button { border: 0; background: none; color: #ff8a8a; cursor: pointer; font-size: 14px; }
 .cat-empty { padding: 14px; text-align: center; color: var(--muted); }
+
+/* ===================================================================== MiniaMaker-CTR */
+.mini-audit { display: flex; flex-direction: column; gap: 6px; }
+.audit-score { font-weight: 900; font-size: 20px; font-variant-numeric: tabular-nums; }
+.audit-score.good { color: #34d399; } .audit-score.mid { color: #fbbf24; } .audit-score.bad { color: #f87171; }
+.audit-bars { display: grid; grid-template-columns: auto 1fr auto; gap: 3px 8px; align-items: center; font-size: 11.5px; }
+.audit-bars i { display: block; height: 7px; border-radius: 99px; background: rgba(255, 255, 255, 0.15); overflow: hidden; }
+.audit-bars i b { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #f87171, #fbbf24, #34d399); background-size: 400% 100%; }
+.audit-warn { display: flex; flex-direction: column; gap: 4px; font-size: 11.5px; }
+.audit-warn .w { display: flex; gap: 6px; align-items: center; justify-content: space-between; color: #ffd9a0; }
+.audit-warn .w button { flex: none; }
+.chk { display: flex; gap: 6px; align-items: center; font-size: 12.5px; }
+.row.wrap { flex-wrap: wrap; }
+.pill.pick { padding: 3px 7px; }
+.ctr-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.ctr-card { border-radius: 14px; padding: 12px; border: 1px solid rgba(255, 255, 255, 0.28); background: rgba(0, 0, 0, 0.18); display: flex; flex-direction: column; gap: 8px; }
+.ctr-card canvas { width: 100%; border-radius: 10px; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.4); }
+.ctr-angle { font-size: 11px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: var(--gold); }
+.ctr-title { font-weight: 700; font-size: 13.5px; }
+.ctr-text { font-family: Anton, sans-serif; font-size: 20px; letter-spacing: 0.02em; }
+.ctr-concept { font-size: 12px; color: var(--muted); }
+.var-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.var-grid.tall { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.var-grid canvas { width: 100%; border-radius: 10px; cursor: pointer; border: 2px solid transparent; transition: transform var(--t) var(--spring, ease), border-color var(--t) ease; }
+.var-grid canvas:hover { transform: scale(1.03); border-color: var(--gold); }
+.modal.wide { width: min(1180px, 94vw); max-width: none; }
+.sim-tabs { margin-bottom: 10px; }
+.sim-yt { background: #0f0f0f; border-radius: 12px; padding: 18px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px 14px; }
+.sim-yt .card { background: none; border: 0; box-shadow: none; padding: 0; }
+.sim-yt .th { position: relative; aspect-ratio: 16 / 9; border-radius: 10px; overflow: hidden; background: #272727; }
+.sim-yt .th canvas, .sim-yt .th img { width: 100%; height: 100%; display: block; }
+.sim-yt .dur { position: absolute; right: 6px; bottom: 6px; background: rgba(0, 0, 0, 0.82); color: #fff; font-size: 11px; font-weight: 600; padding: 1px 4px; border-radius: 4px; }
+.sim-yt .meta { display: grid; grid-template-columns: 30px 1fr; gap: 8px; margin-top: 8px; color: #f1f1f1; font-family: Roboto, Arial, sans-serif; }
+.sim-yt .av { width: 30px; height: 30px; border-radius: 50%; background: #3f3f3f; }
+.sim-yt .tt { font-size: 13px; font-weight: 600; line-height: 1.3; max-height: 2.6em; overflow: hidden; }
+.sim-yt .ch { font-size: 11.5px; color: #aaa; margin-top: 3px; }
+.sim-yt .ph .th { background: linear-gradient(135deg, #2a2a2a, #3a3a3a); }
+.sim-yt .ph .tt, .sim-yt .ph .ch { background: #2c2c2c; color: transparent; border-radius: 4px; }
+.sim-sh { background: #0f0f0f; border-radius: 12px; padding: 14px; display: flex; justify-content: center; }
+.sim-phone { width: 300px; border-radius: 26px; border: 8px solid #1d1d1d; background: #0f0f0f; padding: 10px 8px; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.sim-phone .th { position: relative; aspect-ratio: 9 / 16; border-radius: 8px; overflow: hidden; background: #272727; }
+.sim-phone .th canvas { width: 100%; height: 100%; display: block; }
+.sim-phone .vw { position: absolute; left: 6px; bottom: 6px; color: #fff; font: 600 11px Roboto, Arial, sans-serif; text-shadow: 0 1px 2px #000; }
+.sim-phone .ph { background: linear-gradient(160deg, #2a2a2a, #3a3a3a); }
+
+.big-cta { font-weight: 800; box-shadow: 0 0 18px rgba(46, 196, 241, 0.45); }

@@ -88,6 +88,16 @@ public sealed partial class WebBridge
             return AutoList();
         });
         On("auto.stop", _ => { _acts?.Cancel(); return null; });
+        // production complète : 3 meilleures images HD (sans menus) pour les miniatures
+        OnAsync("auto.bestFrames", async a =>
+        {
+            var r = GetRush(a);
+            if (!r.Analyzed) throw new BridgeException("NOT_READY", "Analyse d'abord ce rush.");
+            var ff = await FF();
+            var b = new AutoBuilder(ff, Settings, _auto.Settings);
+            var files = await b.BestFramesAsync(r, Math.Clamp((int)Num(a, "n", 3), 1, 6), CancellationToken.None);
+            return new { files, name = r.Name };
+        });
         OnAsync("auto.build", async a =>
         {
             if (_acts != null) throw new BridgeException("BUSY", "Un travail est déjà en cours.");

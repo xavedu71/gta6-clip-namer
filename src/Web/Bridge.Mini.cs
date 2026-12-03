@@ -104,6 +104,8 @@ public sealed partial class WebBridge
             try { Directory.CreateDirectory(dir); Process.Start(new ProcessStartInfo(dir) { UseShellExecute = true }); } catch { }
             return null;
         });
+        OnAsync("mini.ctr", async a => await CtrAsync(a));
+        OnAsync("mini.style", async a => await StyleAsync(a));
         // idées de textes par l'IA, qui regarde l'image
         OnAsync("mini.ideas", async a =>
         {
@@ -128,6 +130,80 @@ public sealed partial class WebBridge
             }
             catch (AiException ex) { throw new BridgeException("AI", ex.Message); }
         });
+    }
+
+    static readonly string[] Angles = { "curiosite", "contraste", "choc" };
+
+    /// <summary>
+    /// CTR-Optimizer : 3 combos « titre + concept visuel » (curiosité / mystère, contraste / avant-après, choc / enjeu fort).
+    /// Règle anti-redondance : le texte de la miniature (0 à 4 mots en 16:9, 0 à 3 en 9:16) ne répète jamais le titre.
+    /// </summary>
+    async Task<object> CtrAsync(JsonNode? a)
+    {
+        var ai = AiFactory.Create(Settings) ?? throw new BridgeException("AI", "Active l'IA (Réglages → IA) pour le CTR-Optimizer.");
+        var path = await ReadableImageAsync(Str(a, "path"));
+        bool vertical = Str(a, "format") == "short";
+        int maxWords = vertical ? 3 : 4;
+        var lang = Str(a, "lang", "fr");
+        var context = Str(a, "context");
+        var hints = LeonidaCatalog.Current?.PromptHints(60) ?? "";
+        var sb = new StringBuilder();
+        sb.AppendLine($"Miniature {(vertical ? "Short / TikTok 9:16" : "YouTube 16:9")} pour une vidéo GTA 6, en {(lang == "en" ? "anglais" : "français")}.");
+        if (context.Length > 0) sb.AppendLine("Sujet de la vidéo (dit par le créateur) : " + context);
+        if (hints.Length > 0) sb.AppendLine("Repères connus du jeu (noms exacts) : " + hints);
+        sb.AppendLine("Propose 3 combos, un par angle psychologique :");
+        sb.AppendLine("1. \"curiosite\" : curiosité / mystère (on veut savoir ce qui est caché) ;");
+        sb.AppendLine("2. \"contraste\" : contraste / avant-après / comparaison ;");
+        sb.AppendLine("3. \"choc\" : choc / enjeu fort (record, danger, introuvable).");
+        sb.AppendLine($"Pour chacun : \"title\" = titre de la vidéo YouTube (40 à 70 caractères, honnête par rapport à l'image) ; \"text\" = texte de la miniature de 0 à {maxWords} mots en MAJUSCULES, " +
+                      "qui COMPLÈTE le titre sans JAMAIS le répéter (aucun mot important en commun) ; \"concept\" = idée visuelle en 8 à 16 mots ; " +
+                      "\"element\" = l'unique élément d'attention : \"fleche\", \"cercle\" ou \"badge\" ; \"badge\" = 1 à 2 mots si element = badge ; " +
+                      "\"style\" = un style parmi neon, ocean, wanted, loading, clean, mystere ; \"behind\" = true si le texte passe derrière le sujet.");
+        sb.AppendLine("Règle des 3 éléments : sujet principal + 1 élément d'attention + texte. Rien d'autre.");
+        sb.AppendLine("JSON : {\"combos\":[{\"angle\":\"curiosite\",\"title\":\"…\",\"text\":\"…\",\"concept\":\"…\",\"element\":\"fleche\",\"badge\":\"\",\"style\":\"mystere\",\"behind\":false}, …]}");
+        JsonNode node;
+        try { node = AiFactory.ParseJson(await ai.AskAsync("Tu es un expert des miniatures YouTube gaming à fort taux de clic (CTR), honnête avec le spectateur.", sb.ToString(), new[] { RenameService.JpegForAi(path, 1024) }, true, CancellationToken.None)); }
+        catch (AiException ex) { throw new BridgeException("AI", ex.Message); }
+        var combos = new List<object>();
+        int k = 0;
+        foreach (var c in node["combos"] as JsonArray ?? new JsonArray())
+        {
+            var title = c?["title"]?.ToString()?.Trim() ?? "";
+            var text = CtrRules.ThumbText(c?["text"]?.ToString() ?? "", title, maxWords);
+            var angle = c?["angle"]?.ToString() ?? Angles[Math.Min(k, 2)];
+            var el = c?["element"]?.ToString() ?? "badge";
+            var style = c?["style"]?.ToString() ?? "neon";
+            combos.Add(new
+            {
+                angle = Angles.Contains(angle) ? angle : Angles[Math.Min(k, 2)], title, text, concept = c?["concept"]?.ToString() ?? "",
+                element = el is "fleche" or "cercle" or "badge" ? el : "badge", badge = (c?["badge"]?.ToString() ?? "").ToUpperInvariant(),
+                style = style is "neon" or "ocean" or "wanted" or "loading" or "clean" or "mystere" ? style : "neon",
+                behind = c?["behind"]?.ToString() is "true" or "True",
+            });
+            if (++k == 3) break;
+        }
+        if (combos.Count == 0) throw new BridgeException("AI", "L'IA n'a pas proposé de combo, réessaie.");
+        return combos;
+    }
+
+    /// <summary>Style de miniature décrit par une phrase libre ou copié d'une miniature de référence (couleurs, effets, ambiance).</summary>
+    async Task<object> StyleAsync(JsonNode? a)
+    {
+        var ai = AiFactory.Create(Settings) ?? throw new BridgeException("AI", "Active l'IA (Réglages → IA) pour créer un style.");
+        var prompt = Str(a, "prompt").Trim();
+        var refPath = Str(a, "refPath");
+        var images = new List<byte[]>();
+        if (refPath.Length > 0) images.Add(RenameService.JpegForAi(await ReadableImageAsync(refPath), 1024));
+        if (prompt.Length == 0 && images.Count == 0) throw new BridgeException("STYLE", "Décris le style voulu ou choisis une miniature de référence.");
+        var sb = new StringBuilder();
+        sb.AppendLine(images.Count > 0 ? "Analyse le STYLE de cette miniature de référence (pas son sujet) pour le reproduire sur une miniature GTA 6 : palette, effets, ambiance."
+                                       : "Crée un style de miniature GTA 6 d'après cette demande : " + prompt);
+        if (images.Count > 0 && prompt.Length > 0) sb.AppendLine("Précision du créateur : " + prompt);
+        sb.AppendLine("Couleurs en hexadécimal (#RRGGBB). JSON : {\"name\":\"2 à 3 mots\",\"base\":\"neon|ocean|wanted|loading|clean|mystere\",\"accent\":\"#…\",\"title1\":\"#…\",\"title2\":\"#…\"," +
+                      "\"stroke\":\"#…\",\"extrude\":\"#…\",\"badge\":\"#…\",\"grade1\":\"#…\",\"grade2\":\"#…\",\"gradeStrength\":0 à 1,\"rays\":true|false,\"halftone\":true|false," +
+                      "\"palms\":true|false,\"sun\":true|false,\"stars\":true|false,\"bokeh\":true|false,\"vignette\":0 à 1,\"blur\":0 à 30,\"brightness\":30 à 130,\"contrast\":0.8 à 1.6}");
+        try { return AiFactory.ParseJson(await ai.AskAsync("Tu es directeur artistique de miniatures YouTube gaming.", sb.ToString(), images, true, CancellationToken.None)); }
+        catch (AiException ex) { throw new BridgeException("AI", ex.Message); }
     }
 
     /// <summary>Image lisible par Windows (les WebP / AVIF / HEIC sont convertis en PNG par ffmpeg).</summary>

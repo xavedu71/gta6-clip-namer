@@ -384,5 +384,22 @@ public static class SelfTest
         CapturePage(f, Path.Combine(dir, "mini-stress.png"));
         var parts = px.Trim('"').Split('/');
         if (parts.Length != 2 || parts[0] != parts[1] || !thumbs.Contains("6")) throw new Exception("Mini-Maker : aperçu ou vignettes vides après usage intensif");
+        // MiniaMaker-CTR : combo appliqué, audit /10, déclinaison 9:16
+        Js(f, "LS.mini.combo({angle:'curiosite',title:'La voiture la plus rare de GTA 6',text:'INTROUVABLE ICI',concept:'',element:'fleche',badge:'',style:'neon',behind:false})"); Pump(1.2);
+        var auditTxt = Js(f, "JSON.stringify(LS.mini.audit())");
+        L("miniamaker-ctr : audit " + auditTxt);
+        if (!auditTxt.Contains("score")) throw new Exception("Audit CTR indisponible");
+        CapturePage(f, Path.Combine(dir, "ctr-youtube.png"));
+        Js(f, "LS.mini.decline()"); Pump(1.5);
+        CapturePage(f, Path.Combine(dir, "ctr-short.png"));
+        // dock de progression liquide (étapes réelles affichées par les capsules)
+        Js(f, "LeonidaProgress.update({mode:'MONTAGE GPU',heading:'Rendu de la vidéo',detail:'Autotest',percent:63,steps:[100,70,60,0]})"); Pump(1.2);
+        CapturePage(f, Path.Combine(dir, "dock.png"));
+        Js(f, "LeonidaProgress.hide()");
+        // base Leonida chargée (9 catégories)
+        var cat = LeonidaCatalog.Current ?? throw new Exception("Base Leonida non chargée");
+        var stats = cat.Stats();
+        L("base Leonida : " + string.Join(", ", stats.Select(kv => $"{kv.Key} {kv.Value}")) + $" (version {cat.Version})");
+        if (stats.Values.Any(v => v == 0) || cat.Items.Count < 700) throw new Exception("Base Leonida incomplète");
     }
 }
