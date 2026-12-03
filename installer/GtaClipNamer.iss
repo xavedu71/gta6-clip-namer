@@ -1,6 +1,6 @@
 ﻿; Installateur Inno Setup de Leonida Studio (ex GTA VI Clip Namer), compilé automatiquement par GitHub Actions
 #ifndef MyAppVersion
-  #define MyAppVersion "4.3.4"
+  #define MyAppVersion "4.3.5"
 #endif
 #define MyAppName "Leonida Studio"
 #define MyAppExe "GtaClipNamer.exe"

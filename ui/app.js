@@ -1123,13 +1123,38 @@ async function init() {
   if (a) handlers['auto.list'](a);
   if (s) { S.settings = s; $('#rAuto').checked = s.settings.renameAuto; applyObs(s.obs); }
   quiet(send('obs.status').then(applyObs));
+  setTimeout(() => { if (s && !s.keys.gemini) askGeminiKey(); }, 9000);
+}
+
+// Pop-up : clé Google AI Studio perso = secours gratuit de l'IA intégrée (OpenRouter)
+function askGeminiKey(force = false) {
+  let later = false; try { later = localStorage.getItem('gemAskLater') === '1'; } catch { }
+  if (S.noAsk || (!force && later) || !$('#modalLayer').hidden) return;
+  const m = openModal(`
+    <h3 class="gta-title">IA de secours gratuite</h3>
+    <p>L'IA intégrée est gratuite mais partagée entre tous les utilisateurs. Ajoute ta clé <b>Google AI Studio</b> (gratuite, 1 minute) : si l'IA intégrée est saturée, l'appli utilise ta clé Gemini à la place.</p>
+    <ol class="small"><li>Ouvre <a href="https://aistudio.google.com/apikey" target="_blank">aistudio.google.com/apikey</a> et connecte-toi avec Google.</li><li>Clique « Create API key », puis copie la clé (elle commence par <code>AQ.</code> ou <code>AIza</code>).</li><li>Colle-la ici :</li></ol>
+    <input id="gaKey" placeholder="AQ.… ou AIza…" autocomplete="off" spellcheck="false">
+    <div class="muted small" id="gaMsg"></div>
+    <div class="row"><button class="pill primary" id="gaSave">Enregistrer et tester</button><button class="pill glass-pill" id="gaLater">Plus tard</button></div>`, 'gem-ask');
+  $('#gaLater', m).onclick = () => { try { localStorage.setItem('gemAskLater', '1'); } catch { } closeModal(); };
+  $('#gaSave', m).onclick = async () => {
+    const key = $('#gaKey', m).value.trim(); if (!key) return;
+    $('#gaSave', m).disabled = true; $('#gaMsg', m).textContent = 'Test de la clé…';
+    try {
+      await send('ai.test', { provider: 'Gemini', geminiKey: key, backup: true });
+      if (S.settings) S.settings.keys.gemini = true;
+      $('#gaMsg', m).textContent = '✔ Clé enregistrée : Gemini prendra le relais si besoin.';
+      setTimeout(() => closeModal(), 1500);
+    } catch (e) { $('#gaMsg', m).textContent = '✖ ' + (e.message || e); $('#gaSave', m).disabled = false; }
+  };
 }
 document.fonts.ready.then(() => placeInk($('.tab.on') || $('.tab'), false));
 init();
 
 // ===================================================================== crochets pour l'autotest
 LS.test = {
-  skipIntro: () => intro.close(),
+  skipIntro: () => { S.noAsk = true; intro.close(); },
   theme: t => applyTheme(t),
   tab: t => { intro.close(); setTab(t, false); },
   framing: async () => { const c = S.video.clips.find(x => x.hasSegments); if (c) { await selectVideo(c.id); openFraming('map'); } },

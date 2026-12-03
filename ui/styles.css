@@ -732,3 +732,6 @@ body.intro-on .app { opacity: 0; transform: scale(0.97); }
 .sim-phone .ph { background: linear-gradient(160deg, #2a2a2a, #3a3a3a); }
 
 .big-cta { font-weight: 800; box-shadow: 0 0 18px rgba(46, 196, 241, 0.45); }
+
+.modal.gem-ask { max-width: 540px; }
+.modal.gem-ask input { width: 100%; margin: 8px 0; }

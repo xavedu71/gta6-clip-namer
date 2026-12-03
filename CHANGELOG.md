@@ -1,5 +1,8 @@
 # Nouveautés
 
+## 4.3.5
+- Au démarrage, une fenêtre propose d'ajouter ta clé Google AI Studio (gratuite) : elle sert de secours si l'IA intégrée OpenRouter est saturée. « Plus tard » ne la réaffiche plus.
+
 ## 4.3.4
 - Mise à jour depuis l'appli : l'installateur ne s'arrête plus lui-même à 100 % ; la mise à jour s'installe et l'appli redémarre.
 

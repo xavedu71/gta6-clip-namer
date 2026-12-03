@@ -272,7 +272,8 @@ public sealed partial class WebBridge
             var ans = await ai.AskAsync("Tu réponds très brièvement.", "Réponds juste : OK", Array.Empty<byte[]>(), false, cts.Token);
             // succès : la clé et le choix d'IA sont enregistrés
             if (typed.Length > 0) KeyStore.Set(keyName, typed);
-            Settings.AiProvider = provider;
+            // « backup » : la clé sert de secours à l'IA intégrée, sans changer l'IA choisie
+            if (!Bool(a, "backup")) Settings.AiProvider = provider;
             if (provider == AiProvider.Gemini) Settings.GeminiModel = probe.GeminiModel;
             else if (provider == AiProvider.OpenRouter) Settings.OpenRouterModel = probe.OpenRouterModel;
             else Settings.ClaudeModel = probe.ClaudeModel;
