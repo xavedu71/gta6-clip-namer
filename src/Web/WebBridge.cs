@@ -58,6 +58,7 @@ public sealed partial class WebBridge : IDisposable
         };
         RegisterServices();
         RegisterMini();
+        RegisterCatalog();
         AiFactory.Status += OnAiStatus;
     }
 
@@ -222,6 +223,7 @@ public sealed partial class WebBridge : IDisposable
                     "video" => "Vidéos|*.mp4;*.webm;*.mkv;*.mov;*.avi;*.m4v|Tous les fichiers|*.*",
                     "image" => "Images|*.png;*.jpg;*.jpeg;*.webp|Tous les fichiers|*.*",
                     "audio" => "Musiques|*.mp3;*.wav;*.flac;*.ogg;*.opus;*.m4a;*.aac;*.aiff|Tous les fichiers|*.*",
+                    "csv" => "Tableaux CSV|*.csv|Tous les fichiers|*.*",
                     _ => "Clips et captures|*.mp4;*.webm;*.mkv;*.mov;*.jpg;*.jpeg;*.png;*.webp|Tous les fichiers|*.*",
                 },
             };

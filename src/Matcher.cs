@@ -11,6 +11,9 @@ public sealed class Vehicle
     public string Type = "";
     public string TypeFr = "";
     public string ToCheck = "";
+    /// <summary>Fiche de la base Leonida (easter egg, animal, lieu…) vue comme un véhicule pour le renommage ; vide pour un vrai véhicule.</summary>
+    public string Category = "";
+    public string Region = "";
     internal string[] Keys = Array.Empty<string>();
     internal HashSet<string>[] KeyBigrams = Array.Empty<HashSet<string>>();
     internal string[] Words = Array.Empty<string>();

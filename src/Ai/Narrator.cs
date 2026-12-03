@@ -50,6 +50,10 @@ public sealed class Narrator
         "Tu n'inventes rien qui ne soit pas visible ou donné. Pas d'emoji, pas de hashtag, pas de guillemets autour des phrases. " +
         "En français tu tutoies le spectateur et tu dis « GTA 6 ». En anglais tu dis \"GTA 6\".";
 
+    /// <summary>Lieux connus de Leonida (base), pour que la voix off cite les vrais noms des quartiers et monuments.</summary>
+    public static Func<string> PlaceHints { get; set; } = () => "";
+    static string Sys() { var h = PlaceHints(); return h.Length > 0 ? SystemPrompt + " Lieux connus de Leonida (noms exacts) : " + h + "." : SystemPrompt; }
+
     static string Key(VideoClip c, Vehicle v, string mode, IEnumerable<Lang> langs, MomentTimes t, string provider, string series)
     {
         var raw = string.Join("|", c.Path, v.Display, c.Region, c.Hint, c.HintFr, c.MapStart.ToString("0.0"), c.MapEnd.ToString("0.0"), mode,
@@ -157,7 +161,7 @@ public sealed class Narrator
 
         try
         {
-            var answer = await _ai.AskAsync(SystemPrompt, sb.ToString(), images, json: true, ct);
+            var answer = await _ai.AskAsync(Sys(), sb.ToString(), images, json: true, ct);
             var node = AiFactory.ParseJson(answer);
             var script = new ClipScript
             {
@@ -198,7 +202,7 @@ public sealed class Narrator
             var p = $"Vidéo YouTube : les {vehicles.Count} véhicules uniques de la région {region} dans GTA 6 ({string.Join(", ", vehicles.Select(v => v.Display))}).\n" +
                     $"Écris en {(lang == Lang.Fr ? "français" : "anglais")} : \"intro\" (dite sur la carte titre de 5 s, {MaxWords(lang, 4.5)} mots max, donne envie de regarder jusqu'au bout) " +
                     $"et \"outro\" (fin de 6 s, {MaxWords(lang, 5)} mots max, invite à s'abonner pour les autres régions de Leonida). JSON : {{\"intro\":\"…\",\"outro\":\"…\"}}";
-            var node = AiFactory.ParseJson(await _ai.AskAsync(SystemPrompt, p, Array.Empty<byte[]>(), true, ct));
+            var node = AiFactory.ParseJson(await _ai.AskAsync(Sys(), p, Array.Empty<byte[]>(), true, ct));
             return (Trim(node["intro"]?.GetValue<string>() ?? tx.SayIntro(region, vehicles.Count), MaxWords(lang, 4.5) + 3),
                     Trim(node["outro"]?.GetValue<string>() ?? tx.SayYouTubeOutro(), MaxWords(lang, 5) + 3));
         }

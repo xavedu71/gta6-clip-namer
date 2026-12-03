@@ -307,6 +307,40 @@ Check(KeyStore.FormatWarning(AiProvider.Gemini, "AIza Sy12")?.Contains("espaces"
     }
 }
 
+// ============================================================ base Leonida (9 catégories)
+{
+    var repoDir = new DirectoryInfo(AppContext.BaseDirectory);
+    while (repoDir != null && !File.Exists(Path.Combine(repoDir.FullName, "data", "leonida_catalog.json"))) repoDir = repoDir.Parent;
+    var catJson = File.ReadAllText(Path.Combine(repoDir!.FullName, "data", "leonida_catalog.json"));
+    var tmpUser = Path.Combine(Path.GetTempPath(), "leo-perso-" + Guid.NewGuid().ToString("N")[..6] + ".json");
+    var lc = LeonidaCatalog.Load(catJson, tmpUser, Path.Combine(Path.GetTempPath(), "absent.json"));
+    var st = lc.Stats();
+    Check(LeonidaCatalog.Categories.All(c => st[c] > 0) && st["vehicules"] >= 281, "base Leonida : 9 catégories remplies (" + string.Join(", ", st.Select(kv => $"{kv.Key} {kv.Value}")) + ")");
+    Check(lc.Items.All(e => e.Source.Length > 0 && e.TagFichier.Length > 0 && e.Id.Length > 0) && lc.Items.Select(e => e.Id).Distinct().Count() == lc.Items.Count, "chaque fiche a un identifiant unique, une source et un tag de fichier");
+    Check(lc.Search("skunk").Any(e => e.Categorie == "easter_eggs") && lc.Search("panthere", "animaux").Any(e => e.NomEn == "Leonida Panther"), "recherche instantanée (accents ignorés, filtre par catégorie)");
+    Check(lc.Find("Leonida Panthr", "animaux")?.NomEn == "Leonida Panther", "nom approché retrouvé");
+    var added = lc.Add(new CatalogEntry { Categorie = "easter_eggs", NomFr = "Requin à deux têtes", NomEn = "Two-Headed Shark", Region = "Leonida Keys" });
+    var reload = LeonidaCatalog.Load(catJson, tmpUser, Path.Combine(Path.GetTempPath(), "absent.json"));
+    Check(added.User && added.TagFichier == "EASTER EGG" && reload.Find("Two-Headed Shark") != null, "ajout perso gardé à part et rechargé");
+    var csv = Path.Combine(Path.GetTempPath(), "leo-" + Guid.NewGuid().ToString("N")[..6] + ".csv");
+    lc.ExportCsv(csv, "personnages");
+    var fresh = LeonidaCatalog.Load("{\"version\":\"x\",\"items\":[]}", Path.Combine(Path.GetTempPath(), "leo-p2-" + Guid.NewGuid().ToString("N")[..6] + ".json"), Path.Combine(Path.GetTempPath(), "absent.json"));
+    int imported = fresh.ImportCsv(csv);
+    Check(imported == st["personnages"] && fresh.Find("Dre'Quan Priest")?.Categorie == "personnages", $"export CSV puis import : {imported} fiches (apostrophes, accents, points-virgules conservés)");
+    Check(lc.MentionIn("RECORD: LEONIDA PANTHER studied")?.NomEn == "Leonida Panther" && lc.MentionIn("rien de spécial ici") == null, "nom d'animal lu à l'écran reconnu sans IA");
+    Check(lc.RareMention("Jason croise le Skunk Ape (Bigfoot) dans le marais") != null && lc.RareMention("trajet en voiture sur l'autoroute") == null, "bonus d'intérêt : élément rare cité dans la description");
+    Check(LeonidaCatalog.ToVehicle(lc.Find("Skunk Ape (Bigfoot)")!) is { Category: "easter_eggs", Region: "Grassrivers", Type: "EASTER EGG" }, "fiche vue comme véhicule pour le renommage ([EASTER EGG][GRASSRIVERS] …)");
+    Check(lc.PromptHints().Contains("Skunk Ape") && lc.PromptHints().Contains("Lucia Caminos"), "repères envoyés à l'IA (easter eggs, personnages, lieux)");
+    // reconnaissance à l'image (IA simulée) : élément connu, puis nouvel élément appris
+    var cands = lc.VisualCandidates(); int idxApe = cands.FindIndex(e => e.NomEn.StartsWith("Skunk Ape")) + 1;
+    var m1 = await CatalogVision.IdentifyAsync(new FakeAi($"{{\"index\":{idxApe},\"confidence\":0.9,\"why\":\"silhouette poilue dans le marais\"}}"), new byte[] { 1 }, lc, CancellationToken.None);
+    var m2 = await CatalogVision.IdentifyAsync(new FakeAi("{\"index\":0,\"new_name\":\"Golden Manatee Statue\",\"category\":\"monuments_lieux\",\"region\":\"Vice City\",\"confidence\":0.86,\"why\":\"statue dorée\"}"), new byte[] { 1 }, lc, CancellationToken.None);
+    var m3 = await CatalogVision.IdentifyAsync(new FakeAi("{\"index\":0,\"new_name\":\"Something\",\"category\":\"animaux\",\"confidence\":0.4}"), new byte[] { 1 }, lc, CancellationToken.None);
+    Check(m1.Entry?.NomEn == "Skunk Ape (Bigfoot)" && !m1.Learned && m2.Learned && m2.Entry?.Rarete == "à vérifier" && m2.Confidence < 0.8 && m3.Entry == null && lc.Find("Something") == null,
+          "IA : élément connu reconnu, nouvel élément appris « à vérifier », doute = rien d'appris");
+    foreach (var tf in new[] { tmpUser, csv }) try { File.Delete(tf); } catch { }
+}
+
 // ============================================================ fil conducteur : réponse de l'IA → texte
 Check(AutoAi.StoryText("easter egg / secret", "fragment de météorite sur le toit du phare") == "[easter egg / secret] fragment de météorite sur le toit du phare", "fil conducteur : type + phrase");
 {
@@ -469,6 +503,13 @@ static byte[] ExifJpeg(string date)
     app1.AddRange(System.Text.Encoding.ASCII.GetBytes("Exif")); app1.Add(0); app1.Add(0); app1.AddRange(tiff);
     var all = new List<byte> { 0xFF, 0xD8 }; all.AddRange(app1); all.AddRange(new byte[] { 0xFF, 0xD9 });
     return all.ToArray();
+}
+
+sealed class FakeAi : IVisionAi
+{
+    readonly string _answer; public FakeAi(string answer) => _answer = answer;
+    public string Name => "IA de test"; public int MaxRetries { get; set; }
+    public Task<string> AskAsync(string system, string prompt, IReadOnlyList<byte[]> jpegs, bool json, CancellationToken ct) => Task.FromResult(_answer);
 }
 
 sealed class FakeHandler : HttpMessageHandler

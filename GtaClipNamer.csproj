@@ -34,6 +34,7 @@
   <ItemGroup>
     <Compile Remove="tests/**" />
     <EmbeddedResource Include="data/vehicules.csv" LogicalName="vehicules.csv" />
+    <EmbeddedResource Include="data/leonida_catalog.json" LogicalName="leonida_catalog.json" />
     <EmbeddedResource Include="assets/app.ico" LogicalName="assets.app.ico" />
     <EmbeddedResource Include="assets/accueil.jpg" LogicalName="assets.accueil.jpg" />
     <EmbeddedResource Include="assets/logo-neon.jpg" LogicalName="assets.logo-neon.jpg" />

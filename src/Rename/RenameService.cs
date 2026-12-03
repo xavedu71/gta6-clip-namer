@@ -114,7 +114,9 @@ public sealed class RenameService
     /// <summary>[Set DEMOLITION DERBY][SEDAN] Willard Thirsty Grouse — tout en anglais (sans extension).</summary>
     public static string BaseName(Vehicle v)
     {
-        var name = $"[Set {v.Set.ToUpperInvariant()}][{v.TypeEn.ToUpperInvariant()}] {v.Display}";
+        var name = v.Category.Length > 0
+            ? $"[{v.TypeEn.ToUpperInvariant()}]" + (v.Region.Length > 0 ? $"[{v.Region.ToUpperInvariant()}]" : "") + $" {v.Display}"   // base Leonida : « [EASTER EGG][GRASSRIVERS] Skunk Ape »
+            : $"[Set {v.Set.ToUpperInvariant()}][{v.TypeEn.ToUpperInvariant()}] {v.Display}";
         foreach (var ch in System.IO.Path.GetInvalidFileNameChars()) name = name.Replace(ch, '-');
         return Regex.Replace(name, @"\s+", " ").Trim();
     }
@@ -190,6 +192,7 @@ public sealed class RenameService
                         item.Vehicle = res.Vehicle; item.Sure = res.Sure; item.Suggestions = res.Suggestions;
                         if (res.Preview != null) { item.PreviewFile = SavePreview(item, res.Preview); res.Preview.Dispose(); }
                         if (item.IsImage) await ImageExtrasAsync(item, ai, tok);
+                        else if (item.Vehicle == null && item.PreviewFile.Length > 0) await CatalogExtrasAsync(item, ai, item.PreviewFile, tok);   // clip sans véhicule : easter egg, animal, lieu… ?
                         item.Status = item.Vehicle == null ? "Non trouvé" : item.Sure ? "Trouvé" : "À vérifier";
                         item.Checked = item.Vehicle != null && item.Sure;
                     }
@@ -228,6 +231,7 @@ public sealed class RenameService
             catch (OperationCanceledException) { throw; }
             catch (Exception ex) { item.Detail = (item.Detail.Length > 0 ? item.Detail + " · " : "") + "IA : " + ex.Message.Split('\n')[0]; }
         }
+        await CatalogExtrasAsync(item, ai, item.Path, ct);
         if (item.Vehicle == null || !item.Sure)
         {
             var clip = ThumbnailNaming.NearestClip(item.CapturedUtc,
@@ -240,6 +244,34 @@ public sealed class RenameService
                 item.Detail = $"Associée au clip {System.IO.Path.GetFileName(clip.Path)} (écart {gap.TotalSeconds:0} s).";
             }
         }
+    }
+
+    /// <summary>
+    /// Ni véhicule ni clip associé : l'IA cherche dans la base Leonida (easter egg, animal rare, lieu, personnage, collectible…).
+    /// Un élément nouveau vu avec assurance est appris (ajouté à la base perso, « à vérifier »).
+    /// </summary>
+    async Task CatalogExtrasAsync(RenameItem item, IVisionAi? ai, string imagePath, CancellationToken ct)
+    {
+        var cat = LeonidaCatalog.Current;
+        if (item.Vehicle != null || cat == null) return;
+        // nom d'un animal, d'un lieu, d'un collectible… écrit à l'écran : pas besoin de l'IA
+        if (cat.MentionIn(item.OcrText) is CatalogEntry seen)
+        {
+            item.Vehicle = LeonidaCatalog.ToVehicle(seen); item.Sure = true;
+            item.Detail = $"Lu à l'écran : {seen.NomEn} ({LeonidaCatalog.CategoryNames[seen.Categorie]})";
+            return;
+        }
+        if (ai == null || !_settings().ThumbVisualAi || !File.Exists(imagePath)) return;
+        try
+        {
+            var m = await CatalogVision.IdentifyAsync(ai, JpegForAi(imagePath, 1280), cat, ct);
+            if (m.Entry == null) return;
+            item.Vehicle = LeonidaCatalog.ToVehicle(m.Entry);
+            item.Sure = m.Confidence >= 0.8;
+            item.Detail = $"{(m.Learned ? "Nouvel élément appris" : "Reconnu dans la base Leonida")} par {ai.Name} ({m.Confidence:P0}) : {m.Why}";
+        }
+        catch (OperationCanceledException) { throw; }
+        catch (Exception ex) { item.Detail = (item.Detail.Length > 0 ? item.Detail + " · " : "") + "IA (base Leonida) : " + ex.Message.Split('\n')[0]; }
     }
 
     /// <summary>Le moteur vidéo de Windows ne lit pas le MKV (format d'OBS par défaut) : copie rapide en MP4 temporaire.</summary>

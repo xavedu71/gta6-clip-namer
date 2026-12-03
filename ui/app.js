@@ -692,7 +692,7 @@ async function loadSettings() {
     if (el.dataset.ph && d.defaults[el.dataset.ph]) el.placeholder = d.defaults[el.dataset.ph];
     if (el.type === 'range') el.nextElementSibling.textContent = Math.round(el.value * 100) + ' %';
   });
-  showKeys(d.keys); cloudState();
+  showKeys(d.keys); cloudState(); catStats(); catSearch();
   $('#sEncoder').textContent = d.engine.encoderLabel ? `Encodeur détecté : ${d.engine.encoderLabel} (${d.engine.encoder}).` : (d.engine.ffmpeg ? 'Encodeur choisi au premier montage.' : 'Moteur vidéo pas encore installé (proposé au premier montage).');
   $('#sDbInfo').textContent = `La base contient ${S.vehicles.length} véhicules (vehicules.csv à côté du programme).`;
   applyObs(d.obs);
@@ -805,6 +805,59 @@ $('#sCloudAi').onclick = async () => {
     toast('✨ IA intégrée activée', 'ok');
   } catch (e) { cloudLed({ ok: false, deployed: true, active: false, text: e.message }); }
   finally { btn.classList.remove('disabled'); }
+};
+// ===================================================================== base Leonida (Réglages)
+const CAT = { filter: '', names: {} };
+async function catStats() {
+  try {
+    const st = await send('catalog.stats');
+    CAT.names = st.names;
+    $('#catInfo').textContent = `— ${st.total} éléments · version ${st.version}${st.user ? ` · ${st.user} ajouté(s) par toi ou l'IA` : ''}`;
+    $('#catChips').innerHTML = `<button data-c="" class="${CAT.filter ? '' : 'on'}">Tout<b>${st.total}</b></button>` +
+      Object.entries(st.counts).map(([c, n]) => `<button data-c="${c}" class="${CAT.filter === c ? 'on' : ''}">${esc(st.names[c] || c)}<b>${n}</b></button>`).join('');
+    $$('#catChips button').forEach(b => (b.onclick = () => { CAT.filter = b.dataset.c; catStats(); catSearch(); }));
+  } catch {}
+}
+const catSearch = debounce(async () => {
+  try {
+    const list = await send('catalog.search', { q: $('#catSearch').value, cat: CAT.filter });
+    $('#catList').innerHTML = list.length ? list.map(e => `<div class="cat-row">
+        <span class="cat-tag" title="${esc(CAT.names[e.categorie] || e.categorie)}">${esc(e.tagFichier)}</span>
+        <div><b>${esc(e.nomFr)}</b>${e.nomEn !== e.nomFr ? ` <span class="sub">(${esc(e.nomEn)})</span>` : ''}<div class="sub">${esc([e.region, e.sousZone, e.indiceFr].filter(Boolean).join(' · '))}</div></div>
+        <span class="row"><span class="rar ${e.rarete === 'à vérifier' ? 'chk' : ''}">${esc(e.rarete || '')}</span>${e.user ? `<button data-id="${esc(e.id)}" title="Supprimer">✕</button>` : ''}</span></div>`).join('')
+      : '<div class="cat-empty">Rien trouvé.</div>';
+    $$('#catList button[data-id]').forEach(b => (b.onclick = async () => { await quiet(send('catalog.remove', { id: b.dataset.id })); catStats(); catSearch(); }));
+  } catch {}
+}, 140);
+$('#catSearch').addEventListener('input', catSearch);
+$('#catAdd').onclick = () => {
+  const cats = Object.entries(CAT.names);
+  const m = openModal(`<div class="mhead"><h2 class="gta-title">Ajouter à la base Leonida</h2></div>
+    <div class="form">
+      <label>Catégorie</label><select class="glass-select" id="caCat">${cats.map(([c, n]) => `<option value="${c}" ${c === (CAT.filter || 'easter_eggs') ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>
+      <label>Nom (français)</label><input type="text" id="caFr" placeholder="ex. Requin à deux têtes">
+      <label>Nom (anglais, comme dans le jeu)</label><input type="text" id="caEn" placeholder="ex. Two-Headed Shark">
+      <label>Région</label><select class="glass-select" id="caReg"><option value="">—</option>${['Vice City', 'Leonida Keys', 'Grassrivers', 'Port Gellhorn', 'Ambrosia', 'Mount Kalaga National Park'].map(r => `<option>${r}</option>`).join('')}</select>
+      <label>Lieu précis</label><input type="text" id="caZone" placeholder="ex. sous le pont de Key Lento">
+      <label>Rareté</label><select class="glass-select" id="caRar"><option>commun</option><option>rare</option><option>unique</option><option>secret</option></select>
+      <label>Mots-clés visuels</label><input type="text" id="caMots" placeholder="séparés par des virgules">
+      <label>Indice</label><input type="text" id="caInd" placeholder="ce qu'on voit / comment le trouver">
+    </div>
+    <div class="mfoot"><button class="pill glass-pill" data-close>Annuler</button><button class="pill primary" id="caOk">Ajouter</button></div>`);
+  $('#caOk', m).onclick = async () => {
+    try {
+      const e = await api('catalog.add', { categorie: $('#caCat', m).value, nomFr: $('#caFr', m).value, nomEn: $('#caEn', m).value, region: $('#caReg', m).value, sousZone: $('#caZone', m).value, rarete: $('#caRar', m).value, mots: $('#caMots', m).value, indiceFr: $('#caInd', m).value });
+      closeModal(); toast(`Ajouté : ${e.nomFr} (${e.tagFichier})`, 'ok'); catStats(); catSearch();
+    } catch {}
+  };
+};
+$('#catUpdate').onclick = async () => {
+  try { const r = await api('catalog.update'); toast(r.updated ? `Base mise à jour : version ${r.version} (${r.count} éléments).` : `Base déjà à jour (version ${r.version}).`, 'ok'); catStats(); catSearch(); } catch {}
+};
+$('#catExport').onclick = async () => { try { const r = await api('catalog.export', { cat: CAT.filter }); toast('Exportée : ' + r.file, 'ok'); } catch {} };
+$('#catImport').onclick = async () => {
+  const f = await pickFiles('csv', false); if (!f.length) return;
+  try { const r = await api('catalog.import', { path: f[0] }); toast(`${r.added} élément(s) importé(s).`, 'ok'); catStats(); catSearch(); } catch {}
 };
 $('#sDbOpen').onclick = () => quiet(send('db.open'));
 $('#sDbReload').onclick = async () => { const r = await quiet(api('db.reload')); if (r) toast(`Base rechargée : ${r.count} véhicules.`, 'ok'); };

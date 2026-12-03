@@ -477,6 +477,20 @@
             <div class="row"><button class="pill glass-pill" id="sDbOpen">Ouvrir vehicules.csv</button><button class="pill glass-pill" id="sDbReload">Recharger la base</button></div>
             <div class="row"><button class="pill glass-pill" id="sUpdate">Rechercher une mise à jour</button><span class="muted small" id="sUpdateInfo"></span></div>
           </article>
+
+          <article class="card glass catalog-card">
+            <h3 class="gta-title">Base Leonida <span class="muted small" id="catInfo"></span></h3>
+            <div class="cat-chips" id="catChips"></div>
+            <div class="row"><input type="search" id="catSearch" placeholder="Rechercher : véhicule, easter egg, animal, lieu, personnage, arme, radio…" class="grow"></div>
+            <div class="cat-list" id="catList"></div>
+            <div class="row">
+              <button class="pill primary" id="catAdd">＋ Ajouter un élément</button>
+              <button class="pill glass-pill" id="catUpdate">⟳ Mettre à jour depuis GitHub</button>
+              <button class="pill glass-pill" id="catExport">⤓ Exporter CSV</button>
+              <button class="pill glass-pill" id="catImport">⤒ Importer CSV</button>
+            </div>
+            <p class="muted small">Les nouveaux éléments reconnus par l'IA s'ajoutent tout seuls (« à vérifier »). Tes ajouts sont gardés à part : une mise à jour ne les efface jamais.</p>
+          </article>
         </div>
         <div class="settings-foot glass">
           <span class="muted small" id="sDirty"></span>

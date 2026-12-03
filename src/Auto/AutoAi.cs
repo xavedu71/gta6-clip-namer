@@ -19,7 +19,15 @@ public static class AutoAi
         "jamais deux fois la même formule, et chaque phrase colle à ce qu'on voit à l'écran au moment où elle est dite. " +
         "Tu n'inventes rien qui ne soit pas visible. Pas d'emoji ni de hashtag dans la voix off. En français tu tutoies le spectateur.";
 
-    static string Sys(string game) => SystemPrompt.Replace("{GAME}", game);
+    /// <summary>Repères connus de la base Leonida (easter eggs, lieux, personnages…), branchés au démarrage.</summary>
+    public static Func<string> LeonidaHints { get; set; } = () => "";
+    /// <summary>Renvoie le nom de l'élément rare cité dans une description (null sinon) : branché sur la base Leonida.</summary>
+    public static Func<string, string?>? RareBoost { get; set; }
+    static string Sys(string game)
+    {
+        var h = LeonidaHints();
+        return SystemPrompt.Replace("{GAME}", game) + (h.Length > 0 ? " Repères connus du jeu (utilise ces noms exacts si tu les reconnais) : " + h + "." : "");
+    }
     static string T(double s) => TimeSpan.FromSeconds(Math.Max(0, s)).ToString(s >= 3600 ? @"h\:mm\:ss" : @"m\:ss");
 
     /// <summary>Type de fil conducteur reconnu sur un lot de rushs / clips.</summary>
@@ -158,6 +166,8 @@ public static class AutoAi
                     if (it?["key"]?.ToString() == "true" || it?["key"]?.ToString() == "True") s.Key = true;
                     s.DescEn = it?["en"]?.ToString() ?? s.DescEn;
                     s.DescFr = it?["fr"]?.ToString() ?? s.DescFr;
+                    // élément rare de la base Leonida reconnu (easter egg, animal unique, collectible) : bonus d'intérêt
+                    if (RareBoost?.Invoke(s.DescEn + " " + s.DescFr) is string rare && s.AiInterest is double ai0) { s.AiInterest = Math.Min(10, ai0 + 2); if (!s.DescFr.Contains(rare, StringComparison.OrdinalIgnoreCase)) s.DescFr += " (" + rare + ")"; }
                     if (s.Class == SegClass.Travel && s.AiInterest >= 6) s.Class = SegClass.Calm;   // l'IA trouve ce trajet intéressant
                 }
             }
