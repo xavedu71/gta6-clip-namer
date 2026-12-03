@@ -561,7 +561,10 @@ function render(ctx, W, H, opts = {}) {
     // flèche : à gauche du sujet (au-dessus en 9:16) ; cercle : sur le haut du sujet (visage, détail)
     const circ = M.mark === 'cercle';
     const mx = sub ? (circ ? sub.cx - (fmt === 'short' ? 0 : sub.w * 0.08) : fmt === 'short' ? sub.cx : sub.cx - sub.w * 0.5) : W * 0.5;
-    const my = sub ? (circ ? sub.cy - sub.h * 0.22 : fmt === 'short' ? sub.cy - sub.h * 0.5 : sub.cy - sub.h * 0.08) : H * 0.5;
+    let my = sub ? (circ ? sub.cy - sub.h * 0.22 : fmt === 'short' ? sub.cy - sub.h * 0.5 : sub.cy - sub.h * 0.08) : H * 0.5;
+    // flèche en 16:9 : jamais sur le texte, elle passe sous le bloc de titre
+    const tbx = ctx.__hit.l2 || ctx.__hit.l1;
+    if (!circ && fmt !== 'short' && tbx && mx < tbx.x + tbx.w + 40 * U) my = Math.max(my, tbx.y + tbx.h + 70 * U);
     const col = M.c2 && !t.panels ? M.c2 : '#ff2a2a';
     placed(ctx, 'mark', mx, my, W, H, M.mark === 'fleche' && fmt === 'short' ? Math.PI / 2 : 0,
       sprite(['mark', M.mark, U.toFixed(3), col].join('|'), U, g => (M.mark === 'cercle' ? focusCircle(g, U, col) : arrow3d(g, U, col))));
@@ -844,7 +847,7 @@ $('#mCtr').onclick = async () => {
     $$('[data-copy]', m).forEach(b => (b.onclick = () => { navigator.clipboard?.writeText(lastCombos[+b.dataset.copy].title); toast('Titre copié', 'mini'); }));
     $('#ctrAB', m).onclick = () => { closeModal(); exportAB(lastCombos); };
   } catch {}
-  finally { btn.disabled = false; btn.textContent = '🎯 CTR-Optimizer'; }
+  finally { btn.disabled = false; btn.textContent = '🎯 CTR'; }
 };
 function applyComboQuiet(c) {
   const words = (c.text || '').split(/\s+/).filter(Boolean), cut = words.length > 2 ? Math.ceil(words.length / 2) : 1;

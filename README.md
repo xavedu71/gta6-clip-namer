@@ -48,6 +48,9 @@ Rien d'autre à installer (.NET inclus, interface affichée par Microsoft Edge W
 - **Musique libre de droits intégrée** (Openverse : CC0, domaine public, CC BY) avec crédit ajouté tout seul aux descriptions.
 - **Mises à jour automatiques** : le logiciel te prévient dès qu'une nouvelle version sort (fenêtre au lancement et, en option, notification Windows au démarrage du PC) et l'installe en un clic.
 - Vidéos au look **Leonida** : couleurs Vice City, polices Bebas Neue / Barlow.
+- **🚀 Production complète IA** : rushs → analyse → vidéo YouTube + Shorts → 3 meilleures images → miniatures CTR A/B (16:9 et 9:16).
+- **Base Leonida** (`data/leonida_catalog.json`, 9 catégories, 746 fiches avec leur source ; régénérée par `tools/build_catalog.py`).
+- **IA intégrée sans clé** : relais Cloudflare (`cloudflare-worker/`, guide `DEPLOY.md`) ; adresse lue dans `relay.json` sur GitHub.
 - **Mini-Maker (miniatures)** : détourage automatique hors ligne d'une image GTA 6 (modèle ISNet via ONNX Runtime), retouche gomme / restaurer, miniatures YouTube 16:9 et Shorts 9:16 dans 6 styles « GTA 6 », idées de titres par l'IA, export JPEG < 2 Mo.
 
 ## Compiler soi-même (optionnel)
