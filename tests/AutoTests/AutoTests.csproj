@@ -17,5 +17,8 @@
     <Compile Include="../../src/Auto/AutoCommands.cs" />
     <Compile Include="../../src/Auto/AutoAi.cs" />
     <Compile Include="../../src/Video/MusicLibrary.cs" />
+    <Compile Include="../../src/Sources/MediaSources.cs" />
+    <Compile Include="../../src/Sources/MediaNaming.cs" />
+    <Compile Include="../../src/Sources/VisualMatcher.cs" />
   </ItemGroup>
 </Project>

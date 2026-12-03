@@ -81,6 +81,8 @@ public sealed class Rush
     public List<RushSeg> Segs { get; set; } = new();
     /// <summary>Ce que le joueur fait dans ce rush (ex. « easter egg : fragment de météorite + arme unique ») : guide le choix des moments.</summary>
     public string Goal { get; set; } = "";
+    /// <summary>Fil conducteur trouvé par l'IA sur tout le lot (ex. « chasse aux véhicules du set Demolition Derby ») et le rôle de ce rush dedans.</summary>
+    public string Story { get; set; } = "";
     /// <summary>Moments où le jeu affiche un texte (secondes, texte).</summary>
     public List<GameEvent> GameEvents { get; set; } = new();
     /// <summary>Mouvement et volume toutes les 0,5 s (pour couper au bon moment).</summary>

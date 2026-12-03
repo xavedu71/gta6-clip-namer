@@ -79,6 +79,26 @@ public sealed class VideoSettings
     /// <summary>Crédits des musiques libres téléchargées (ajoutés aux descriptions).</summary>
     public Dictionary<string, string> MusicCredits { get; set; } = new();
 
+    // Image : « Sublimer l'image » et encodeur (auto = carte graphique si possible)
+    public EnhanceSettings Enhance { get; set; } = new();
+    public string Encoder { get; set; } = "auto";
+
+    // Sources & automatisation (OBS sur PC, clé USB PS5)
+    public string ObsVideoDir { get; set; } = "";
+    public string ObsShotDir { get; set; } = "";
+    public bool WatchObs { get; set; }
+    public bool AutoRenameObs { get; set; } = true;
+    public bool WatchPs5Usb { get; set; } = true;
+
+    // Captures « miniature »
+    public string ThumbSuffix { get; set; } = "[MINIATURE]";
+    public string ThumbDir { get; set; } = "";
+    /// <summary>Reconnaître le véhicule d'une capture par l'image (IA) quand aucun texte du jeu n'est lisible.</summary>
+    public bool ThumbVisualAi { get; set; } = true;
+
+    // Interface
+    public string Theme { get; set; } = "sunset";
+
     /// <summary>Langues à produire (une vidéo par langue).</summary>
     [JsonIgnore]
     public List<(Lang lang, bool voice)> Outputs
@@ -167,6 +187,18 @@ public static class Regions
 }
 
 /// <summary>Pseudos affichés en fin de vidéo, avec leur icône.</summary>
+/// <summary>« Sublimer l'image » : netteté et couleurs des images du jeu dans les montages.</summary>
+public sealed class EnhanceSettings
+{
+    public bool On { get; set; } = true;
+    /// <summary>Netteté (0 à 1) ; 0,45 = réglage conseillé.</summary>
+    public double Sharpen { get; set; } = 0.45;
+    /// <summary>Intensité des couleurs (0 à 1,5) ; 1 = contraste 1,06, luminosité +0,015, saturation 1,14.</summary>
+    public double Color { get; set; } = 1.0;
+    /// <summary>Courbe tonale douce (débouche les ombres).</summary>
+    public bool SoftCurve { get; set; } = true;
+}
+
 public sealed record Socials(string YouTube, string TikTok, string YouTubeLogo = "", string TikTokLogo = "")
 {
     public bool Any => YouTube.Length > 0 || TikTok.Length > 0;

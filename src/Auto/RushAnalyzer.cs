@@ -13,44 +13,125 @@ public static class RushAnalyzer
 {
     public const int W = 96, H = 54;
 
-    /// <summary>Mesure le rush (2 passes ffmpeg : images couleur 2/s, son).</summary>
-    public static async Task<RushFeatures> MeasureAsync(Ffmpeg ff, Rush r, IProgress<double>? progress, CancellationToken ct)
+    /// <summary>Durée d'une fenêtre d'analyse (12 minutes) : la mémoire reste constante même pour un rush de 3 heures.</summary>
+    public const double ChunkSeconds = 720;
+
+    /// <summary>Fenêtres successives [début, durée] couvrant tout le rush.</summary>
+    public static List<(double start, double length)> Chunks(double duration, double chunk = ChunkSeconds)
+    {
+        var res = new List<(double, double)>();
+        if (duration <= 0) return res;
+        chunk = Math.Max(1, chunk);
+        int n = (int)Math.Ceiling(duration / chunk - 1e-9);
+        for (int i = 0; i < n; i++)
+        {
+            double st = i * chunk;
+            res.Add((st, Math.Min(chunk, duration - st)));
+        }
+        // dernière fenêtre minuscule : on la colle à la précédente
+        if (res.Count > 1 && res[^1].Item2 < 5)
+        {
+            var last = res[^1]; res.RemoveAt(res.Count - 1);
+            res[^1] = (res[^1].Item1, res[^1].Item2 + last.Item2);
+        }
+        return res;
+    }
+
+    /// <summary>Nombre de mesures attendues pour une fenêtre (une toutes les step secondes).</summary>
+    public static int Expected(double length, double step) => Math.Max(0, (int)Math.Round(length / step));
+
+    /// <summary>
+    /// Mesure le rush fenêtre par fenêtre (12 min) : petites images couleur 2/s lues au fil de l'eau (jamais tout le rush en mémoire)
+    /// puis le son de la même fenêtre. Progression détaillée par fenêtre.
+    /// </summary>
+    public static async Task<RushFeatures> MeasureAsync(Ffmpeg ff, Rush r, IProgress<double>? progress, CancellationToken ct, IProgress<string>? stage = null, double chunkSeconds = ChunkSeconds)
     {
         var f = new RushFeatures();
-        progress?.Report(0.05);
-        var rgb = await ff.RgbFramesAsync(r.Path, W, H, 1 / f.Step, ct);
-        AddFrames(f, rgb);
-        progress?.Report(0.6);
-        int n = f.Count;
-        f.Loud.AddRange(r.HasAudio ? await LoudnessAsync(ff, r.Path, f.Step, ct) : Enumerable.Repeat(-90.0, n));
-        while (f.Loud.Count < n) f.Loud.Add(f.Loud.Count > 0 ? f.Loud[^1] : -90);
-        if (f.Loud.Count > n) f.Loud.RemoveRange(n, f.Loud.Count - n);
+        var acc = new FrameAccumulator(f);
+        var chunks = Chunks(r.Duration > 0 ? r.Duration : await ff.MediaDurationAsync(r.Path, ct), chunkSeconds);
+        progress?.Report(0.01);
+        for (int k = 0; k < chunks.Count; k++)
+        {
+            ct.ThrowIfCancellationRequested();
+            var (st, len) = chunks[k];
+            int want = Expected(len, f.Step);
+            stage?.Report($"Fenêtre {k + 1}/{chunks.Count} ({Timeline.Stamp(st)} → {Timeline.Stamp(st + len)}) : image");
+            int before = f.Count;
+            await ff.StreamRawAsync(FfmpegCommands.RgbFramesWindow(r.Path, st, len, W, H, 1 / f.Step), W * H * 3, frame =>
+            {
+                if (f.Count - before < want) acc.Add(frame);
+            }, ct);
+            acc.PadTo(before + want);   // garde l'alignement temps ↔ mesures d'une fenêtre à l'autre
+            progress?.Report((k + 0.7) / chunks.Count);
+            stage?.Report($"Fenêtre {k + 1}/{chunks.Count} : son");
+            var loud = r.HasAudio ? await LoudnessWindowAsync(ff, r.Path, st, len, f.Step, ct) : new List<double>();
+            for (int i = 0; i < want; i++) f.Loud.Add(i < loud.Count ? loud[i] : (loud.Count > 0 ? loud[^1] : -90));
+            progress?.Report((k + 1.0) / chunks.Count);
+            GC.Collect(0, GCCollectionMode.Optimized, false);   // libère la fenêtre précédente
+        }
         progress?.Report(1);
         return f;
     }
 
-    /// <summary>Lumière, mouvement et couleurs de la carte de chaque petite image.</summary>
-    public static void AddFrames(RushFeatures f, byte[] rgb)
+    /// <summary>Ajoute les mesures image par image en gardant seulement l'image précédente (mouvement).</summary>
+    public sealed class FrameAccumulator
     {
-        int frame = W * H * 3, n = rgb.Length / frame;
-        double[]? prev = null;
-        for (int i = 0; i < n; i++)
+        readonly RushFeatures _f;
+        double[]? _prev;
+        public FrameAccumulator(RushFeatures f) => _f = f;
+
+        public void Add(ReadOnlySpan<byte> frame)
         {
-            var span = rgb.AsSpan(i * frame, frame);
             var gray = new double[W * H];
             double sum = 0;
             for (int p = 0; p < W * H; p++)
             {
-                double y = (0.299 * span[p * 3] + 0.587 * span[p * 3 + 1] + 0.114 * span[p * 3 + 2]) / 255.0;
+                double y = (0.299 * frame[p * 3] + 0.587 * frame[p * 3 + 1] + 0.114 * frame[p * 3 + 2]) / 255.0;
                 gray[p] = y; sum += y;
             }
-            f.Luma.Add(sum / (W * H));
+            _f.Luma.Add(sum / (W * H));
             double d = 0;
-            if (prev != null) { for (int p = 0; p < gray.Length; p++) d += Math.Abs(gray[p] - prev[p]); d /= gray.Length; }
-            f.Motion.Add(d);
-            f.MapShare.Add(SegmentDetector.MapColorShare(span, W, H));
-            prev = gray;
+            if (_prev != null) { for (int p = 0; p < gray.Length; p++) d += Math.Abs(gray[p] - _prev[p]); d /= gray.Length; }
+            _f.Motion.Add(d);
+            _f.MapShare.Add(SegmentDetector.MapColorShare(frame, W, H));
+            _prev = gray;
         }
+
+        /// <summary>Complète une fenêtre trop courte (fin de fichier, image manquante) en répétant la dernière mesure.</summary>
+        public void PadTo(int count)
+        {
+            while (_f.Luma.Count < count)
+            {
+                _f.Luma.Add(_f.Luma.Count > 0 ? _f.Luma[^1] : 0);
+                _f.Motion.Add(0);
+                _f.MapShare.Add(_f.MapShare.Count > 0 ? _f.MapShare[^1] : 0);
+            }
+        }
+    }
+
+    /// <summary>Lumière, mouvement et couleurs de la carte de chaque petite image (tout un bloc d'images).</summary>
+    public static void AddFrames(RushFeatures f, byte[] rgb)
+    {
+        int frame = W * H * 3, n = rgb.Length / frame;
+        var acc = new FrameAccumulator(f);
+        for (int i = 0; i < n; i++) acc.Add(rgb.AsSpan(i * frame, frame));
+    }
+
+    static async Task<List<double>> LoudnessWindowAsync(Ffmpeg ff, string file, double start, double len, double step, CancellationToken ct)
+        => ParseLoudness(await ff.LinesAsync(FfmpegCommands.LoudnessWindow(file, start, len, step), ct));
+
+    /// <summary>Valeurs RMS lues dans la sortie d'astats.</summary>
+    public static List<double> ParseLoudness(IEnumerable<string> lines)
+    {
+        var list = new List<double>();
+        foreach (var line in lines)
+        {
+            int i = line.IndexOf("RMS_level=", StringComparison.Ordinal);
+            if (i < 0) continue;
+            var v = line[(i + 10)..].Trim();
+            list.Add(double.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out var db) && !double.IsInfinity(db) ? Math.Max(-90, db) : -90);
+        }
+        return list;
     }
 
     /// <summary>Volume (dB RMS) par tranche de step secondes.</summary>

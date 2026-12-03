@@ -33,13 +33,66 @@ public sealed class AutoBuilder
     }
 
     // ================================================================== analyse
-    public async Task AnalyzeAsync(Rush r, IProgress<(double p, string label)>? progress, CancellationToken ct)
+    public Task AnalyzeAsync(Rush r, IProgress<(double p, string label)>? progress, CancellationToken ct)
+        => AnalyzeBatchAsync(new[] { r }, progress, ct);
+
+    /// <summary>
+    /// Analyse un lot de rushs : mesures et textes du jeu pour chacun, puis l'IA trouve le fil conducteur GLOBAL du lot,
+    /// puis juge et décrit les passages de chaque rush à la lumière de ce fil, et choisit les moments.
+    /// </summary>
+    public async Task AnalyzeBatchAsync(IList<Rush> rushes, IProgress<(double p, string label)>? progress, CancellationToken ct)
+    {
+        int n = Math.Max(1, rushes.Count);
+        for (int i = 0; i < rushes.Count; i++)
+        {
+            int k = i;
+            await MeasureRushAsync(rushes[i], new Progress<(double p, string label)>(x => progress?.Report(((k + x.p) / n * 0.5, Prefix(rushes, k) + x.label))), ct);
+        }
+        if (Ai != null)
+        {
+            try
+            {
+                progress?.Report((0.5, $"{Ai.Name} cherche le fil conducteur du lot…"));
+                var thread = await AutoAi.StoryAsync(Ai, _ff, rushes, _as.Game, ct);
+                if (thread.Length > 0) progress?.Report((0.53, "Fil conducteur : " + thread));
+            }
+            catch (OperationCanceledException) { throw; }
+            catch (Exception ex) { Warning = "Fil conducteur non trouvé : " + ex.Message; }
+        }
+        for (int i = 0; i < rushes.Count; i++)
+        {
+            int k = i; var r = rushes[i];
+            if (Ai != null)
+            {
+                try
+                {
+                    await AutoAi.AnnotateAsync(Ai, _ff, r, _as.Game,
+                        new Progress<double>(x => progress?.Report((0.55 + (k + x) / n * 0.43, Prefix(rushes, k) + $"{Ai.Name} regarde le rush…"))), ct);
+                }
+                catch (OperationCanceledException) { throw; }
+                catch (Exception ex) { Warning = "IA indisponible, choix automatique sans elle : " + ex.Message; }
+            }
+            RushAnalyzer.ChooseForYouTube(r, _as.YouTubeMinutes * 60);
+            r.Analyzed = true;
+            int keys = r.Segs.Count(s => s.Key), trips = r.Segs.Count(s => s.Class == SegClass.Travel);
+            r.Status = $"{r.Segs.Count} passages · {keys} moment(s) clé(s) · {trips} trajet(s) · {r.Segs.Count(s => s.Keep)} gardés ({Timeline.Stamp(r.KeptSeconds)})";
+        }
+        progress?.Report((1, "Analyse terminée."));
+    }
+
+    static string Prefix(IList<Rush> rushes, int k) => rushes.Count > 1 ? $"[{k + 1}/{rushes.Count}] " : "";
+
+    /// <summary>Mesures (image, son, textes du jeu) et découpage en passages d'un rush, sans IA.</summary>
+    async Task MeasureRushAsync(Rush r, IProgress<(double p, string label)>? progress, CancellationToken ct)
     {
         progress?.Report((0, "Lecture du rush…"));
         var c = r.AsClip();
         await _ff.ProbeAsync(c, ct);
         r.Duration = c.Duration; r.Width = c.Width; r.Height = c.Height; r.Fps = c.Fps; r.HasAudio = c.HasAudio;
-        var f = await RushAnalyzer.MeasureAsync(_ff, r, new Progress<double>(x => progress?.Report((x * 0.3, "Mesure de l'image et du son…"))), ct);
+        double mp = 0; string ml = "Mesure de l'image et du son…";
+        var f = await RushAnalyzer.MeasureAsync(_ff, r,
+            new Progress<double>(x => { mp = x; progress?.Report((x * 0.6, ml)); }), ct,
+            new Progress<string>(l => { ml = "Mesure — " + l; progress?.Report((mp * 0.6, ml)); }));
         r.MotionTrack = f.Motion.Select(x => (float)x).ToList();
         r.LoudTrack = f.Loud.Select(x => (float)x).ToList();
         r.Segs = RushAnalyzer.Segment(f, r.Duration);
@@ -49,29 +102,15 @@ public sealed class AutoBuilder
             try
             {
                 double step = r.Duration > 1200 ? 2.0 : 1.0;
-                var frames = await Ocr(r.Path, step, new Progress<double>(x => progress?.Report((0.3 + x * 0.25, "Lecture des textes du jeu…"))), ct);
+                var frames = await Ocr(r.Path, step, new Progress<double>(x => progress?.Report((0.6 + x * 0.4, "Lecture des textes du jeu…"))), ct);
                 r.GameEvents = RushAnalyzer.Events(frames, r.Goal);
             }
             catch (OperationCanceledException) { throw; }
             catch (Exception ex) { Warning = "Lecture des textes impossible : " + ex.Message; }
         }
         RushAnalyzer.Enrich(r);
-        r.AiDone = false; r.Edits.Clear();
-        if (Ai != null)
-        {
-            try
-            {
-                progress?.Report((0.55, $"{Ai.Name} regarde le rush…"));
-                await AutoAi.AnnotateAsync(Ai, _ff, r, _as.Game, new Progress<double>(x => progress?.Report((0.55 + x * 0.42, $"{Ai.Name} regarde le rush…"))), ct);
-            }
-            catch (OperationCanceledException) { throw; }
-            catch (Exception ex) { Warning = "IA indisponible, choix automatique sans elle : " + ex.Message; }
-        }
-        RushAnalyzer.ChooseForYouTube(r, _as.YouTubeMinutes * 60);
-        r.Analyzed = true;
-        int keys = r.Segs.Count(s => s.Key), trips = r.Segs.Count(s => s.Class == SegClass.Travel);
-        r.Status = $"{r.Segs.Count} passages · {keys} moment(s) clé(s) · {trips} trajet(s) · {r.Segs.Count(s => s.Keep)} gardés ({Timeline.Stamp(r.KeptSeconds)})";
-        progress?.Report((1, "Analyse terminée."));
+        r.AiDone = false; r.Edits.Clear(); r.Story = "";
+        progress?.Report((1, "Mesures terminées."));
     }
 
     // ================================================================== plans
@@ -175,6 +214,7 @@ public sealed class AutoBuilder
     /// <summary>Vidéo YouTube 16:9 du rush, dans chaque langue demandée.</summary>
     public async Task<List<string>> BuildYouTubeAsync(Rush r, IProgress<double>? progress, CancellationToken ct)
     {
+        FfmpegCommands.Look = _vs.Enhance;   // « Sublimer l'image »
         var plan = PlanYouTube(r);
         if (plan.Count == 0) throw new InvalidOperationException("Aucun passage gardé : coche des passages ou relance l'analyse.");
         double body = plan.Sum(p => p.OutDuration);
@@ -224,6 +264,7 @@ public sealed class AutoBuilder
     /// <summary>Shorts verticaux (1:01 pile par défaut) : les meilleurs moments du rush, un short par paquet de moments.</summary>
     public async Task<List<string>> BuildShortsAsync(Rush r, IProgress<double>? progress, CancellationToken ct)
     {
+        FfmpegCommands.Look = _vs.Enhance;   // « Sublimer l'image »
         double seconds = _vs.ShortSeconds;
         var outputs = _vs.Outputs; var made = new List<string>();
         var dir = OutDir(r);
@@ -275,7 +316,7 @@ public sealed class AutoBuilder
 
     async Task<RushEdit> ScriptAsync(Rush r, IList<PlacedSeg> plan, Lang lang, string kind, double total, CancellationToken ct)
     {
-        try { return await AutoAi.ScriptAsync(Ai, r, plan, lang, kind, total, _as.Game, _vs.Socials, ct); }
+        try { return await AutoAi.ScriptAsync(Ai, r, plan, lang, kind, total, _as.Game, _vs.Socials, ct, _ff); }
         catch (OperationCanceledException) { throw; }
         catch (Exception ex)
         {

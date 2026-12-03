@@ -22,6 +22,83 @@ public static class AutoAi
     static string Sys(string game) => SystemPrompt.Replace("{GAME}", game);
     static string T(double s) => TimeSpan.FromSeconds(Math.Max(0, s)).ToString(s >= 3600 ? @"h\:mm\:ss" : @"m\:ss");
 
+    /// <summary>Type de fil conducteur reconnu sur un lot de rushs / clips.</summary>
+    public static readonly string[] StoryKinds = { "chasse aux véhicules", "easter egg / secret", "exploration d'une zone", "mission / quête", "free-roam / délire", "autre" };
+
+    /// <summary>
+    /// Regarde TOUT le lot d'abord (quelques images de chaque rush, textes du jeu, buts donnés) pour trouver le fil conducteur global
+    /// (chasse aux véhicules d'un même set, quête d'un easter egg, exploration d'une zone…), avant de juger et nommer chaque passage.
+    /// Écrit le résultat dans <see cref="Rush.Story"/> de chaque rush.
+    /// </summary>
+    public static async Task<string> StoryAsync(IVisionAi ai, Ffmpeg ff, IList<Rush> rushes, string game, CancellationToken ct)
+    {
+        if (rushes.Count == 0) return "";
+        var tmp = Path.Combine(Path.GetTempPath(), "GtaClipNamer", "auto-frames");
+        Directory.CreateDirectory(tmp);
+        int per = Math.Clamp(12 / rushes.Count, 1, 4);
+        var imgs = new List<byte[]>();
+        var sb = new StringBuilder();
+        sb.AppendLine($"Lot de {rushes.Count} vidéo(s) de gameplay {game}. Avant de monter, trouve le FIL CONDUCTEUR GLOBAL de ce lot.");
+        for (int k = 0; k < rushes.Count && imgs.Count < 14; k++)
+        {
+            var r = rushes[k];
+            var labels = new List<string>();
+            foreach (var t in StoryTimes(r, per))
+            {
+                var f = Path.Combine(tmp, Guid.NewGuid().ToString("N") + ".jpg");
+                await ff.RunAsync(FfmpegCommands.ExtractFrame(r.Path, t, f, 512), null, 0, ct);
+                if (!File.Exists(f)) continue;
+                imgs.Add(await File.ReadAllBytesAsync(f, ct)); try { File.Delete(f); } catch { }
+                labels.Add($"image {imgs.Count} à {T(t)}");
+            }
+            var texts = r.GameEvents.Select(e => e.Text).Distinct().Take(8).ToList();
+            sb.AppendLine($"Vidéo {k + 1} « {r.Name} » ({T(r.Duration)}) : {string.Join(", ", labels)}" +
+                          (r.Goal.Length > 0 ? $" ; but donné par le joueur : {r.Goal.Trim()}" : "") +
+                          (texts.Count > 0 ? $" ; textes du jeu : « {string.Join(" » « ", texts)} »" : "") + ".");
+        }
+        sb.AppendLine();
+        sb.AppendLine($"\"kind\" parmi : {string.Join(" | ", StoryKinds)}. \"thread\" = le fil conducteur en une phrase précise (set de véhicules, objet recherché, zone explorée…). " +
+                      "\"roles\" = pour chaque vidéo, son rôle dans ce fil en 4 à 12 mots (étape, lieu, ce qu'on y trouve).");
+        sb.AppendLine("JSON : {\"kind\":\"…\",\"thread\":\"…\",\"roles\":[{\"i\":1,\"role\":\"…\"}]}");
+        var node = AiFactory.ParseJson(await ai.AskAsync(Sys(game), sb.ToString(), imgs, true, ct));
+        var thread = StoryText(node["kind"]?.ToString(), node["thread"]?.ToString());
+        var roles = new Dictionary<int, string>();
+        foreach (var it in node["roles"]?.AsArray() ?? new JsonArray())
+            if (int.TryParse(it?["i"]?.ToString(), out var i)) roles[i - 1] = it?["role"]?.ToString()?.Trim() ?? "";
+        for (int k = 0; k < rushes.Count; k++)
+            rushes[k].Story = thread + (roles.TryGetValue(k, out var role) && role.Length > 0 ? $" — ici : {role}" : "");
+        return thread;
+    }
+
+    /// <summary>Phrase du fil conducteur (« [easter egg / secret] fragment de météorite… »).</summary>
+    public static string StoryText(string? kind, string? thread)
+    {
+        kind = (kind ?? "").Trim(); thread = (thread ?? "").Trim();
+        if (thread.Length == 0) return kind;
+        return kind.Length > 0 && !thread.StartsWith(kind, StringComparison.OrdinalIgnoreCase) ? $"[{kind}] {thread}" : thread;
+    }
+
+    /// <summary>Instants représentatifs d'un rush : répartis dans les passages qui ne sont ni noirs ni des menus.</summary>
+    public static List<double> StoryTimes(Rush r, int n)
+    {
+        var good = r.Segs.Where(s => s.Class is not (SegClass.Black or SegClass.Menu) && s.Duration >= 1).ToList();
+        var res = new List<double>();
+        if (good.Count == 0)
+        {
+            for (int i = 0; i < n; i++) res.Add(r.Duration * (i + 0.5) / n);
+            return res;
+        }
+        // on préfère les moments clés, puis on répartit sur toute la durée
+        foreach (var s in good.Where(s => s.Key).Take(n)) res.Add(s.Mid);
+        for (int i = 0; res.Count < n && i < n * 3; i++)
+        {
+            double t = r.Duration * (i + 0.5) / n;
+            var s = good.OrderBy(x => Math.Abs(x.Mid - t)).First();
+            if (res.All(x => Math.Abs(x - s.Mid) > 3)) res.Add(s.Mid);
+        }
+        return res.OrderBy(x => x).ToList();
+    }
+
     /// <summary>Note et décrit les passages (une image par passage, par paquets de 8).</summary>
     public static async Task AnnotateAsync(IVisionAi ai, Ffmpeg ff, Rush r, string game, IProgress<double>? progress, CancellationToken ct)
     {
@@ -42,6 +119,8 @@ public static class AutoAi
             var batch = cands.Skip(b).Take(6).ToList();
             var imgs = new List<byte[]>();
             var sb = new StringBuilder();
+            if (!string.IsNullOrWhiteSpace(r.Story))
+                sb.AppendLine($"FIL CONDUCTEUR DU LOT : {r.Story.Trim()}. Juge chaque passage par rapport à ce fil.");
             if (!string.IsNullOrWhiteSpace(r.Goal))
                 sb.AppendLine($"BUT DE CE RUSH (ce que le joueur veut montrer) : {r.Goal.Trim()}. Les passages qui servent ce but sont les plus importants ; le reste ne compte que s'il est spectaculaire ou drôle.");
             sb.AppendLine($"Rush de gameplay {game}. Passages à juger :");
@@ -94,21 +173,43 @@ public static class AutoAi
     /// Titre, description et voix off d'un montage. kind = "youtube" ou "short".
     /// Les phrases sont placées pendant le passage qu'elles décrivent, avec une longueur adaptée à sa durée.
     /// </summary>
-    public static async Task<RushEdit> ScriptAsync(IVisionAi? ai, Rush r, IList<PlacedSeg> plan, Lang lang, string kind, double total, string game, Socials so, CancellationToken ct)
+    public static async Task<RushEdit> ScriptAsync(IVisionAi? ai, Rush r, IList<PlacedSeg> plan, Lang lang, string kind, double total, string game, Socials so, CancellationToken ct, Ffmpeg? ff = null)
     {
         string lg = lang == Lang.Fr ? "français" : "anglais";
         if (ai == null) return Fallback(r, plan, lang, kind, total, game);
         var sb = new StringBuilder();
         sb.AppendLine($"Montage {(kind == "short" ? "d'un SHORT vertical (TikTok / YouTube Shorts)" : "d'une vidéo YouTube")} de {T(total)} fait à partir d'un rush de gameplay {game}.");
+        if (!string.IsNullOrWhiteSpace(r.Story)) sb.AppendLine($"Fil conducteur de la série : {r.Story.Trim()}.");
         if (!string.IsNullOrWhiteSpace(r.Goal)) sb.AppendLine($"Sujet de la vidéo (dit par le joueur) : {r.Goal.Trim()}. Le titre et la voix off tournent autour de ce sujet.");
+        // images clés des passages retenus : la voix off décrit ce qu'on VOIT vraiment à ce moment-là
+        var shots = ff == null ? new List<int>() : KeyShots(plan, kind == "short" ? 6 : 10);
+        var imgs = new List<byte[]>();
+        var imgOf = new Dictionary<int, int>();
+        if (ff != null && shots.Count > 0)
+        {
+            var tmp = Path.Combine(Path.GetTempPath(), "GtaClipNamer", "auto-frames");
+            Directory.CreateDirectory(tmp);
+            foreach (var i in shots)
+            {
+                var f = Path.Combine(tmp, Guid.NewGuid().ToString("N") + ".jpg");
+                try { await ff.RunAsync(FfmpegCommands.ExtractFrame(r.Path, plan[i].Seg.Mid, f, 640), null, 0, ct); } catch (OperationCanceledException) { throw; } catch { }
+                if (!File.Exists(f)) continue;
+                imgs.Add(await File.ReadAllBytesAsync(f, ct)); try { File.Delete(f); } catch { }
+                imgOf[i] = imgs.Count;
+            }
+        }
         sb.AppendLine("Passages, dans l'ordre de la vidéo finale (instant de début dans la vidéo, durée, ce qu'on voit) :");
         int k = 1;
-        foreach (var p in plan)
+        for (int i = 0; i < plan.Count; i++)
         {
+            var p = plan[i];
             var d = lang == Lang.Fr ? (p.Seg.DescFr.Length > 0 ? p.Seg.DescFr : p.Seg.DescEn) : (p.Seg.DescEn.Length > 0 ? p.Seg.DescEn : p.Seg.DescFr);
-            sb.AppendLine($"  P{k++} : à {p.OutStart:0.0} s, dure {p.OutDuration:0.0} s{(p.Speed > 1 ? $" (accéléré ×{p.Speed:0.#})" : "")}{(p.Seg.Key ? " [MOMENT CLÉ]" : "")} — {(d.Length > 0 ? d : p.Seg.ClassLabel)}" +
+            sb.AppendLine($"  P{k++} : à {p.OutStart:0.0} s, dure {p.OutDuration:0.0} s{(p.Speed > 1 ? $" (accéléré ×{p.Speed:0.#})" : "")}{(p.Seg.Key ? " [MOMENT CLÉ]" : "")}" +
+                          (imgOf.TryGetValue(i, out var im) ? $" [image {im}]" : "") + $" — {(d.Length > 0 ? d : p.Seg.ClassLabel)}" +
                           (p.Seg.Events.Count > 0 ? $" (texte du jeu : « {string.Join(" » « ", p.Seg.Events)} »)" : ""));
         }
+        sb.AppendLine("La voix off décrit précisément ce qu'on voit à l'écran pendant chaque passage (regarde les images) et, quand c'est utile, explique au spectateur quoi faire ensuite : " +
+                      "lieu exact sur la carte, indice, étape suivante. Aucune phrase générique ou hors sujet.");
         sb.AppendLine();
         sb.AppendLine($"Écris en {lg} :");
         sb.AppendLine(kind == "short"
@@ -122,7 +223,7 @@ public static class AutoAi
                                          "commence par une intro de 1 ou 2 phrases, et termine par une conclusion qui invite à s'abonner."));
         if (so.Any) sb.AppendLine($"Les pseudos de la chaîne : {(so.YouTube.Length > 0 ? "YouTube " + so.YouTube : "")} {(so.TikTok.Length > 0 ? "TikTok " + so.TikTok : "")} (ne les épelle pas dans la voix off).");
         sb.AppendLine("JSON : {\"title\":\"…\",\"description\":\"…\"" + (kind == "short" ? "" : ",\"chapters\":[…]") + ",\"lines\":[{\"at\":0.3,\"text\":\"…\"}]}");
-        var node = AiFactory.ParseJson(await ai.AskAsync(Sys(game), sb.ToString(), Array.Empty<byte[]>(), true, ct));
+        var node = AiFactory.ParseJson(await ai.AskAsync(Sys(game), sb.ToString(), imgs, true, ct));
         var edit = new RushEdit
         {
             Title = node["title"]?.ToString()?.Trim() ?? r.Name,
@@ -151,6 +252,12 @@ public static class AutoAi
         }
         return edit;
     }
+
+    /// <summary>Passages dont on envoie une image à l'IA pour la voix off : moments clés d'abord, puis les plus longs, au plus <paramref name="max"/>.</summary>
+    public static List<int> KeyShots(IList<PlacedSeg> plan, int max)
+        => Enumerable.Range(0, plan.Count)
+            .OrderByDescending(i => plan[i].Seg.Key).ThenByDescending(i => plan[i].OutDuration)
+            .Take(max).OrderBy(i => i).ToList();
 
     /// <summary>Sans IA : titre tiré du nom du rush, accroche et conclusion variées, pas de commentaire inventé.</summary>
     public static RushEdit Fallback(Rush r, IList<PlacedSeg> plan, Lang lang, string kind, double total, string game)

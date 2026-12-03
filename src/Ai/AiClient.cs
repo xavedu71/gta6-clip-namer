@@ -25,9 +25,15 @@ public class AiException : Exception
 }
 
 /// <summary>Quota épuisé ou modèle indisponible pour cette clé : on peut essayer un autre modèle.</summary>
-public sealed class AiModelUnavailableException : AiException
+public class AiModelUnavailableException : AiException
 {
     public AiModelUnavailableException(string msg) : base(msg) { }
+}
+
+/// <summary>Modèle encore saturé (503 / 429 « trop de demandes ») après les nouveaux essais : on passe au modèle de secours.</summary>
+public sealed class AiOverloadedException : AiModelUnavailableException
+{
+    public AiOverloadedException(string msg) : base(msg) { }
 }
 
 /// <summary>
@@ -114,7 +120,17 @@ public static class AiFactory
         }
     }
 
-    internal static readonly HttpClient Http = new() { Timeout = TimeSpan.FromMinutes(4) };
+    internal static HttpClient Http { get; set; } = new() { Timeout = TimeSpan.FromMinutes(4) };
+
+    /// <summary>Attente entre deux essais (remplaçable dans les tests).</summary>
+    internal static Func<TimeSpan, CancellationToken, Task> Delay { get; set; } = Task.Delay;
+
+    /// <summary>Attentes avant chaque nouvel essai quand le service est saturé : 1,5 s, 3 s, 6 s.</summary>
+    public static readonly TimeSpan[] Backoff = { TimeSpan.FromSeconds(1.5), TimeSpan.FromSeconds(3), TimeSpan.FromSeconds(6) };
+
+    /// <summary>Messages d'état non bloquants (« Gemini saturé, nouvel essai dans 3 s… »), affichés en petit dans l'interface.</summary>
+    public static event Action<string>? Status;
+    internal static void Report(string msg) { try { Status?.Invoke(msg); } catch { } }
 
     /// <summary>Extrait l'objet JSON d'une réponse (enlève les ``` éventuels).</summary>
     public static JsonNode ParseJson(string text)
@@ -139,26 +155,39 @@ public static class AiFactory
     /// </summary>
     internal static async Task<string> SendAsync(Func<HttpRequestMessage> make, string who, CancellationToken ct, int maxRetries = 3)
     {
-        int[] waits = { 3, 8, 15, 30 };
+        int tries = Math.Clamp(maxRetries, 0, Backoff.Length);
         for (int attempt = 0; ; attempt++)
         {
             using var req = make();
-            using var resp = await Http.SendAsync(req, ct);
-            var body = await resp.Content.ReadAsStringAsync(ct);
-            if (resp.IsSuccessStatusCode) return body;
-            string msg = body;
-            try { msg = JsonNode.Parse(body)?["error"]?["message"]?.GetValue<string>() ?? body; } catch { }
-            int code = (int)resp.StatusCode;
-            if (code is 401 or 403 || msg.Contains("API key not valid", StringComparison.OrdinalIgnoreCase) || msg.Contains("invalid x-api-key", StringComparison.OrdinalIgnoreCase))
-                throw new AiException($"{who} : clé API refusée. Vérifie-la dans Réglages → IA.\n({Short(msg)})");
-            bool quota = code == 429 && (msg.Contains("quota", StringComparison.OrdinalIgnoreCase) || msg.Contains("limit: 0", StringComparison.OrdinalIgnoreCase)
-                                         || msg.Contains("credit balance", StringComparison.OrdinalIgnoreCase));
-            if (code == 404 || quota || (code == 400 && msg.Contains("model", StringComparison.OrdinalIgnoreCase)))
-                throw new AiModelUnavailableException($"{who} : {(quota ? "quota épuisé pour ce modèle" : "modèle indisponible")}. {Short(msg)}");
-            bool retry = code == 429 || code >= 500;
-            if (!retry || attempt >= Math.Min(maxRetries, waits.Length))
-                throw new AiException($"{who} : erreur {code}{(code == 429 ? " (trop de demandes, réessaie dans une minute)" : code >= 500 ? " (service saturé, réessaie plus tard)" : "")}. {Short(msg)}");
-            await Task.Delay(TimeSpan.FromSeconds(waits[attempt]), ct);
+            HttpResponseMessage resp;
+            try { resp = await Http.SendAsync(req, ct); }
+            catch (HttpRequestException) when (attempt < tries)
+            {
+                Report($"{who} : connexion coupée, nouvel essai {attempt + 1}/{tries} dans {Backoff[attempt].TotalSeconds:0.#} s…");
+                await Delay(Backoff[attempt], ct);
+                continue;
+            }
+            catch (HttpRequestException ex) { throw new AiException($"{who} : connexion impossible ({ex.Message})."); }
+            using (resp)
+            {
+                var body = await resp.Content.ReadAsStringAsync(ct);
+                if (resp.IsSuccessStatusCode) return body;
+                string msg = body;
+                try { msg = JsonNode.Parse(body)?["error"]?["message"]?.GetValue<string>() ?? body; } catch { }
+                int code = (int)resp.StatusCode;
+                if (code is 401 or 403 || msg.Contains("API key not valid", StringComparison.OrdinalIgnoreCase) || msg.Contains("invalid x-api-key", StringComparison.OrdinalIgnoreCase))
+                    throw new AiException($"{who} : clé API refusée. Vérifie-la dans Réglages → IA.\n({Short(msg)})");
+                bool quota = code == 429 && (msg.Contains("quota", StringComparison.OrdinalIgnoreCase) || msg.Contains("limit: 0", StringComparison.OrdinalIgnoreCase)
+                                             || msg.Contains("credit balance", StringComparison.OrdinalIgnoreCase));
+                if (code == 404 || quota || (code == 400 && msg.Contains("model", StringComparison.OrdinalIgnoreCase)))
+                    throw new AiModelUnavailableException($"{who} : {(quota ? "quota épuisé pour ce modèle" : "modèle indisponible")}. {Short(msg)}");
+                bool busy = code == 429 || code >= 500;   // 503 « overloaded », 529, 500… : momentané
+                if (!busy) throw new AiException($"{who} : erreur {code}. {Short(msg)}");
+                if (attempt >= tries)
+                    throw new AiOverloadedException($"{who} : service saturé (erreur {code}) après {tries} nouveaux essais. {Short(msg)}");
+                Report($"{who} saturé (erreur {code}) : nouvel essai {attempt + 1}/{tries} dans {Backoff[attempt].TotalSeconds:0.#} s…");
+                await Delay(Backoff[attempt], ct);
+            }
         }
     }
 
@@ -256,7 +285,12 @@ public sealed class GeminiAi : IVisionAi
                 _s.GeminiModel = model;   // ce modèle marche avec cette clé : on le garde
                 return text;
             }
-            catch (AiModelUnavailableException ex) { last = ex; }   // quota / modèle indisponible : on essaie le suivant
+            catch (AiModelUnavailableException ex)
+            {
+                // quota épuisé, modèle indisponible ou encore saturé : on passe au modèle de secours
+                last = ex;
+                AiFactory.Report($"Gemini : {model} indisponible, bascule sur le modèle de secours…");
+            }
         }
         throw last ?? new AiException("Gemini : aucun modèle disponible pour cette clé.");
     }
@@ -309,7 +343,15 @@ public sealed class ClaudeAi : IVisionAi
             ["model"] = model, ["max_tokens"] = 4000, ["system"] = system,
             ["messages"] = new JsonArray(new JsonObject { ["role"] = "user", ["content"] = content }),
         };
-        string body = await AiFactory.SendAsync(() => Req(HttpMethod.Post, Base + "/messages", payload.ToJsonString()), Name, ct, MaxRetries);
+        string body;
+        try { body = await AiFactory.SendAsync(() => Req(HttpMethod.Post, Base + "/messages", payload.ToJsonString()), Name, ct, MaxRetries); }
+        catch (AiOverloadedException) when (!model.Contains("haiku"))
+        {
+            // modèle principal saturé : modèle de secours plus léger
+            AiFactory.Report("Claude saturé : bascule sur le modèle de secours (Haiku)…");
+            payload["model"] = "claude-haiku-5-5";
+            body = await AiFactory.SendAsync(() => Req(HttpMethod.Post, Base + "/messages", payload.ToJsonString()), Name, ct, MaxRetries);
+        }
         var text = string.Concat((JsonNode.Parse(body)?["content"]?.AsArray() ?? new JsonArray())
             .Where(c => c?["type"]?.GetValue<string>() == "text").Select(c => c!["text"]!.GetValue<string>()));
         if (string.IsNullOrWhiteSpace(text)) throw new AiException("Claude n'a rien répondu.");

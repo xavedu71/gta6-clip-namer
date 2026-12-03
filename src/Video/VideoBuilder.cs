@@ -117,6 +117,7 @@ public sealed class VideoBuilder
     /// </summary>
     public async Task<List<string>> BuildShortAsync(IList<VideoClip> clips, IProgress<double>? progress, CancellationToken ct)
     {
+        FfmpegCommands.Look = _s.Enhance;   // « Sublimer l'image »
         if (clips.Count == 0) throw new ArgumentException("Aucun clip.");
         foreach (var c in clips)
             if (!c.HasSegments) throw new InvalidOperationException($"Le passage de la carte n'est pas réglé pour {Path.GetFileName(c.Path)}.");
@@ -134,6 +135,7 @@ public sealed class VideoBuilder
         // voix off : une seule demande à l'IA par clip, pour toutes les langues
         var scripts = new ClipScript?[clips.Count];
         var used = new List<string>();
+        Narrator.Series = Narrator.SeriesOf(vehicles, clips.Select(c => c.Region));
         if (VoiceLangs.Count > 0 || Narrator.HasAi)
             for (int i = 0; i < clips.Count; i++)
             {
@@ -224,6 +226,7 @@ public sealed class VideoBuilder
     /// <summary>Vidéo YouTube 16:9 d'une région, dans chaque langue demandée.</summary>
     public async Task<List<RegionResult>> BuildRegionAsync(string region, IList<VideoClip> clips, IProgress<double>? progress, CancellationToken ct)
     {
+        FfmpegCommands.Look = _s.Enhance;   // « Sublimer l'image »
         if (clips.Count == 0) throw new ArgumentException("Aucun clip dans cette région.");
         foreach (var c in clips)
             if (!c.HasSegments) throw new InvalidOperationException($"Le passage de la carte n'est pas réglé pour {Path.GetFileName(c.Path)}.");
@@ -255,6 +258,7 @@ public sealed class VideoBuilder
             var langs = VoiceLangs.Count > 0 ? VoiceLangs : new List<Lang> { Lang.En };
             var scripts = new List<ClipScript>();
             var used = new List<string>();
+            Narrator.Series = Narrator.SeriesOf(clips.Select(VehicleOf).ToList(), clips.Select(c => c.Region));
             for (int i = 0; i < clips.Count; i++)
             {
                 var plan = plans[i];

@@ -50,10 +50,10 @@ public sealed class Narrator
         "Tu n'inventes rien qui ne soit pas visible ou donné. Pas d'emoji, pas de hashtag, pas de guillemets autour des phrases. " +
         "En français tu tutoies le spectateur et tu dis « GTA 6 ». En anglais tu dis \"GTA 6\".";
 
-    static string Key(VideoClip c, Vehicle v, string mode, IEnumerable<Lang> langs, MomentTimes t, string provider)
+    static string Key(VideoClip c, Vehicle v, string mode, IEnumerable<Lang> langs, MomentTimes t, string provider, string series)
     {
         var raw = string.Join("|", c.Path, v.Display, c.Region, c.Hint, c.HintFr, c.MapStart.ToString("0.0"), c.MapEnd.ToString("0.0"), mode,
-            string.Join(",", langs), t.Hook.ToString("0"), t.Map.ToString("0"), t.Reveal.ToString("0"), provider, "v1");
+            string.Join(",", langs), t.Hook.ToString("0"), t.Map.ToString("0"), t.Reveal.ToString("0"), provider, series, "v2");
         return Convert.ToHexString(SHA1.HashData(Encoding.UTF8.GetBytes(raw)))[..16];
     }
 
@@ -86,11 +86,24 @@ public sealed class Narrator
     /// Voix off d'un clip. mode = "short" (accroche, carte, véhicule, détail, fin) ou "youtube" (chapitre, carte, véhicule, détail).
     /// alreadyUsed = phrases déjà dites dans la vidéo (pour ne pas se répéter).
     /// </summary>
+    /// <summary>Fil conducteur de toute la vidéo / du lot (ex. « chasse aux 12 véhicules du set Demolition Derby, région Vice City »).</summary>
+    public string Series { get; set; } = "";
+
+    /// <summary>Fil conducteur d'un lot de véhicules : même set, même région, ou chasse générale.</summary>
+    public static string SeriesOf(IList<Vehicle> vehicles, IEnumerable<string?> regions)
+    {
+        if (vehicles.Count == 0) return "";
+        var sets = vehicles.Select(v => v.Set).Where(s => !string.IsNullOrWhiteSpace(s)).Distinct().ToList();
+        var regs = regions.Where(r => !string.IsNullOrWhiteSpace(r)).Distinct().ToList();
+        var what = sets.Count == 1 ? $"chasse aux véhicules du set « {sets[0]} »" : "chasse aux véhicules uniques (logo jaune)";
+        return $"{what}, {vehicles.Count} véhicule(s)" + (regs.Count == 1 ? $", région {regs[0]}" : regs.Count > 1 ? $", {regs.Count} régions" : "");
+    }
+
     public async Task<ClipScript> ForClipAsync(VideoClip c, Vehicle v, string mode, MomentTimes t, IList<Lang> langs, int index, int count,
         IList<string> alreadyUsed, int totalVehicles, CancellationToken ct)
     {
         string provider = _ai?.Name ?? "none";
-        string key = Key(c, v, mode, langs, t, provider);
+        string key = Key(c, v, mode, langs, t, provider, Series);
         if (_ai != null && c.AiScriptKey == key && !string.IsNullOrWhiteSpace(c.AiScript))
         {
             try { var cached = JsonSerializer.Deserialize<ClipScript>(c.AiScript); if (cached != null) return cached; } catch { }
@@ -99,6 +112,7 @@ public sealed class Narrator
 
         var (images, labels) = await KeyFramesAsync(c, ct);
         var sb = new StringBuilder();
+        if (!string.IsNullOrWhiteSpace(Series)) sb.AppendLine($"Fil conducteur de la vidéo : {Series}.");
         sb.AppendLine($"Véhicule : {v.Display} (marque {v.Make}, modèle « {v.Name} ») — set « {v.Set} », type {v.TypeEn}.");
         if (!string.IsNullOrWhiteSpace(c.Region)) sb.AppendLine($"Région de la carte : {c.Region}.");
         if (!string.IsNullOrWhiteSpace(c.Hint)) sb.AppendLine($"Indice donné par le joueur (anglais) : {c.Hint}");
@@ -116,14 +130,14 @@ public sealed class Narrator
             moments.Add(("chapter", "titre du chapitre à l'écran : annonce le véhicule (nom exact) de façon chaque fois différente", t.Hook));
             moments.Add(("map", "la carte est ouverte : situe l'endroit (quartier, repères lisibles sur la carte, côte, autoroute…)", t.Map));
             moments.Add(("reveal", "retour au jeu : dis exactement où il est garé / caché, avec des repères visuels", Math.Min(t.Reveal * 0.45, 9)));
-            moments.Add(("detail", "un détail sur le véhicule ou l'endroit, ou une astuce (optionnel, peut être vide)", Math.Min(t.Reveal * 0.4, 7)));
+            moments.Add(("detail", "ce qu'il faut faire ensuite : comment l'atteindre ou le repérer (repère visible, indice), ou un détail sur le véhicule (optionnel)", Math.Min(t.Reveal * 0.4, 7)));
         }
         else
         {
             moments.Add(("hook", "accroche du short, première seconde : donne envie de rester (nom exact du véhicule)", t.Hook));
             moments.Add(("map", "la carte est ouverte : situe l'endroit (quartier, repères lisibles sur la carte…)", t.Map));
             moments.Add(("reveal", "retour au jeu : dis exactement où il est garé / caché, avec des repères visuels", Math.Min(t.Reveal * 0.45, 9)));
-            moments.Add(("detail", "un détail ou une astuce (optionnel, peut être vide)", Math.Min(t.Reveal * 0.35, 6)));
+            moments.Add(("detail", "ce qu'il faut faire ensuite : comment l'atteindre ou le repérer (repère visible, indice), ou une astuce (optionnel)", Math.Min(t.Reveal * 0.35, 6)));
             moments.Add(("outro", $"fin : invite à s'abonner pour les {totalVehicles} véhicules uniques, formulé autrement que d'habitude", 3.2));
         }
         foreach (var l in langs)

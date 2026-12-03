@@ -39,6 +39,8 @@ public static class AutoCommands
         var look = new List<string> { $"setpts=(PTS-STARTPTS)/{F(speed)}" };
         if (gamma > 1.001 || colorBoost)
             look.Add($"eq=gamma={F(Math.Max(1, gamma))}:saturation={F(colorBoost ? 1.08 : 1)}:contrast={F(colorBoost ? 1.03 : 1)}");
+        var enhance = FfmpegCommands.EnhanceFilter(FfmpegCommands.Look, FfmpegCommands.HasCas);
+        if (enhance.Length > 0) look.Add(enhance);   // « Sublimer l'image »
         // image figée en fin de passage si la sortie dure plus longtemps que la source (avant les incrustations,
         // pour qu'elles restent visibles pendant l'arrêt sur image)
         double pad = Math.Max(2, outDur - srcDur / Math.Max(0.01, speed) + 1);

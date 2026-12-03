@@ -17,6 +17,46 @@ public static class FfmpegCommands
 {
     public static readonly string[] X264 = { "-c:v", "libx264", "-preset", "veryfast", "-crf", "20" };
     public static readonly string[] Nvenc = { "-c:v", "h264_nvenc", "-preset", "p5", "-rc", "vbr", "-cq", "21", "-b:v", "0" };
+    public static readonly string[] Amf = { "-c:v", "h264_amf", "-quality", "quality", "-rc", "cqp", "-qp_i", "20", "-qp_p", "22", "-qp_b", "24" };
+    public static readonly string[] Qsv = { "-c:v", "h264_qsv", "-preset", "medium", "-global_quality", "22" };
+
+    /// <summary>Encodeurs essayés au démarrage, du plus rapide au plus sûr : NVIDIA, AMD, Intel, puis processeur.</summary>
+    public static readonly string[][] EncoderOrder = { Nvenc, Amf, Qsv, X264 };
+
+    /// <summary>Petit encodage d'essai pour savoir si un encodeur matériel répond sur ce PC.</summary>
+    public static List<string> EncoderProbe(string[] codec)
+    {
+        var a = new List<string> { "-hide_banner", "-nostdin", "-v", "error", "-f", "lavfi", "-i", "color=c=black:s=256x256:d=0.2", "-pix_fmt", "yuv420p" };
+        a.AddRange(codec);
+        a.AddRange(new[] { "-f", "null", "-" });
+        return a;
+    }
+
+    /// <summary>« Sublimer l'image » appliqué à toutes les images du jeu des montages (null = désactivé).</summary>
+    public static EnhanceSettings? Look { get; set; }
+    /// <summary>Le filtre « cas » (netteté adaptative) existe dans ce ffmpeg ; sinon « unsharp ».</summary>
+    public static bool HasCas { get; set; } = true;
+
+    /// <summary>
+    /// Chaîne de filtres « Sublimer l'image » : netteté adaptative (cas, ou unsharp doux), contraste / luminosité / saturation,
+    /// courbe douce qui débouche les ombres sans brûler les hautes lumières. Vide si désactivé.
+    /// </summary>
+    public static string EnhanceFilter(EnhanceSettings? e, bool hasCas = true)
+    {
+        if (e == null || !e.On) return "";
+        var parts = new List<string>();
+        double sh = Math.Clamp(e.Sharpen, 0, 1), co = Math.Clamp(e.Color, 0, 1.5);
+        if (sh > 0.01)
+            parts.Add(hasCas ? $"cas={F(sh)}" : $"unsharp=5:5:{F(Math.Round(sh / 0.45 * 0.65, 3))}:5:5:0.0");
+        if (co > 0.01)
+        {
+            parts.Add($"eq=contrast={F(1 + 0.06 * co)}:brightness={F(0.015 * co)}:saturation={F(1 + 0.14 * co)}");
+            if (e.SoftCurve) parts.Add("curves=all='0/0 0.18/0.215 0.5/0.52 0.82/0.83 1/1'");
+        }
+        return string.Join(",", parts);
+    }
+
+    static string LookSuffix() { var f = EnhanceFilter(Look, HasCas); return f.Length > 0 ? "," + f : ""; }
 
     public static string F(double v) => v.ToString("0.###", CultureInfo.InvariantCulture);
 
@@ -89,7 +129,7 @@ public static class FfmpegCommands
         {
             var s = plan.Segs[n];
             var c = clips[s.ClipIndex];
-            string trim = $"trim=start={F(s.SrcStart)}:end={F(s.SrcEnd)},setpts=(PTS-STARTPTS)/{F(s.Speed)},fps={fps}";
+            string trim = $"trim=start={F(s.SrcStart)}:end={F(s.SrcEnd)},setpts=(PTS-STARTPTS)/{F(s.Speed)},fps={fps}{LookSuffix()}";
             if (vertical && s.Kind == SegKind.Map)
             {
                 // carte : grande vignette carrée au centre sur fond flouté
@@ -286,6 +326,20 @@ public static class FfmpegCommands
     public static List<string> RgbFrames(string clip, int w = 64, int h = 36, double perSecond = 4)
         => new() { "-hide_banner", "-nostdin", "-v", "error", "-i", clip,
                    "-vf", $"fps={F(perSecond)},scale={w}:{h}", "-f", "rawvideo", "-pix_fmt", "rgb24", "-" };
+
+    /// <summary>Petites images RGB d'une fenêtre [start, start+duration] du fichier (recherche rapide avant l'entrée).</summary>
+    public static List<string> RgbFramesWindow(string clip, double start, double duration, int w, int h, double perSecond)
+        => new() { "-hide_banner", "-nostdin", "-v", "error", "-ss", F(start), "-t", F(duration), "-i", clip,
+                   "-vf", $"fps={F(perSecond)},scale={w}:{h}", "-f", "rawvideo", "-pix_fmt", "rgb24", "-" };
+
+    /// <summary>Volume (RMS) d'une fenêtre du fichier, une valeur toutes les step secondes.</summary>
+    public static List<string> LoudnessWindow(string clip, double start, double duration, double step, int sampleRate = 8000)
+    {
+        int n = (int)Math.Round(sampleRate * step);
+        return new() { "-hide_banner", "-nostdin", "-v", "error", "-ss", F(start), "-t", F(duration), "-i", clip, "-vn", "-ac", "1",
+            "-af", $"aresample={sampleRate},asetnsamples=n={n}:p=1,astats=metadata=1:reset=1,ametadata=print:key=lavfi.astats.Overall.RMS_level:file=-",
+            "-f", "null", "-" };
+    }
 
     public static List<string> Probe(string file)
         => new() { "-v", "error", "-print_format", "json", "-show_streams", "-show_format", file };

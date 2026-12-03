@@ -141,5 +141,217 @@ var json = "{\"results\":[{\"id\":\"1\",\"title\":\"Neon Drive\",\"creator\":\"A
            "{\"id\":\"2\",\"title\":\"NC track\",\"creator\":\"B\",\"url\":\"https://x/b.mp3\",\"license\":\"by-nc\"}]}";
 var tr = MusicLibrary.Parse(json);
 Check(tr.Count == 1 && tr[0].Seconds == 185 && tr[0].Credit.Contains("CC BY 4.0"), "musique libre : licences non commerciales écartées, crédit prêt : " + (tr.Count > 0 ? tr[0].Credit : ""));
+
+// ============================================================ v4 : IA résiliente (503 / 429), modèle de secours
+{
+    var delays = new List<double>();
+    var status = new List<string>();
+    AiFactory.Delay = (t, _) => { delays.Add(t.TotalSeconds); return Task.CompletedTask; };
+    Action<string> onStatus = m => status.Add(m);
+    AiFactory.Status += onStatus;
+    var codes = new Queue<int>(new[] { 503, 503, 200 });
+    AiFactory.Http = new HttpClient(new FakeHandler(req => (codes.Count > 0 ? codes.Dequeue() : 200, "{\"ok\":1}")));
+    var body = await AiFactory.SendAsync(() => new HttpRequestMessage(HttpMethod.Get, "https://x/"), "Gemini", CancellationToken.None);
+    Check(body.Contains("ok") && delays.SequenceEqual(new[] { 1.5, 3.0 }) && status.Count == 2,
+          $"503 : 2 nouveaux essais après 1,5 s puis 3 s, statut non bloquant ({string.Join(" ; ", status)})");
+    delays.Clear();
+    AiFactory.Http = new HttpClient(new FakeHandler(_ => (503, "{\"error\":{\"message\":\"The model is overloaded\"}}")));
+    Exception? caught = null;
+    try { await AiFactory.SendAsync(() => new HttpRequestMessage(HttpMethod.Get, "https://x/"), "Gemini", CancellationToken.None); } catch (Exception ex) { caught = ex; }
+    Check(caught is AiOverloadedException && delays.SequenceEqual(new[] { 1.5, 3.0, 6.0 }), "503 persistant : 3 essais (1,5 / 3 / 6 s) puis « saturé »");
+    delays.Clear();
+    AiFactory.Http = new HttpClient(new FakeHandler(_ => (429, "{\"error\":{\"message\":\"Resource has been exhausted (e.g. check quota).\"}}")));
+    caught = null;
+    try { await AiFactory.SendAsync(() => new HttpRequestMessage(HttpMethod.Get, "https://x/"), "Gemini", CancellationToken.None); } catch (Exception ex) { caught = ex; }
+    Check(caught is AiModelUnavailableException && caught is not AiOverloadedException && delays.Count == 0, "429 quota épuisé : pas d'attente inutile, modèle suivant");
+    // Gemini : principal saturé → modèle de secours
+    var vs = new VideoSettings { GeminiModel = "" };
+    AiFactory.Http = new HttpClient(new FakeHandler(req =>
+    {
+        var u = req.RequestUri!.ToString();
+        if (u.Contains("/models?")) return (200, "{\"models\":[{\"name\":\"models/gemini-3.5-flash\",\"supportedGenerationMethods\":[\"generateContent\"]},{\"name\":\"models/gemini-2.5-flash\",\"supportedGenerationMethods\":[\"generateContent\"]}]}");
+        if (u.Contains("gemini-3.5-flash:")) return (503, "{\"error\":{\"message\":\"overloaded\"}}");
+        return (200, "{\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"réponse du secours\"}]}}]}");
+    }));
+    var g = new GeminiAi("k", vs);
+    var ans = await g.AskAsync("s", "p", Array.Empty<byte[]>(), false, CancellationToken.None);
+    Check(ans == "réponse du secours" && vs.GeminiModel == "gemini-2.5-flash", $"Gemini saturé : bascule automatique sur le modèle de secours ({vs.GeminiModel})");
+    AiFactory.Status -= onStatus;
+    AiFactory.Delay = Task.Delay;
+}
+
+// ============================================================ fil conducteur : réponse de l'IA → texte
+Check(AutoAi.StoryText("easter egg / secret", "fragment de météorite sur le toit du phare") == "[easter egg / secret] fragment de météorite sur le toit du phare", "fil conducteur : type + phrase");
+{
+    var rr = new Rush { Duration = 600, Segs = new() { new RushSeg { Start = 0, End = 5, Class = SegClass.Black }, new RushSeg { Start = 5, End = 300, Class = SegClass.Calm }, new RushSeg { Start = 300, End = 320, Class = SegClass.Action, Key = true }, new RushSeg { Start = 320, End = 600, Class = SegClass.Travel } } };
+    var ts = AutoAi.StoryTimes(rr, 3);
+    Check(ts.Count == 3 && ts.Contains(310) && ts.All(t => t >= 5), "fil conducteur : images prises dans les bons passages, moment clé compris (" + string.Join(", ", ts) + ")");
+}
+
+// ============================================================ horodatage OBS / PS5
+{
+    var utc = TimeZoneInfo.Utc;
+    var paris = TimeZoneInfo.FindSystemTimeZoneById("Europe/Paris");
+    var ps5 = Path.Combine(dir, "Grand Theft Auto VI_20261202153012.mp4"); File.WriteAllText(ps5, "x");
+    Check(MediaTime.GetMediaTimestampUtc(ps5, paris) == new DateTime(2026, 12, 2, 14, 30, 12, DateTimeKind.Utc), "PS5 : horodatage du nom (_AAAAMMJJHHMMSS), heure de Paris → UTC");
+    var obs = Path.Combine(dir, "2026-12-02 21-14-33.mkv"); File.WriteAllText(obs, "x");
+    Check(MediaTime.GetMediaTimestampUtc(obs, utc) == new DateTime(2026, 12, 2, 21, 14, 33, DateTimeKind.Utc), "OBS : date du nom par défaut d'OBS");
+    var plain = Path.Combine(dir, "capture sans date.png"); File.WriteAllText(plain, "x");
+    var when = new DateTime(2026, 11, 30, 10, 0, 0, DateTimeKind.Utc); File.SetLastWriteTimeUtc(plain, when);
+    Check(MediaTime.GetMediaTimestampUtc(plain, utc) == when, "OBS : date de dernière écriture sinon");
+    var jpg = Path.Combine(dir, "IMG.jpg"); File.WriteAllBytes(jpg, ExifJpeg("2026:12:01 18:45:10")); File.SetLastWriteTimeUtc(jpg, when);
+    Check(MediaTime.GetMediaTimestampUtc(jpg, utc) == new DateTime(2026, 12, 1, 18, 45, 10, DateTimeKind.Utc), "EXIF DateTimeOriginal lu (avant la date du fichier)");
+}
+
+// ============================================================ captures « miniature » : nom, doublons, association
+{
+    var td = Path.Combine(dir, "thumbs"); if (Directory.Exists(td)) Directory.Delete(td, true); Directory.CreateDirectory(td);
+    var baseName = "[Set DEMOLITION DERBY][SEDAN] Willard Thirsty Grouse";
+    var n1 = ThumbnailNaming.Name(baseName, "[MINIATURE]", 1, 1, ".PNG");
+    Check(n1 == baseName + " [MINIATURE].png", "capture seule : « … [MINIATURE].png »");
+    File.WriteAllText(Path.Combine(td, n1), "x");
+    int next = ThumbnailNaming.NextIndex(td, baseName, "[MINIATURE]");
+    var n2 = ThumbnailNaming.Name(baseName, "[MINIATURE]", next, next, ".jpg");
+    Check(next == 2 && n2.EndsWith("[MINIATURE]_02.jpg"), "2e capture du même véhicule : _02 (" + n2 + ")");
+    File.WriteAllText(Path.Combine(td, n2), "x");
+    Check(ThumbnailNaming.NextIndex(td, baseName, "[MINIATURE]", new[] { baseName + " [MINIATURE]_03.jpg" }) == 4, "index suivant tient compte des noms déjà prévus (_04)");
+    Check(ThumbnailNaming.Name(baseName, "- Miniature", 1, 1, ".jpg") == baseName + " - Miniature.jpg", "suffixe « - Miniature » configurable");
+    var t0 = new DateTime(2026, 12, 2, 20, 0, 0, DateTimeKind.Utc);
+    var clipsT = new List<(string, DateTime)> { ("clip A", t0.AddMinutes(-5)), ("clip B", t0.AddSeconds(-70)), ("clip C", t0.AddSeconds(150)) };
+    Check(ThumbnailNaming.NearestClip(t0, clipsT) == "clip B", "capture à 70 s d'un clip : même véhicule que ce clip");
+    Check(ThumbnailNaming.NearestClip(t0.AddMinutes(30), clipsT) == null, "capture à plus de 2 min de tout clip : pas d'association");
+}
+
+// ============================================================ fichier prêt (OBS encore en train d'écrire)
+{
+    var sizes = new Queue<long>(new long[] { 0, 1000, 5000, 9000, 9000, 9000, 9000, 9000 });
+    int opens = 0, waits = 0;
+    FileReady.Length = _ => sizes.Count > 1 ? sizes.Dequeue() : sizes.Peek();
+    FileReady.CanOpenExclusive = _ => ++opens >= 2;   // verrouillé une fois encore après la stabilisation
+    FileReady.Delay = (_, _) => { waits++; return Task.CompletedTask; };
+    var ok = await FileReady.WaitUntilFileReadyAsync("rec.mkv");
+    Check(ok && opens == 2 && waits == 6, $"fichier prêt seulement après 3 tailles identiques puis ouverture exclusive (attentes {waits}, ouvertures {opens})");
+    FileReady.Length = _ => throw new FileNotFoundException();
+    Check(!await FileReady.WaitUntilFileReadyAsync("gone.mkv"), "fichier disparu : abandon");
+    FileReady.Length = p => new FileInfo(p).Length;
+    FileReady.CanOpenExclusive = p => { try { using var fs = File.Open(p, FileMode.Open, FileAccess.ReadWrite, FileShare.None); return true; } catch (IOException) { return false; } };
+    FileReady.Delay = Task.Delay;
+    // vrai dossier surveillé
+    var wd = Path.Combine(dir, "obs"); if (Directory.Exists(wd)) Directory.Delete(wd, true); Directory.CreateDirectory(wd);
+    using var w = new ObsWatcher();
+    var got = new List<string>(); var tcs = new TaskCompletionSource();
+    w.FileReady += p => { lock (got) got.Add(Path.GetFileName(p)); tcs.TrySetResult(); };
+    w.Start(new[] { wd, null, "/n/existe/pas" });
+    var already = Path.Combine(wd, "[Set X][SEDAN] Deja renomme.mp4");
+    w.Renamed.Add(Path.Combine(wd, "renamed-by-app.mp4"));
+    File.WriteAllText(Path.Combine(wd, "renamed-by-app.mp4"), "x");
+    File.WriteAllText(already, "x");
+    File.WriteAllText(Path.Combine(wd, "notes.txt"), "x");
+    await File.WriteAllBytesAsync(Path.Combine(wd, "2026-12-02 21-14-33.mp4"), new byte[4096]);
+    await Task.WhenAny(tcs.Task, Task.Delay(15000));
+    await Task.Delay(1500);
+    Check(got.SequenceEqual(new[] { "2026-12-02 21-14-33.mp4" }), "surveillance OBS : nouveau clip signalé une fois prêt ; fichiers renommés par l'appli, déjà nommés ou non vidéo ignorés (" + string.Join(", ", got) + ")");
+    var cache = new RenamedCache(TimeSpan.FromMinutes(10)); var now = DateTime.UtcNow; cache.Now = () => now;
+    cache.Add("/x/a.mp4"); now = now.AddMinutes(11);
+    Check(!cache.Contains("/x/a.mp4"), "cache anti-boucle : oublié après 10 min");
+}
+
+// ============================================================ clé USB PS5
+{
+    var usb = Path.Combine(dir, "usb"); if (Directory.Exists(usb)) Directory.Delete(usb, true);
+    var vc = Path.Combine(usb, "PS5", "CREATE", "Video Clips", "Grand Theft Auto VI"); Directory.CreateDirectory(vc);
+    var sc = Path.Combine(usb, "PS5", "CREATE", "Screenshots", "Grand Theft Auto VI"); Directory.CreateDirectory(sc);
+    File.WriteAllText(Path.Combine(vc, "GTA_20261202153012.mp4"), "x"); File.WriteAllText(Path.Combine(vc, "GTA_20261202153512.webm"), "x");
+    File.WriteAllText(Path.Combine(sc, "GTA_20261202153100.jpg"), "x"); File.WriteAllText(Path.Combine(sc, "desktop.ini"), "x");
+    Check(Ps5Usb.CreateFolderIn(usb)?.EndsWith("CREATE") == true, "dossier PS5\\CREATE trouvé à la racine de la clé");
+    var media = Ps5Usb.MediaFrom(usb);
+    Check(media.Count == 3, "import PS5 récursif : Video Clips + Screenshots (" + media.Count + " fichiers)");
+    var log = new ImportLog(Path.Combine(dir, "imports.txt"));
+    log.Mark(media.Take(2));
+    Check(new ImportLog(Path.Combine(dir, "imports.txt")).NewOnly(media).Count == 1, "seuls les nouveaux fichiers de la clé sont proposés");
+    File.Delete(Path.Combine(dir, "imports.txt"));
+}
+
+// ============================================================ reconnaissance visuelle : réponse de l'IA → base
+{
+    var vlist = new List<Vehicle> { new() { Make = "Willard", Name = "Thirsty Grouse", Set = "Demolition Derby", Type = "Sedan" }, new() { Make = "Declasse", Name = "Martha's Vamos", Set = "X", Type = "Muscle" } };
+    var m1 = VisualMatcher.Resolve(System.Text.Json.Nodes.JsonNode.Parse("{\"index\":1,\"name\":\"Declasse Marthas Vamos\",\"confidence\":0.8,\"why\":\"calandre chromée\",\"others\":[1]}")!, vlist);
+    Check(m1.Vehicle == vlist[1] && m1.Confidence == 0.8 && m1.Alternatives.Count == 1, "reconnaissance visuelle : le nom donné par l'IA corrige un mauvais numéro");
+    Check(VisualMatcher.Catalog(vlist).Contains("2 | Declasse Martha's Vamos | X | Muscle"), "liste des véhicules envoyée à l'IA");
+}
+
+// ============================================================ longs rushs : analyse par fenêtres
+{
+    var ch = RushAnalyzer.Chunks(3 * 3600);
+    Check(ch.Count == 15 && ch.All(c => c.length == 720) && ch[^1].start == 14 * 720, "rush de 3 h : 15 fenêtres de 12 min");
+    var ch2 = RushAnalyzer.Chunks(723);
+    Check(ch2.Count == 1 && ch2[0].length == 723, "petite fin de rush collée à la fenêtre précédente");
+    var rr = new Rush { Path = rush }; var rc = rr.AsClip(); await ff.ProbeAsync(rc, CancellationToken.None); rr.Duration = rc.Duration; rr.HasAudio = rc.HasAudio;
+    var whole = await RushAnalyzer.MeasureAsync(ff, rr, null, CancellationToken.None, null, 1e9);
+    var stages = new List<string>();
+    var chunked = await RushAnalyzer.MeasureAsync(ff, rr, null, CancellationToken.None, new SyncProgress<string>(stages.Add), 10);
+    double maxDiff = Enumerable.Range(0, Math.Min(whole.Count, chunked.Count)).Max(i => Math.Abs(whole.Luma[i] - chunked.Luma[i]));
+    Check(whole.Count == chunked.Count && whole.Count == RushAnalyzer.Expected(rr.Duration, 0.5) && whole.Loud.Count == whole.Count && maxDiff < 0.06,
+          $"analyse par fenêtres de 10 s = analyse d'un bloc ({chunked.Count} mesures, écart lumière max {maxDiff:0.000}, {stages.Count / 2} fenêtres)");
+    var segs = RushAnalyzer.Segment(chunked, rr.Duration);
+    Check(segs.Any(x => x.Class == SegClass.Black && x.Start < 1) && segs.Any(x => x.Class == SegClass.Menu), "fenêtres : écran noir et carte toujours reconnus");
+}
+
+// ============================================================ « Sublimer l'image » et encodeur
+{
+    var e = new EnhanceSettings();
+    var f1 = FfmpegCommands.EnhanceFilter(e, true);
+    Check(f1 == "cas=0.45,eq=contrast=1.06:brightness=0.015:saturation=1.14,curves=all='0/0 0.18/0.215 0.5/0.52 0.82/0.83 1/1'", "Sublimer : " + f1);
+    Check(FfmpegCommands.EnhanceFilter(e, false).StartsWith("unsharp=5:5:0.65:5:5:0.0,"), "Sublimer sans « cas » : unsharp 5:5:0.65");
+    Check(FfmpegCommands.EnhanceFilter(new EnhanceSettings { On = false }) == "", "Sublimer désactivé : aucun filtre");
+    var outp = Path.Combine(dir, "enh.mp4");
+    var args2 = new List<string> { "-hide_banner", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=640x360:r=30:d=1", "-vf", f1 };
+    args2.AddRange(FfmpegCommands.X264); args2.Add(outp);
+    var rr2 = await ff.RunAsync(args2, null, 0, CancellationToken.None);
+    Check(rr2.ExitCode == 0 && new FileInfo(outp).Length > 1000, "Sublimer : ffmpeg accepte la chaîne de filtres");
+    FfmpegCommands.Look = e;
+    var part = AutoCommands.Part("r.mp4", true, 0, 5, 1, 1, false, false, false, new List<Overlay>(), FfmpegCommands.X264, 60, 5, "o.mkv");
+    Check(string.Join(" ", part).Contains("cas=0.45"), "Sublimer appliqué aux passages du montage auto");
+    FfmpegCommands.Look = null;
+    Check(FfmpegCommands.EncoderOrder.Select(c => c[1]).SequenceEqual(new[] { "h264_nvenc", "h264_amf", "h264_qsv", "libx264" }), "encodeurs essayés : NVIDIA, AMD, Intel, puis processeur");
+    await ff.DetectEncoderAsync("libx264");
+    Check(ff.EncoderName == "libx264" && FfmpegCommands.HasCas, $"pas de carte graphique ici : repli sur {ff.EncoderName} ; filtre cas détecté");
+}
+
 Console.WriteLine(fails == 0 ? "TOUS LES TESTS OK" : $"{fails} ÉCHEC(S)");
 return fails;
+
+
+static byte[] ExifJpeg(string date)
+{
+    // JPEG minimal : SOI, APP1 « Exif » (TIFF II, IFD0 → ExifIFD → DateTimeOriginal), EOI
+    var tiff = new List<byte>();
+    void U16(int v) { tiff.Add((byte)v); tiff.Add((byte)(v >> 8)); }
+    void U32(int v) { U16(v & 0xFFFF); U16(v >> 16); }
+    tiff.AddRange(new byte[] { (byte)'I', (byte)'I', 42, 0 }); U32(8);
+    U16(1); U16(0x8769); U16(4); U32(1); U32(26); U32(0);          // IFD0 (8..25) : pointeur ExifIFD → 26
+    U16(1); U16(0x9003); U16(2); U32(20); U32(44); U32(0);          // ExifIFD (26..43) : DateTimeOriginal → 44
+    tiff.AddRange(System.Text.Encoding.ASCII.GetBytes(date)); tiff.Add(0);
+    var app1 = new List<byte> { 0xFF, 0xE1 };
+    int len = 2 + 6 + tiff.Count; app1.Add((byte)(len >> 8)); app1.Add((byte)len);
+    app1.AddRange(System.Text.Encoding.ASCII.GetBytes("Exif")); app1.Add(0); app1.Add(0); app1.AddRange(tiff);
+    var all = new List<byte> { 0xFF, 0xD8 }; all.AddRange(app1); all.AddRange(new byte[] { 0xFF, 0xD9 });
+    return all.ToArray();
+}
+
+sealed class FakeHandler : HttpMessageHandler
+{
+    readonly Func<HttpRequestMessage, (int code, string body)> _f;
+    public FakeHandler(Func<HttpRequestMessage, (int, string)> f) => _f = f;
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    {
+        var (c, b) = _f(request);
+        return Task.FromResult(new HttpResponseMessage((System.Net.HttpStatusCode)c) { Content = new StringContent(b) });
+    }
+}
+
+sealed class SyncProgress<T> : IProgress<T>
+{
+    readonly Action<T> _a; public SyncProgress(Action<T> a) => _a = a;
+    public void Report(T value) => _a(value);
+}

@@ -77,17 +77,49 @@ public sealed class Ffmpeg
         return Find() ?? throw new InvalidOperationException("ffmpeg introuvable après le téléchargement.");
     }
 
-    /// <summary>Choisit l'encodeur : carte NVIDIA (rapide) si elle répond, sinon x264.</summary>
-    public async Task DetectEncoderAsync()
+    bool _detected;
+
+    /// <summary>
+    /// Choisit l'encodeur au démarrage : NVIDIA (h264_nvenc), AMD (h264_amf), Intel (h264_qsv) si la carte répond à un essai,
+    /// sinon le processeur (libx264). Vérifie aussi que le filtre de netteté « cas » existe.
+    /// </summary>
+    public async Task DetectEncoderAsync(string? preferred = null)
     {
+        if (_detected && preferred == null) return;
+        VideoCodec = FfmpegCommands.X264;
+        var order = FfmpegCommands.EncoderOrder.ToList();
+        if (!string.IsNullOrWhiteSpace(preferred) && preferred != "auto")
+        {
+            var p = order.FirstOrDefault(c => c[1] == preferred);
+            if (p != null) { order.Remove(p); order.Insert(0, p); }
+        }
+        foreach (var codec in order)
+        {
+            if (codec == FfmpegCommands.X264) break;
+            try
+            {
+                var r = await RunAsync(FfmpegCommands.EncoderProbe(codec), null, 0, CancellationToken.None);
+                if (r.ExitCode == 0) { VideoCodec = codec; break; }
+            }
+            catch { }
+        }
         try
         {
-            var r = await RunAsync(new List<string> { "-hide_banner", "-nostdin", "-v", "error", "-f", "lavfi", "-i", "color=c=black:s=256x256:d=0.2",
-                "-c:v", "h264_nvenc", "-f", "null", "-" }, null, 0, CancellationToken.None);
-            VideoCodec = r.ExitCode == 0 ? FfmpegCommands.Nvenc : FfmpegCommands.X264;
+            var filters = await LinesAsync(new List<string> { "-hide_banner", "-v", "error", "-filters" }, CancellationToken.None);
+            FfmpegCommands.HasCas = filters.Any(l => System.Text.RegularExpressions.Regex.IsMatch(l, @"^\s*\S+\s+cas\s"));
         }
-        catch { VideoCodec = FfmpegCommands.X264; }
+        catch { FfmpegCommands.HasCas = false; }
+        _detected = true;
     }
+
+    /// <summary>Nom lisible de l'encodeur choisi.</summary>
+    public string EncoderLabel => EncoderName switch
+    {
+        "h264_nvenc" => "carte NVIDIA",
+        "h264_amf" => "carte AMD",
+        "h264_qsv" => "Intel Quick Sync",
+        _ => "processeur",
+    };
 
     public sealed record Result(int ExitCode, string Log);
 
@@ -201,6 +233,57 @@ public sealed class Ffmpeg
         var txt = await p.StandardOutput.ReadToEndAsync(ct);
         await p.WaitForExitAsync(ct);
         return double.TryParse(txt.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var d) ? d : 0;
+    }
+
+    /// <summary>
+    /// Lit la sortie brute de ffmpeg morceau par morceau (taille fixe, ex. une image) sans tout garder en mémoire.
+    /// Renvoie le nombre de morceaux lus.
+    /// </summary>
+    public async Task<int> StreamRawAsync(List<string> args, int chunkSize, Action<byte[]> onChunk, CancellationToken ct)
+    {
+        var psi = new ProcessStartInfo(FfmpegPath) { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true };
+        foreach (var a in args) psi.ArgumentList.Add(a);
+        using var p = Process.Start(psi)!;
+        var err = p.StandardError.ReadToEndAsync(CancellationToken.None);
+        var buf = new byte[chunkSize];
+        int count = 0;
+        using (ct.Register(() => { try { if (!p.HasExited) p.Kill(true); } catch { } }))
+        {
+            var s = p.StandardOutput.BaseStream;
+            while (true)
+            {
+                int got = 0;
+                while (got < chunkSize)
+                {
+                    int r = await s.ReadAsync(buf.AsMemory(got, chunkSize - got), ct);
+                    if (r == 0) break;
+                    got += r;
+                }
+                if (got < chunkSize) break;
+                onChunk(buf); count++;
+            }
+        }
+        await p.WaitForExitAsync(CancellationToken.None);
+        await err;
+        ct.ThrowIfCancellationRequested();
+        return count;
+    }
+
+    /// <summary>Lignes de sortie de ffmpeg (stdout), une par une.</summary>
+    public async Task<List<string>> LinesAsync(List<string> args, CancellationToken ct)
+    {
+        var psi = new ProcessStartInfo(FfmpegPath) { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true };
+        foreach (var a in args) psi.ArgumentList.Add(a);
+        using var p = Process.Start(psi)!;
+        var err = p.StandardError.ReadToEndAsync(CancellationToken.None);
+        var list = new List<string>();
+        string? line;
+        using (ct.Register(() => { try { if (!p.HasExited) p.Kill(true); } catch { } }))
+            while ((line = await p.StandardOutput.ReadLineAsync(CancellationToken.None)) != null) list.Add(line);
+        await p.WaitForExitAsync(CancellationToken.None);
+        await err;
+        ct.ThrowIfCancellationRequested();
+        return list;
     }
 
     async Task<byte[]> RawAsync(List<string> args, CancellationToken ct)
