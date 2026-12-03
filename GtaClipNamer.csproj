@@ -11,7 +11,7 @@
     <Product>Leonida Studio</Product>
     <AssemblyTitle>Leonida Studio</AssemblyTitle>
     <Company>FroZn</Company>
-    <Version>4.0.1</Version>
+    <Version>4.1.0</Version>
     <ApplicationIcon>assets\app.ico</ApplicationIcon>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <SelfContained>true</SelfContained>
@@ -26,6 +26,8 @@
   <ItemGroup>
     <!-- interface HTML / CSS / JS (intégrée au programme, extraite au démarrage, servie par WebView2 sur https://app.leonida/) -->
     <EmbeddedResource Include="ui/**" LogicalName="ui/%(RecursiveDir)%(Filename)%(Extension)" />
+    <!-- l'intro est aussi copiée à côté du programme à la compilation (dossier de sortie) ; la version intégrée sert à l'exe portable et installé -->
+    <None Update="ui/intro.mp4" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="Never" />
   </ItemGroup>
   <ItemGroup>
     <Compile Remove="tests/**" />

@@ -1,4 +1,4 @@
-<p align="center"><img src="assets/banner.jpg" alt="Leonida Studio — montage auto et médias GTA VI" width="100%"></p>
+<p align="center"><img src="assets/logo-leonida-1024.png" alt="Leonida Studio" width="320"></p>
 
 # Leonida Studio (ex GTA VI Clip Namer)
 

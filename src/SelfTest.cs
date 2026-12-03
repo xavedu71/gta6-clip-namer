@@ -284,7 +284,11 @@ public static class SelfTest
             f.Show();
             Wait(f.Ready.Task, 90);
             L("page chargée");
-            Pump(1.5);
+            Pump(2.5);
+            CapturePage(f, Path.Combine(dir, "intro.png"));
+            L("intro : " + Js(f, "(() => { const v = document.querySelector('#introVideo'); return v ? `${v.currentSrc.split('/').pop()} t=${v.currentTime.toFixed(1)} muet=${v.muted}` : 'déjà fermée'; })()"));
+            Js(f, "LS.test.skipIntro()");
+            Pump(1.2);
             var shot = Path.Combine(Path.GetDirectoryName(clip)!, "GTA_20261202153100.png");
             ff.RunAsync(new List<string> { "-hide_banner", "-v", "error", "-y", "-ss", "3", "-i", clip, "-frames:v", "1", shot }, null, 0, CancellationToken.None).GetAwaiter().GetResult();
             f.Bridge!.SelfTestSeed(clip, shot);

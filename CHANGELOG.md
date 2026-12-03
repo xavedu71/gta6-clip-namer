@@ -1,5 +1,12 @@
 # Nouveautés
 
+## 4.1.0 — Intro, verre liquide vivant, nouveau logo
+- **Vidéo d'intro au lancement** (avec sa musique) en plein écran, fermeture en fondu à la fin (8,5 s maximum). Boutons en verre en bas à droite : **🔊 Son activé / 🔇 Muet** (retenu d'une fois à l'autre) et **Passer ⏭** (ou Échap / Entrée). Si le son est bloqué, l'intro repart en muet.
+- **Verre clair et brillant** : flou léger (8 px), fonds bien plus transparents, bordures fines lumineuses, reflet net en haut ; ombres de texte pour garder un contraste parfait en Sunset comme en Ocean Drive Day.
+- **Fond vivant** : travelling lent du décor (effet Ken Burns), parallaxe qui suit la souris, reflets qui ondulent sur l'eau, particules et taches de lumière flottantes (animations GPU, en pause quand la fenêtre est cachée).
+- **Liquide** : éclat spéculaire qui fait le tour des bordures des panneaux, caustiques qui dérivent, onde au clic sur les boutons, cartes et segments de la frise, effet ressort au survol ; la pastille d'onglet s'étire comme une goutte d'un onglet à l'autre ; ouverture et fermeture « liquides » des fenêtres.
+- **Nouveau logo Leonida Studio** : icône du programme, de la fenêtre, de la barre de titre et visuels de l'installateur.
+
 ## 4.0.1
 - **Tester l'IA** : teste directement la clé collée dans le champ (plus besoin d'enregistrer avant), affiche chaque étape (connexion, réponse de Google / Anthropic, modèles trouvés, modèle essayé) et le message exact en cas de refus. La clé et le choix d'IA ne sont enregistrés que si le test réussit.
 - Clé collée alors que l'IA est sur « Aucune » : l'appli choisit Gemini ou Claude toute seule.

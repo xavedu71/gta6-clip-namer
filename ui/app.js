@@ -90,17 +90,20 @@ on('win.state', d => document.body.classList.toggle('maximized', !!d.maximized))
 
 // ===================================================================== onglets (pastille liquide)
 let lastInkX = null;
+let inkTimer = 0;
 function placeInk(btn, animate = true) {
   const ink = $('#tabInk'), box = $('#tabs').getBoundingClientRect(), r = btn.getBoundingClientRect();
   const x = r.left - box.left, w = r.width;
-  if (!animate || lastInkX === null) { ink.style.transition = 'none'; ink.style.transform = `translateX(${x}px)`; ink.style.width = w + 'px'; ink.offsetWidth; ink.style.transition = ''; }
+  const set = (px, pw, sy) => { ink.style.setProperty('--x', px + 'px'); ink.style.width = pw + 'px'; ink.style.setProperty('--sy', sy); };
+  clearTimeout(inkTimer);
+  if (!animate || lastInkX === null) { ink.style.transition = 'none'; set(x, w, 1); ink.offsetWidth; ink.style.transition = ''; }
   else {
-    // étirement puis rétractation : la pastille « coule » d'un onglet à l'autre
+    // goutte de liquide : elle s'étire vers l'onglet visé en s'aplatissant, puis se rétracte avec un rebond (ressort)
     const from = lastInkX, fromW = parseFloat(ink.style.width) || w;
     const left = Math.min(from, x), right = Math.max(from + fromW, x + w);
     ink.classList.add('stretch');
-    ink.style.transform = `translateX(${left}px)`; ink.style.width = (right - left) + 'px';
-    setTimeout(() => { ink.classList.remove('stretch'); ink.style.transform = `translateX(${x}px)`; ink.style.width = w + 'px'; }, 170);
+    set(left, right - left, 0.8);
+    inkTimer = setTimeout(() => { ink.classList.remove('stretch'); set(x, w, 1); }, 190);
   }
   lastInkX = x;
 }
@@ -151,6 +154,8 @@ on('ai.status', d => { if (d.text !== lastAi) { lastAi = d.text; toast('🤖 ' +
 let modalClose = null;
 function openModal(html, cls = '') {
   const m = $('#modal');
+  if ($('#modalLayer').classList.contains('closing')) modalOpening = true;
+  $('#modalLayer').classList.remove('closing');
   m.className = 'modal glass ' + cls;
   if (typeof html === 'string') m.innerHTML = html; else { m.innerHTML = ''; m.appendChild(html); }
   $('#modalLayer').hidden = false;
@@ -158,12 +163,16 @@ function openModal(html, cls = '') {
   return m;
 }
 function closeModal(result) {
-  $('#modalLayer').hidden = true;
+  const layer = $('#modalLayer');
+  if (layer.hidden) return;
   $$('video, audio', $('#modal')).forEach(v => { try { v.pause(); v.removeAttribute('src'); v.load(); } catch {} });
-  $('#modal').innerHTML = '';
   const f = modalClose; modalClose = null;
   if (f) f(result);
+  // fermeture « liquide » : la fenêtre se rétracte puis disparaît
+  layer.classList.add('closing');
+  setTimeout(() => { layer.classList.remove('closing'); if (!modalOpening) { layer.hidden = true; $('#modal').innerHTML = ''; } modalOpening = false; }, 250);
 }
+let modalOpening = false;
 $('#modalLayer').addEventListener('mousedown', e => { if (e.target.id === 'modalLayer') closeModal(false); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#modalLayer').hidden) closeModal(false); });
 function ask(message, okLabel = 'OK', title = 'Leonida Studio') {
@@ -846,6 +855,102 @@ document.addEventListener('drop', e => {
   quiet(api('drop', { target }, files));
 });
 
+// ===================================================================== intro vidéo au lancement
+const intro = (() => {
+  const overlay = $('#intro'), video = $('#introVideo'), muteBtn = $('#introMute'), skipBtn = $('#introSkip');
+  let closed = false;
+  const KEY = 'leonida_intro_muted';
+  const saved = () => { try { return localStorage.getItem(KEY) === 'true'; } catch { return false; } };
+  const sync = () => (muteBtn.textContent = video.muted ? '🔇 Muet' : '🔊 Son activé');
+  function close() {
+    if (closed) return;
+    closed = true;
+    try { video.pause(); } catch {}
+    overlay.classList.add('hide');
+    document.body.classList.remove('intro-on');
+    setTimeout(() => { overlay.remove(); placeInk($('.tab.on') || $('.tab'), false); }, 900);
+  }
+  document.body.classList.add('intro-on');
+  video.muted = saved();
+  sync();
+  // son bloqué par le navigateur : on relance en muet
+  video.play().catch(() => { video.muted = true; sync(); video.play().catch(close); });
+  muteBtn.addEventListener('click', e => {
+    e.stopPropagation();
+    video.muted = !video.muted;
+    try { localStorage.setItem(KEY, String(video.muted)); } catch {}
+    sync();
+  });
+  skipBtn.addEventListener('click', e => { e.stopPropagation(); close(); });
+  video.addEventListener('ended', close);
+  video.addEventListener('error', close);
+  $$('source', video).forEach(s => s.addEventListener('error', () => { if (video.networkState === 3) close(); }));
+  setTimeout(close, 8500);
+  document.addEventListener('keydown', e => { if (!closed && (e.key === 'Escape' || e.key === ' ' || e.key === 'Enter')) { e.preventDefault(); close(); } });
+  return { close };
+})();
+
+// ===================================================================== fond vivant : parallaxe, bokeh, particules
+(() => {
+  const root = document.documentElement;
+  let tx = 0, ty = 0, raf = 0;
+  window.addEventListener('mousemove', e => {
+    tx = (e.clientX / window.innerWidth - 0.5) * -1;
+    ty = (e.clientY / window.innerHeight - 0.5) * -0.7;
+    if (!raf) raf = requestAnimationFrame(() => { raf = 0; root.style.setProperty('--mx', tx.toFixed(3)); root.style.setProperty('--my', ty.toFixed(3)); });
+  }, { passive: true });
+  // grosses taches de lumière floues (animations CSS, compositeur)
+  const bokeh = $('#bokeh');
+  for (let i = 0; i < 16; i++) {
+    const b = document.createElement('i');
+    const size = 10 + Math.random() * 46;
+    b.style.cssText = `left:${Math.random() * 100}%;width:${size}px;height:${size}px;animation-duration:${18 + Math.random() * 22}s;animation-delay:${-Math.random() * 30}s;--o:${(0.18 + Math.random() * 0.35).toFixed(2)};--dx:${(Math.random() * 160 - 80).toFixed(0)}px;filter:blur(${(size / 14).toFixed(1)}px)`;
+    bokeh.appendChild(b);
+  }
+  // fines particules atmosphériques (canvas, 60 i/s, en pause quand la fenêtre est cachée)
+  const canvas = $('#bg-particles-canvas'), ctx = canvas.getContext('2d');
+  let w = 0, h = 0, dpr = 1;
+  const resize = () => { dpr = Math.min(2, window.devicePixelRatio || 1); w = window.innerWidth; h = window.innerHeight; canvas.width = w * dpr; canvas.height = h * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0); };
+  resize(); window.addEventListener('resize', debounce(resize, 120));
+  const dots = Array.from({ length: 34 }, () => ({ x: Math.random() * w, y: Math.random() * h, r: 0.8 + Math.random() * 1.8, vx: (Math.random() - 0.5) * 0.28, vy: -0.12 - Math.random() * 0.32, a: 0.2 + Math.random() * 0.45, p: Math.random() * 6.28 }));
+  let last = performance.now();
+  function frame(now) {
+    const k = Math.min(3, (now - last) / 16.7); last = now;
+    ctx.clearRect(0, 0, w, h);
+    const ocean = document.documentElement.dataset.theme === 'ocean';
+    for (const d of dots) {
+      d.x += d.vx * k; d.y += d.vy * k; d.p += 0.02 * k;
+      if (d.y < -10) { d.y = h + 10; d.x = Math.random() * w; }
+      if (d.x < -10) d.x = w + 10; else if (d.x > w + 10) d.x = -10;
+      const a = d.a * (0.65 + 0.35 * Math.sin(d.p));
+      ctx.beginPath(); ctx.arc(d.x, d.y, d.r, 0, 6.2832);
+      ctx.fillStyle = ocean ? `rgba(255,255,250,${a})` : `rgba(255,220,245,${a})`;
+      ctx.fill();
+    }
+    if (!document.hidden) requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { last = performance.now(); requestAnimationFrame(frame); } });
+})();
+
+// ===================================================================== ondes liquides au clic
+document.addEventListener('pointerdown', e => {
+  const el = e.target.closest('.pill, .tab, .card, .seg, .seg-toggle button, .winbtns button');
+  if (!el || el.classList.contains('disabled')) return;
+  const r = el.getBoundingClientRect();
+  const size = Math.max(r.width, r.height) * 2.2;
+  const rp = document.createElement('span');
+  rp.className = 'ripple';
+  rp.style.width = rp.style.height = size + 'px';
+  rp.style.left = (e.clientX - r.left) + 'px';
+  rp.style.top = (e.clientY - r.top) + 'px';
+  if (getComputedStyle(el).position === 'static') el.style.position = 'relative';
+  el.appendChild(rp);
+  setTimeout(() => rp.remove(), 720);
+}, { passive: true });
+// éclat des bordures décalé d'une carte à l'autre (moins mécanique)
+$$('.card').forEach((c, i) => c.style.setProperty('--i', i));
+
 // ===================================================================== démarrage
 async function init() {
   let d;
@@ -871,8 +976,9 @@ init();
 
 // ===================================================================== crochets pour l'autotest
 LS.test = {
+  skipIntro: () => intro.close(),
   theme: t => applyTheme(t),
-  tab: t => setTab(t, false),
+  tab: t => { intro.close(); setTab(t, false); },
   framing: async () => { const c = S.video.clips.find(x => x.hasSegments); if (c) { await selectVideo(c.id); openFraming('map'); } },
   music: () => openMusic(),
   closeModal: () => closeModal(),

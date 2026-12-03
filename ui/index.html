@@ -10,10 +10,10 @@
 <body>
 <!-- décor Vice City : ciel, soleil, mer, palmiers (flous) -->
 <div class="scene" aria-hidden="true">
-  <div class="sky"></div>
-  <div class="sun"></div>
-  <div class="sea"></div>
-  <svg class="palms" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMax slice">
+  <div class="layer l-sky"><div class="sky"></div></div>
+  <div class="layer l-sun"><div class="sun"></div></div>
+  <div class="layer l-sea"><div class="sea"><i class="wave w1"></i><i class="wave w2"></i><i class="glints"></i></div></div>
+  <div class="layer l-palms"><svg class="palms" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMax slice">
     <defs>
       <g id="palm">
         <path d="M0 0 C 6 -120 -8 -260 10 -400 L 22 -400 C 8 -260 20 -120 16 0 Z"/>
@@ -32,8 +32,22 @@
     <use href="#palm" class="palm far p4" transform="translate(1290 900) scale(0.95) rotate(-4)"/>
     <use href="#palm" class="palm far p5" transform="translate(640 880) scale(0.5) rotate(3)"/>
     <use href="#palm" class="palm far p6" transform="translate(720 880) scale(0.42) rotate(-3)"/>
-  </svg>
+  </svg></div>
+  <div class="bokeh" id="bokeh"></div>
+  <canvas id="bg-particles-canvas"></canvas>
   <div class="grain"></div>
+</div>
+
+<!-- intro vidéo au lancement -->
+<div class="intro" id="intro">
+  <video id="introVideo" playsinline preload="auto">
+    <source src="intro.webm" type="video/webm">
+    <source src="intro.mp4" type="video/mp4">
+  </video>
+  <div class="intro-ctrls">
+    <button class="pill glass-pill" id="introMute">🔊 Son activé</button>
+    <button class="pill glass-pill" id="introSkip">Passer ⏭</button>
+  </div>
 </div>
 
 <!-- bords de la fenêtre : redimensionnement natif -->
