@@ -1,5 +1,8 @@
 # Nouveautés
 
+## 4.3.4
+- Mise à jour depuis l'appli : l'installateur ne s'arrête plus lui-même à 100 % ; la mise à jour s'installe et l'appli redémarre.
+
 ## 4.3.3 — IA gratuite en cascade (OpenRouter → Gemini), sans clé
 - **IA intégrée par défaut** : l'appli utilise le relais gratuit Leonida Studio, sans aucune clé à saisir. Tant que le relais n'est pas en ligne, l'appli passe toute seule à tes clés perso, sinon au mode hors ligne (lecture du texte du jeu, base Leonida, FFmpeg) — plus d'erreurs en boucle.
 - **Cascade anti-503** : OpenRouter gratuit (`qwen2.5-vl-72b-instruct:free` → `llama-4-scout:free` → autres modèles « :free » qui voient les images → `openrouter/free`), puis Google Gemini (2.5 Flash-Lite → 2.5 Flash → 2.0 Flash-Lite), puis hors ligne. Un modèle saturé (503), limité (429) ou qui ne lit pas les images passe la main tout seul.

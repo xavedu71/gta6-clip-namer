@@ -1,6 +1,6 @@
 ﻿; Installateur Inno Setup de Leonida Studio (ex GTA VI Clip Namer), compilé automatiquement par GitHub Actions
 #ifndef MyAppVersion
-  #define MyAppVersion "4.3.3"
+  #define MyAppVersion "4.3.4"
 #endif
 #define MyAppName "Leonida Studio"
 #define MyAppExe "GtaClipNamer.exe"
@@ -141,7 +141,7 @@ begin
   Result := '';
   for i := 1 to 3 do
   begin
-    Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /T /IM GtaClipNamer.exe', '', SW_HIDE, ewWaitUntilTerminated, Code);
+    Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM GtaClipNamer.exe', '', SW_HIDE, ewWaitUntilTerminated, Code);
     Sleep(700);
   end;
 end;
@@ -149,7 +149,7 @@ end;
 function InitializeUninstall(): Boolean;
 var Code: Integer;
 begin
-  Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /T /IM GtaClipNamer.exe', '', SW_HIDE, ewWaitUntilTerminated, Code);
+  Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM GtaClipNamer.exe', '', SW_HIDE, ewWaitUntilTerminated, Code);
   Sleep(700);
   Result := True;
 end;
