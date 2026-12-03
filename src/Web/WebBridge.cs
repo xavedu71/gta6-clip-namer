@@ -48,6 +48,7 @@ public sealed partial class WebBridge : IDisposable
         RegisterAuto();
         RegisterSettings();
         RegisterServices();
+        RegisterMini();
         AiFactory.Status += OnAiStatus;
     }
 
@@ -227,6 +228,7 @@ public sealed partial class WebBridge : IDisposable
         {
             var target = Str(a, "target");
             if (files.Count == 0) return 0;
+            if (target == "mini") return files;   // le Mini-Maker ouvre lui-même l'image
             if (target == "video") return VideoAdd(files);
             if (target == "auto") return AutoAdd(files);
             return await RenameAddAsync(files, "manuel");
@@ -252,5 +254,6 @@ public sealed partial class WebBridge : IDisposable
         AiFactory.Status -= OnAiStatus;
         try { _wv.WebMessageReceived -= OnMessage; } catch { }
         DisposeServices();
+        _remover?.Dispose();
     }
 }

@@ -21,5 +21,6 @@
     <Compile Include="../../src/Sources/MediaSources.cs" />
     <Compile Include="../../src/Sources/MediaNaming.cs" />
     <Compile Include="../../src/Sources/VisualMatcher.cs" />
+    <Compile Include="../../src/Mini/MaskOps.cs" />
   </ItemGroup>
 </Project>

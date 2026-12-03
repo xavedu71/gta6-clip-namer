@@ -22,6 +22,8 @@ public interface IVisionAi
 public class AiException : Exception
 {
     public AiException(string msg) : base(msg) { }
+    /// <summary>Code HTTP de la réponse (0 si sans objet).</summary>
+    public int Status { get; init; }
 }
 
 /// <summary>Quota épuisé ou modèle indisponible pour cette clé : on peut essayer un autre modèle.</summary>
@@ -69,8 +71,9 @@ public static class KeyStore
         key = key.Trim();
         if (key.Length == 0) return null;
         if (key.Any(char.IsWhiteSpace)) return "La clé contient des espaces ou un retour à la ligne : recopie-la d'un seul bloc.";
-        if (p == AiProvider.Gemini && !key.StartsWith("AIza"))
-            return "Une clé Gemini commence en général par « AIza » (environ 39 caractères), à créer sur aistudio.google.com/apikey. " +
+        // Google AI Studio crée maintenant des clés « AQ. » (nouveau format) ; les anciennes commencent par « AIza »
+        if (p == AiProvider.Gemini && !key.StartsWith("AIza") && !key.StartsWith("AQ."))
+            return "Une clé Gemini commence par « AQ. » (nouveau format de Google AI Studio) ou « AIza » (ancien format), à créer sur aistudio.google.com/apikey. " +
                    (key.StartsWith("GOCSPX") || key.Contains(".apps.googleusercontent.com") ? "Ce que tu as collé ressemble à un identifiant OAuth Google Cloud, pas à une clé API." : "Vérifie que tu as copié la bonne valeur.");
         if (p == AiProvider.Claude && !key.StartsWith("sk-ant-"))
             return "Une clé Claude commence par « sk-ant- » (console.anthropic.com → API Keys).";
@@ -212,7 +215,7 @@ public static class AiFactory
                 int code = (int)resp.StatusCode;
                 Step($"{who} : réponse {code} — {Short(msg)}");
                 if (code is 401 or 403 || msg.Contains("API key not valid", StringComparison.OrdinalIgnoreCase) || msg.Contains("invalid x-api-key", StringComparison.OrdinalIgnoreCase))
-                    throw new AiException($"{who} : clé API refusée. Vérifie-la dans Réglages → IA.\n({Short(msg)})");
+                    throw new AiException($"{who} : clé API refusée (erreur {code}). Vérifie-la dans Réglages → IA.\n({Short(msg)})") { Status = code };
                 bool quota = code == 429 && (msg.Contains("quota", StringComparison.OrdinalIgnoreCase) || msg.Contains("limit: 0", StringComparison.OrdinalIgnoreCase)
                                              || msg.Contains("credit balance", StringComparison.OrdinalIgnoreCase));
                 if (code == 404 || quota || (code == 400 && msg.Contains("model", StringComparison.OrdinalIgnoreCase)))
@@ -240,6 +243,39 @@ public sealed class GeminiAi : IVisionAi
 
     public GeminiAi(string key, VideoSettings s) { _key = key; _s = s; }
 
+    /// <summary>Clé passée dans l'adresse (?key=) au lieu de l'en-tête x-goog-api-key.</summary>
+    bool _keyInUrl;
+
+    HttpRequestMessage Req(HttpMethod m, string url, string? json = null)
+    {
+        var r = new HttpRequestMessage(m, _keyInUrl ? url + (url.Contains('?') ? "&" : "?") + "key=" + Uri.EscapeDataString(_key) : url);
+        if (!_keyInUrl) r.Headers.Add("x-goog-api-key", _key);
+        if (json != null) r.Content = new StringContent(json, Encoding.UTF8, "application/json");
+        return r;
+    }
+
+    /// <summary>
+    /// Envoie la requête ; si Google refuse la clé dans l'en-tête (401 / 403, fréquent avec les nouvelles clés « AQ. »),
+    /// réessaie une fois avec la clé dans l'adresse.
+    /// </summary>
+    async Task<string> CallAsync(HttpMethod m, string url, string? json, CancellationToken ct)
+    {
+        try { return await AiFactory.SendAsync(() => Req(m, url, json), Name, ct, MaxRetries); }
+        catch (AiException ex) when (!_keyInUrl && ex.Status is 401 or 403)
+        {
+            AiFactory.Step("Gemini : clé refusée dans l'en-tête, nouvel essai avec la clé dans l'adresse (?key=)…");
+            _keyInUrl = true;
+            try { return await AiFactory.SendAsync(() => Req(m, url, json), Name, ct, MaxRetries); }
+            catch (AiException ex2) when (ex2.Status is 401 or 403)
+            {
+                _keyInUrl = false;
+                throw new AiException(ex2.Message + (_key.StartsWith("AQ.")
+                    ? "\nClé « AQ. » : vérifie dans Google AI Studio que la clé est active et liée à un projet où l'API Gemini est activée (créer une nouvelle clé depuis aistudio.google.com/apikey règle souvent le problème)."
+                    : "")) { Status = ex2.Status };
+            }
+        }
+    }
+
     public int MaxRetries { get; set; } = 3;
     List<string>? _candidates;
 
@@ -250,12 +286,7 @@ public sealed class GeminiAi : IVisionAi
         var list = new List<string>();
         try
         {
-            string body = await AiFactory.SendAsync(() =>
-            {
-                var r = new HttpRequestMessage(HttpMethod.Get, Base + "/models?pageSize=200");
-                r.Headers.Add("x-goog-api-key", _key);
-                return r;
-            }, Name, ct, MaxRetries);
+            string body = await CallAsync(HttpMethod.Get, Base + "/models?pageSize=200", null, ct);
             var names = (JsonNode.Parse(body)?["models"]?.AsArray() ?? new JsonArray())
                 .Where(m => m?["supportedGenerationMethods"]?.AsArray().Any(x => x?.GetValue<string>() == "generateContent") == true)
                 .Select(m => m!["name"]!.GetValue<string>().Replace("models/", ""))
@@ -310,13 +341,7 @@ public sealed class GeminiAi : IVisionAi
             try
             {
                 AiFactory.Step($"Gemini : essai du modèle {model}…");
-                string body = await AiFactory.SendAsync(() =>
-                {
-                    var r = new HttpRequestMessage(HttpMethod.Post, $"{Base}/models/{model}:generateContent")
-                    { Content = new StringContent(payload.ToJsonString(), Encoding.UTF8, "application/json") };
-                    r.Headers.Add("x-goog-api-key", _key);
-                    return r;
-                }, Name, ct, MaxRetries);
+                string body = await CallAsync(HttpMethod.Post, $"{Base}/models/{model}:generateContent", payload.ToJsonString(), ct);
                 var cand = JsonNode.Parse(body)?["candidates"]?.AsArray().FirstOrDefault();
                 var text = string.Concat((cand?["content"]?["parts"]?.AsArray() ?? new JsonArray()).Select(p => p?["text"]?.GetValue<string>() ?? ""));
                 if (string.IsNullOrWhiteSpace(text))

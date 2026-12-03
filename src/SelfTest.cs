@@ -296,7 +296,7 @@ public static class SelfTest
             foreach (var theme in new[] { "sunset", "ocean" })
             {
                 Js(f, $"LS.test.theme('{theme}')");
-                foreach (var tab in new[] { "rename", "video", "auto", "settings" })
+                foreach (var tab in new[] { "rename", "video", "auto", "mini", "settings" })
                 {
                     Js(f, $"LS.test.tab('{tab}')");
                     Pump(tab == "rename" ? 1.6 : 1.2);
@@ -323,6 +323,7 @@ public static class SelfTest
             Js(f, "LS.test.closeModal()"); Pump(0.5);
             Js(f, "LS.test.usbBanner()"); Js(f, "LS.test.tab('rename')"); Pump(1.2);
             CapturePage(f, Path.Combine(dir, "sunset-usb-banner.png"));
+            MiniMaker(f, dir, L);
             var errors = Js(f, "JSON.stringify(LS.test.errors())");
             L("erreurs JavaScript : " + errors);
             if (errors.Trim('"') != "[]" && errors != "\"[]\"") throw new Exception("erreurs JavaScript dans l'interface : " + errors);
@@ -335,6 +336,42 @@ public static class SelfTest
             {
                 try { if (File.Exists(bak)) { File.Copy(bak, p, true); File.Delete(bak); } else if (File.Exists(p)) File.Delete(p); } catch { }
             }
+        }
+    }
+
+    /// <summary>
+    /// Mini-Maker : vrai détourage (modèle ISNet téléchargé si besoin) d'une image GTA du dépôt, contrôle du masque,
+    /// puis miniatures YouTube / Short dans plusieurs styles.
+    /// </summary>
+    static void MiniMaker(MainForm f, string dir, Action<string> L)
+    {
+        var img = new[] { Path.Combine(Environment.CurrentDirectory, "assets", "banner.jpg"), Path.Combine(AppContext.BaseDirectory, "..", "assets", "banner.jpg") }
+            .Select(Path.GetFullPath).FirstOrDefault(File.Exists);
+        if (img == null) { L("mini-maker : image d'essai introuvable, étape sautée"); return; }
+        if (!BackgroundRemover.ModelInstalled)
+        {
+            L("mini-maker : téléchargement du modèle…");
+            Wait(BackgroundRemover.DownloadModelAsync(new Progress<double>(), CancellationToken.None), 600);
+        }
+        using (var rm = new BackgroundRemover())
+        {
+            var r = Wait(rm.CutAsync(img, Path.Combine(dir, "..", "mini"), CancellationToken.None), 300);
+            using var bmp = new System.Drawing.Bitmap(r.CutPath);
+            long opaque = 0, total = (long)r.SourceWidth * r.SourceHeight;
+            for (int y = 0; y < bmp.Height; y += 2) for (int x = 0; x < bmp.Width; x += 2) if (bmp.GetPixel(x, y).A > 128) opaque += 4;
+            double cover = (double)opaque / total;
+            L($"mini-maker : détourage {r.Seconds:0.0} s, sujet {r.Width}×{r.Height} à ({r.X},{r.Y}), {cover:P1} de l'image");
+            if (cover < 0.02 || cover > 0.85) throw new Exception($"détourage suspect : {cover:P1} de l'image gardée");
+        }
+        Js(f, "LS.test.tab('mini')"); Pump(0.5);
+        Js(f, $"LS.mini.test({System.Text.Json.JsonSerializer.Serialize(img)}, 'youtube', 'neon')");
+        for (int i = 0; i < 240 && !Js(f, "LS.mini.state().cut").Contains("true"); i++) Pump(0.5);
+        if (!Js(f, "LS.mini.state().cut").Contains("true")) throw new Exception("Mini-Maker : le détourage n'est pas arrivé dans l'interface");
+        L("mini-maker : " + Js(f, "JSON.stringify(LS.mini.state())"));
+        foreach (var (fmt, tpl) in new[] { ("youtube", "neon"), ("youtube", "ocean"), ("youtube", "loading"), ("short", "wanted"), ("short", "clean") })
+        {
+            Js(f, $"LS.mini.set('{fmt}', '{tpl}')"); Pump(1.4);
+            CapturePage(f, Path.Combine(dir, $"mini-{fmt}-{tpl}.png"));
         }
     }
 }

@@ -68,6 +68,7 @@
       <button class="tab" data-tab="rename"><i>✎</i><span>Renommer</span></button>
       <button class="tab" data-tab="video"><i>🏁</i><span>Montage véhicules</span></button>
       <button class="tab" data-tab="auto"><i>✦</i><span>Montage auto</span></button>
+      <button class="tab" data-tab="mini"><i>🖼</i><span>Miniatures</span></button>
       <button class="tab" data-tab="settings"><i>⚙</i><span>Réglages</span></button>
     </nav>
     <div class="title-spacer" data-drag></div>
@@ -259,6 +260,70 @@
     </section>
 
     <!-- ============================================================ RÉGLAGES -->
+    <!-- ============================================================ MINI-MAKER -->
+    <section class="view" data-view="mini">
+      <div class="toolbar glass">
+        <button class="pill glass-pill" id="mOpen">＋ Ouvrir une image…</button>
+        <button class="pill primary" id="mCut">✂️ Détourer</button>
+        <button class="pill glass-pill" id="mRetouch" disabled>🖌 Retoucher</button>
+        <button class="pill glass-pill" id="mIdeas">💡 Idées de titres (IA)</button>
+        <div class="tb-fill"></div>
+        <div class="seg-toggle" id="mFormat"><button data-v="youtube" class="on">▶ YouTube 16:9</button><button data-v="short">▮ Short 9:16</button></div>
+        <button class="pill primary" id="mExport">💾 Exporter</button>
+      </div>
+      <div class="progress glass" data-scope="mini" hidden><div class="bar"><i></i></div><span class="plabel"></span></div>
+      <div class="split mini-split">
+        <div class="panel glass mini-stage drop" data-drop="mini" id="mStage">
+          <canvas id="mCanvas" hidden></canvas>
+          <div class="mini-busy" id="mBusy" hidden><div class="spin"></div><span>Détourage en cours…</span></div>
+          <div class="mini-hint" id="mHint" hidden>Glisse le sujet ou le texte pour les déplacer · molette pour agrandir · double-clic pour recentrer</div>
+          <div class="empty" id="mEmpty">
+            <div class="empty-art">🖼</div>
+            <h2 class="gta-title">Mini-Maker GTA 6</h2>
+            <p>Glisse une image de GTA 6 (personnage, véhicule, lieu…).<br>Le sujet est détouré tout seul sur ton PC, puis tu crées des miniatures YouTube et Shorts prêtes à publier.</p>
+            <div class="row center"><button class="pill primary" id="mOpen2">＋ Choisir une image</button></div>
+          </div>
+        </div>
+        <div class="panel glass detail mini-side">
+          <div class="detail-body">
+            <h3 class="gta-title mini-h">Style</h3>
+            <div class="mini-templates" id="mTemplates"></div>
+            <h3 class="gta-title mini-h">Texte</h3>
+            <div class="mini-texts">
+              <input type="text" id="mL1" maxlength="40" placeholder="Ligne 1 (gros titre)">
+              <input type="text" id="mL2" maxlength="40" placeholder="Ligne 2">
+              <input type="text" id="mBadge" maxlength="24" placeholder="Badge (ex. GTA 6, NOUVEAU)">
+            </div>
+            <div class="mini-ideas" id="mIdeasList"></div>
+            <div class="form mini-form">
+              <label>Police</label><select id="mFont" class="glass-select"></select>
+              <label>Taille du texte</label><input type="range" id="mTextSize" min="60" max="150" value="100">
+              <label>Couleur du titre</label><div class="row"><input type="color" id="mC1"><label class="muted small">Accent</label><input type="color" id="mC2"></div>
+            </div>
+            <div class="mini-font-note glass-inset" id="mFontNote" hidden>
+              <span><b>Vraie typo GTA :</b> installe la police <i>Pricedown</i> (gratuite pour un usage personnel) sur ton PC, puis relance l'app : elle sera utilisée automatiquement.</span>
+              <button class="pill glass-pill xs" id="mFontLink">Télécharger Pricedown</button>
+            </div>
+            <h3 class="gta-title mini-h">Sujet</h3>
+            <div class="form mini-form">
+              <label>Taille</label><input type="range" id="mSubScale" min="40" max="180" value="100">
+              <label>Contour</label><input type="range" id="mStroke" min="0" max="30" value="10">
+              <label>Halo lumineux</label><input type="range" id="mGlow" min="0" max="80" value="40">
+              <label>Fond</label><select id="mBg" class="glass-select"><option value="blur">Image d'origine floutée</option><option value="sharp">Image d'origine nette</option><option value="none">Décor du style seulement</option></select>
+            </div>
+            <label class="switch"><input type="checkbox" id="mFlip"><span class="track"><span class="knob"></span></span><span>Retourner le sujet (miroir)</span></label>
+            <div class="row mini-actions">
+              <button class="pill primary" id="mExportYt">▶ Exporter YouTube</button>
+              <button class="pill primary" id="mExportSh">▮ Exporter Short</button>
+              <button class="pill glass-pill" id="mExportBoth">Les deux</button>
+              <button class="pill glass-pill" id="mSaveCut" disabled>💾 Détourage PNG</button>
+              <button class="pill glass-pill" id="mFolder">📂 Dossier</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <section class="view" data-view="settings">
       <div class="settings-wrap">
         <div class="settings-grid" id="settingsForm">
@@ -376,6 +441,14 @@
   <div class="modal glass" id="modal"></div>
 </div>
 <div class="toasts" id="toasts"></div>
+<div class="updating" id="updating" hidden>
+  <div class="upd-card glass">
+    <img src="icon.png" alt="" class="upd-logo">
+    <h2 class="gta-title" id="updTitle">Mise à jour</h2>
+    <p class="muted" id="updText">Téléchargement…</p>
+    <div class="progress upd-bar"><div class="bar"><i></i></div></div>
+  </div>
+</div>
 <div class="drop-hint" id="dropHint"><div class="glass"><span>⬇</span> Lâche tes fichiers ici</div></div>
 
 <template id="tplFraming">
@@ -418,5 +491,6 @@
 </template>
 
 <script src="app.js"></script>
+<script src="mini.js"></script>
 </body>
 </html>

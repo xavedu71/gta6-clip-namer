@@ -11,7 +11,7 @@
     <Product>Leonida Studio</Product>
     <AssemblyTitle>Leonida Studio</AssemblyTitle>
     <Company>FroZn</Company>
-    <Version>4.1.0</Version>
+    <Version>4.2.0</Version>
     <ApplicationIcon>assets\app.ico</ApplicationIcon>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <SelfContained>true</SelfContained>
@@ -22,6 +22,8 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.2903.40" />
+    <!-- détourage hors ligne (modèle ISNet) -->
+    <PackageReference Include="Microsoft.ML.OnnxRuntime" Version="1.20.1" />
   </ItemGroup>
   <ItemGroup>
     <!-- interface HTML / CSS / JS (intégrée au programme, extraite au démarrage, servie par WebView2 sur https://app.leonida/) -->

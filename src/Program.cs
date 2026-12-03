@@ -22,6 +22,10 @@ internal static class Program
             return;
         }
 
+        // anciens raccourcis supprimés, nouveau logo forcé (une fois par version, en arrière-plan)
+        var t = new Thread(ShortcutFixer.RunOnce) { IsBackground = true };
+        t.SetApartmentState(ApartmentState.STA);
+        t.Start();
         Application.Run(new MainForm());
     }
 }

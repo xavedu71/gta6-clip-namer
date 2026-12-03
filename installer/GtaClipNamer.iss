@@ -1,6 +1,6 @@
 ﻿; Installateur Inno Setup de Leonida Studio (ex GTA VI Clip Namer), compilé automatiquement par GitHub Actions
 #ifndef MyAppVersion
-  #define MyAppVersion "4.1.0"
+  #define MyAppVersion "4.2.0"
 #endif
 #define MyAppName "Leonida Studio"
 #define MyAppExe "GtaClipNamer.exe"
@@ -44,6 +44,8 @@ Name: "updatecheck"; Description: "Me prévenir des mises à jour (notification 
 
 [Files]
 Source: "..\publish\{#MyAppExe}"; DestDir: "{app}"; Flags: ignoreversion
+; logo sous un nouveau nom de fichier : Windows ne peut pas réutiliser l'ancienne icône en cache
+Source: "..\assets\app.ico"; DestDir: "{app}"; DestName: "leonida.ico"; Flags: ignoreversion
 Source: "..\fonts\OFL-*.txt"; DestDir: "{app}\licences"; Flags: ignoreversion
 
 [InstallDelete]
@@ -51,14 +53,21 @@ Source: "..\fonts\OFL-*.txt"; DestDir: "{app}\licences"; Flags: ignoreversion
 Type: files; Name: "{autoprograms}\GTA VI Clip Namer.lnk"
 Type: files; Name: "{autodesktop}\GTA VI Clip Namer.lnk"
 Type: files; Name: "{userstartup}\GTA VI Clip Namer - mises à jour.lnk"
+Type: files; Name: "{autoprograms}\GTA 6 Clip Namer.lnk"
+Type: files; Name: "{autodesktop}\GTA 6 Clip Namer.lnk"
+Type: files; Name: "{autoprograms}\GtaClipNamer.lnk"
+Type: files; Name: "{autodesktop}\GtaClipNamer.lnk"
+Type: files; Name: "{autoprograms}\Clip Namer.lnk"
+Type: files; Name: "{autodesktop}\Clip Namer.lnk"
 
 [Icons]
-Name: "{autoprograms}\{#MyAppName}"; Filename: "{app}\{#MyAppExe}"
-Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExe}"; Tasks: desktopicon
+Name: "{autoprograms}\{#MyAppName}"; Filename: "{app}\{#MyAppExe}"; IconFilename: "{app}\leonida.ico"
+Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExe}"; IconFilename: "{app}\leonida.ico"; Tasks: desktopicon
 ; vérification silencieuse des mises à jour à chaque ouverture de session (notification seulement s'il y en a une)
-Name: "{userstartup}\{#MyAppName} - mises à jour"; Filename: "{app}\{#MyAppExe}"; Parameters: "--check-update"; Tasks: updatecheck
+Name: "{userstartup}\{#MyAppName} - mises à jour"; Filename: "{app}\{#MyAppExe}"; Parameters: "--check-update"; IconFilename: "{app}\leonida.ico"; Tasks: updatecheck
 
 [Run]
+; relancée aussi après une mise à jour silencieuse depuis l'appli
 Filename: "{app}\{#MyAppExe}"; Description: "{cm:LaunchProgram,{#MyAppName}}"; Flags: nowait postinstall
 
 [Code]
@@ -82,6 +91,17 @@ begin
   Result := HasVersion(HKLM, 'SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\' + WebView2Key)
          or HasVersion(HKLM, 'SOFTWARE\Microsoft\EdgeUpdate\Clients\' + WebView2Key)
          or HasVersion(HKCU, 'Software\Microsoft\EdgeUpdate\Clients\' + WebView2Key);
+end;
+
+// Mise à jour lancée par l'appli (mode silencieux) : aucune fenêtre d'installation visible,
+// l'appli affiche elle-même la progression et redémarre toute seule.
+procedure CurPageChanged(CurPageID: Integer);
+begin
+  if WizardSilent then
+  begin
+    WizardForm.Left := -32000;
+    WizardForm.Top := -32000;
+  end;
 end;
 
 procedure InitializeWizard;

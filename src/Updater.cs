@@ -101,7 +101,9 @@ public static class Updater
                 if (total > 0) progress.Report((double)done / total);
             }
         }
-        Process.Start(new ProcessStartInfo(path, "/SILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS") { UseShellExecute = true });
+        // installation invisible (aucune fenêtre d'installateur) : l'appli affiche elle-même la progression,
+        // se ferme, et l'installateur la relance une fois la mise à jour posée
+        Process.Start(new ProcessStartInfo(path, "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS /SP-") { UseShellExecute = true });
         return true;
     }
 

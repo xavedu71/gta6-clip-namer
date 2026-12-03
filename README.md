@@ -48,6 +48,7 @@ Rien d'autre à installer (.NET inclus, interface affichée par Microsoft Edge W
 - **Musique libre de droits intégrée** (Openverse : CC0, domaine public, CC BY) avec crédit ajouté tout seul aux descriptions.
 - **Mises à jour automatiques** : le logiciel te prévient dès qu'une nouvelle version sort (fenêtre au lancement et, en option, notification Windows au démarrage du PC) et l'installe en un clic.
 - Vidéos au look **Leonida** : couleurs Vice City, polices Bebas Neue / Barlow.
+- **Mini-Maker (miniatures)** : détourage automatique hors ligne d'une image GTA 6 (modèle ISNet via ONNX Runtime), retouche gomme / restaurer, miniatures YouTube 16:9 et Shorts 9:16 dans 6 styles « GTA 6 », idées de titres par l'IA, export JPEG < 2 Mo.
 
 ## Compiler soi-même (optionnel)
 
@@ -96,7 +97,9 @@ Corrections bienvenues via *issues* ou *pull requests*. Après modification du C
 
 - Visuels (bannière, enseigne néon, panorama, icône) créés pour le projet avec Nano Banana, dans le dossier `assets/`.
 - Pictos YouTube et TikTok (`assets/logo-youtube.png`, `assets/logo-tiktok.png`) : picto designed by [get-picto.com](https://www.get-picto.com).
-- Polices intégrées au logiciel : [Bebas Neue](https://fonts.google.com/specimen/Bebas+Neue) et [Barlow](https://fonts.google.com/specimen/Barlow), sous licence SIL Open Font License (`fonts/OFL-*.txt`).
+- Polices intégrées au logiciel : [Bebas Neue](https://fonts.google.com/specimen/Bebas+Neue), [Barlow](https://fonts.google.com/specimen/Barlow) et [Anton](https://fonts.google.com/specimen/Anton), sous licence SIL Open Font License (`fonts/OFL-*.txt`).
+- Typo « GTA » des miniatures : la police **Pricedown** (Typodermic Fonts) n'est **pas** incluse, sa licence gratuite n'autorise pas de l'intégrer à un logiciel. Si elle est installée sur le PC, le Mini-Maker l'utilise ; sinon il prend Anton.
+- Détourage : modèle [IS-Net « general use »](https://github.com/xuebinqin/DIS) (licence Apache 2.0) au format ONNX publié par [rembg](https://github.com/danielgatis/rembg), téléchargé au premier usage.
 
 ## Structure
 

@@ -79,6 +79,7 @@ public sealed class MainForm : Form
 #endif
         // l'interface est servie depuis le dossier ui/ à côté du programme (aucune requête réseau)
         var ui = UiFiles.Extract();
+        WebBridge.UiDir = ui;
         wv.SetVirtualHostNameToFolderMapping(WebBridge.AppHost, ui, CoreWebView2HostResourceAccessKind.Allow);
         // liens externes : navigateur de Windows ; la fenêtre ne quitte jamais l'interface
         wv.NewWindowRequested += (_, e) => { e.Handled = true; OpenExternal(e.Uri); };
@@ -181,6 +182,8 @@ public static class UiFiles
             }
             catch { /* fichier ouvert : on garde la copie existante */ }
         }
+        // dossier de travail du Mini-Maker (même adresse que la page : les images restent exportables depuis le canvas)
+        try { var work = Path.Combine(dir, "work"); if (Directory.Exists(work)) Directory.Delete(work, true); Directory.CreateDirectory(work); } catch { }
         return dir;
     }
 }

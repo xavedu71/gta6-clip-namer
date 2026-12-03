@@ -54,6 +54,13 @@ async function api(cmd, args = {}, files) {
       }
       throw err;
     }
+    if (err.code === 'NEED_MODEL') {
+      if (await ask(err.message + '\n\nTélécharger maintenant ?', 'Télécharger', 'Détourage')) {
+        try { await send('mini.install'); } catch (e2) { toast(e2.message, 'error'); throw Object.assign(e2, { handled: true }); }
+        return api(cmd, args, files);
+      }
+      throw err;
+    }
     if (err.code === 'CONFIRM') {
       if (await ask(err.message, 'Continuer')) return api(cmd, { ...args, confirmed: true }, files);
       throw err;
@@ -107,7 +114,7 @@ function placeInk(btn, animate = true) {
   }
   lastInkX = x;
 }
-const order = ['rename', 'video', 'auto', 'settings'];
+const order = ['rename', 'video', 'auto', 'mini', 'settings'];
 function setTab(name, animate = true) {
   const prev = S.tab;
   S.tab = name;
@@ -122,6 +129,7 @@ function setTab(name, animate = true) {
   if (name === 'settings' && !S.settingsDirty) loadSettings();
   if (name === 'video' && dir !== 0) renderVideo();
   if (name === 'auto' && dir !== 0) renderAuto();
+  if (name === 'mini' && LS.mini) LS.mini.shown();
 }
 $$('.tab').forEach(b => (b.onclick = () => setTab(b.dataset.tab)));
 window.addEventListener('resize', debounce(() => placeInk($('.tab.on') || $('.tab'), false), 60));
@@ -722,7 +730,7 @@ $$('[data-browse-file]').forEach(b => (b.onclick = async () => {
 // clés : jamais affichées en clair, mais on montre qu'elles sont bien enregistrées (début et fin)
 function showKeys(k) {
   $('#sGemKey').value = ''; $('#sClaudeKey').value = '';
-  $('#sGemKey').placeholder = k.gemini ? `✔ enregistrée : ${k.geminiHint} (colle une autre clé pour la changer)` : 'colle ta clé (AIza…)';
+  $('#sGemKey').placeholder = k.gemini ? `✔ enregistrée : ${k.geminiHint} (colle une autre clé pour la changer)` : 'colle ta clé (AQ.… ou AIza…)';
   $('#sClaudeKey').placeholder = k.claude ? `✔ enregistrée : ${k.claudeHint} (colle une autre clé pour la changer)` : 'colle ta clé (sk-ant-…)';
 }
 // « Tester l'IA » : teste la clé tapée (même pas enregistrée), affiche chaque étape, enregistre si ça marche
@@ -836,9 +844,28 @@ function showUpdate(u, manual) {
     <div class="mfoot"><button class="pill glass-pill" data-later>Plus tard</button><button class="pill glass-pill" data-page>Voir la page</button><button class="pill primary" data-install>⬆ Installer maintenant</button></div>`, 'small');
   $('[data-later]', m).onclick = () => { quiet(send('update.snooze')); closeModal(); };
   $('[data-page]', m).onclick = () => quiet(send('update.page'));
-  $('[data-install]', m).onclick = async () => { closeModal(); toast('Téléchargement de la mise à jour…', 'info'); quiet(api('update.install')); };
+  $('[data-install]', m).onclick = () => { closeModal(); installUpdate(u.latest); };
 }
 on('update', u => showUpdate(u, false));
+// mise à jour entièrement dans l'appli : téléchargement, installation invisible, redémarrage automatique
+function installUpdate(version) {
+  const ov = $('#updating');
+  ov.hidden = false;
+  $('#updTitle').textContent = `Mise à jour ${version || ''}`;
+  $('#updText').textContent = 'Téléchargement…';
+  $('#updating .bar i').style.width = '0%';
+  api('update.install').then(r => { if (!r || !r.started) ov.hidden = true; }).catch(() => (ov.hidden = true));
+}
+on('update.progress', d => {
+  const ov = $('#updating'); ov.hidden = false;
+  if (d.stage === 'install') {
+    $('#updText').textContent = 'Installation… Leonida Studio redémarre tout seul dans quelques secondes.';
+    $('#updating .bar').classList.add('indeterminate');
+  } else {
+    $('#updText').textContent = `Téléchargement de la version ${d.version}… ${Math.round(d.p * 100)} %`;
+    $('#updating .bar i').style.width = (d.p * 100).toFixed(1) + '%';
+  }
+});
 $('#versionBtn').onclick = () => checkUpdate(true);
 
 // ===================================================================== glisser-déposer (vrais chemins via WebView2)
@@ -850,8 +877,9 @@ document.addEventListener('drop', e => {
   e.preventDefault(); dragDepth = 0; document.body.classList.remove('dragging');
   const files = Array.from(e.dataTransfer.files || []);
   if (!files.length) return;
-  const target = S.tab === 'video' ? 'video' : S.tab === 'auto' ? 'auto' : 'rename';
+  const target = S.tab === 'video' ? 'video' : S.tab === 'auto' ? 'auto' : S.tab === 'mini' ? 'mini' : 'rename';
   if (S.tab === 'settings') setTab('rename');
+  if (target === 'mini') { api('drop', { target }, files).then(p => LS.mini && LS.mini.open(p && p[0])).catch(() => {}); return; }
   quiet(api('drop', { target }, files));
 });
 
@@ -987,4 +1015,6 @@ LS.test = {
   state: () => S,
 };
 LS.api = api;
+// boîte à outils partagée avec mini.js (Mini-Maker)
+LS.k = { $, $$, esc, api, send, on, quiet, debounce, toast, openModal, closeModal, ask, showProgress, hideProgress, setTab, S, pickFiles, errors };
 })();

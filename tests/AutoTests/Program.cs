@@ -181,6 +181,21 @@ Check(tr.Count == 1 && tr[0].Seconds == 185 && tr[0].Credit.Contains("CC BY 4.0"
 }
 
 Check(KeyStore.FormatWarning(AiProvider.Gemini, "AIzaSyA1234567890abcdefghijklmnopqrstuv") == null, "clé Gemini au bon format acceptée");
+Check(KeyStore.FormatWarning(AiProvider.Gemini, "AQ.Ab8RN6KxYz0123456789abcdefghijklmnop") == null, "nouvelle clé Google « AQ. » acceptée sans avertissement");
+{
+    // clé « AQ. » refusée dans l'en-tête mais acceptée dans l'adresse
+    var seen = new List<string>();
+    AiFactory.Http = new HttpClient(new FakeHandler(req =>
+    {
+        var u = req.RequestUri!.ToString(); bool inUrl = u.Contains("key=AQ.");
+        seen.Add(inUrl ? "url" : "header");
+        if (!inUrl) return (401, "{\"error\":{\"message\":\"Request had invalid authentication credentials. ACCESS_TOKEN_TYPE_UNSUPPORTED\"}}");
+        if (u.Contains("/models?")) return (200, "{\"models\":[{\"name\":\"models/gemini-2.5-flash\",\"supportedGenerationMethods\":[\"generateContent\"]}]}");
+        return (200, "{\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"OK\"}]}}]}");
+    }));
+    var aqAns = await new GeminiAi("AQ.Ab8RN6Kx", new VideoSettings()) { MaxRetries = 0 }.AskAsync("s", "p", Array.Empty<byte[]>(), false, CancellationToken.None);
+    Check(aqAns == "OK" && seen[0] == "header" && seen.Skip(1).All(x => x == "url"), "clé « AQ. » refusée dans l'en-tête : bascule automatique sur ?key= (" + string.Join(",", seen) + ")");
+}
 Check(KeyStore.FormatWarning(AiProvider.Gemini, "GOCSPX-abc")?.Contains("OAuth") == true, "identifiant OAuth collé à la place d'une clé : expliqué");
 Check(KeyStore.FormatWarning(AiProvider.Gemini, "AIza Sy12")?.Contains("espaces") == true, "clé coupée par un espace : signalé");
 {
@@ -191,6 +206,46 @@ Check(KeyStore.FormatWarning(AiProvider.Gemini, "AIza Sy12")?.Contains("espaces"
     try { await new GeminiAi("AIzaBAD", new VideoSettings()) { MaxRetries = 0 }.AskAsync("s", "p", Array.Empty<byte[]>(), false, CancellationToken.None); } catch (Exception ex) { bad = ex; }
     AiFactory.Trace = null;
     Check(bad is AiException && bad.Message.Contains("clé API refusée") && steps.Any(x => x.Contains("400")), "clé refusée par Google : message clair et étapes visibles (" + steps.Count + " étapes)");
+}
+
+// ============================================================ Mini-Maker : traitement du masque de détourage
+{
+    // masque synthétique : un gros disque + un petit point isolé + bord flou
+    int w = 200, h = 120; var mk = new float[w * h];
+    for (int y = 0; y < h; y++) for (int x = 0; x < w; x++)
+    {
+        double d = Math.Sqrt((x - 80) * (x - 80) + (y - 60) * (y - 60));
+        mk[y * w + x] = (float)Math.Clamp((45 - d) / 4 + 0.5, 0, 1);
+        if (Math.Abs(x - 180) < 3 && Math.Abs(y - 15) < 3) mk[y * w + x] = 1;
+    }
+    var al = MaskOps.ToAlpha(mk);
+    int removed = MaskOps.RemoveIslands(al, w, h);
+    var bb = MaskOps.Bounds(al, w, h);
+    Check(removed == 1 && al[15 * w + 180] == 0 && al[60 * w + 80] == 255 && bb is { } b0 && b0.x > 25 && b0.x + b0.w < 140,
+          $"détourage : petit morceau isolé supprimé, sujet gardé, cadre {bb}");
+    // liseré : pixels de bord teintés de vert (ancien fond) → couleur du sujet (rouge)
+    var mpx = new byte[w * h * 4];
+    for (int i = 0; i < w * h; i++) { bool fg = al[i] >= 235; mpx[i * 4] = 0; mpx[i * 4 + 1] = (byte)(fg ? 0 : 200); mpx[i * 4 + 2] = (byte)(fg ? 220 : 60); mpx[i * 4 + 3] = 255; }
+    int edge = Enumerable.Range(0, w * h).First(i => al[i] > 40 && al[i] < 180);
+    MaskOps.Decontaminate(mpx, al, w, h, 4);
+    Check(mpx[edge * 4 + 2] > 150 && mpx[edge * 4 + 1] < 80, $"bord nettoyé : plus de liseré de l'ancien fond (R={mpx[edge * 4 + 2]} V={mpx[edge * 4 + 1]})");
+    var up = MaskOps.Resize(new float[] { 0, 1, 0, 1 }, 2, 2, 4, 4);
+    Check(Math.Abs(up[0]) < 1e-6 && Math.Abs(up[3] - 1) < 1e-6 && up[1] > 0 && up[1] < 1, "agrandissement bilinéaire du masque");
+    // vrai masque ISNet (préparé par le script de test) si présent
+    if (File.Exists("/tmp/bg/mask1024.f32") && File.Exists("/tmp/bg/car2.bgra"))
+    {
+        var raw = File.ReadAllBytes("/tmp/bg/mask1024.f32"); var mm = new float[raw.Length / 4]; Buffer.BlockCopy(raw, 0, mm, 0, raw.Length);
+        int W = 756, H = 340;
+        MaskOps.Normalize(mm);
+        var full = MaskOps.Resize(mm, 1024, 1024, W, H);
+        var a2 = MaskOps.ToAlpha(full);
+        int isl = MaskOps.RemoveIslands(a2, W, H);
+        var img = File.ReadAllBytes("/tmp/bg/car2.bgra");
+        MaskOps.Decontaminate(img, a2, W, H, 6);
+        for (int i = 0; i < W * H; i++) img[i * 4 + 3] = a2[i];
+        File.WriteAllBytes("/tmp/bg/car2-cut.bgra", img);
+        Check(MaskOps.Bounds(a2, W, H) is { } bc && bc.w > 400, $"vraie voiture détourée (ISNet) : {isl} morceau(x) parasite(s) supprimé(s), cadre {MaskOps.Bounds(a2, W, H)}");
+    }
 }
 
 // ============================================================ fil conducteur : réponse de l'IA → texte

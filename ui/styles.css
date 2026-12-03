@@ -4,6 +4,9 @@
    transitions 60 i/s (transform / opacity uniquement).
    ===================================================================== */
 @font-face { font-family: "Bebas Neue"; src: url("fonts/BebasNeue-Regular.ttf") format("truetype"); font-display: block; }
+/* Anton (licence OFL) : typo de secours des miniatures quand Pricedown n'est pas installée */
+@font-face { font-family: "Anton"; src: url("fonts/Anton-latin.woff2") format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215; font-display: block; }
+@font-face { font-family: "Anton"; src: url("fonts/Anton-latin-ext.woff2") format("woff2"); unicode-range: U+0100-024F, U+0259, U+1E00-1EFF, U+2020, U+20A0-20AB, U+20AD-20CF, U+2113, U+2C60-2C7F, U+A720-A7FF; font-display: block; }
 
 :root {
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
@@ -553,3 +556,52 @@ body.intro-on .app { opacity: 0; transform: scale(0.97); }
 .toolbar.options label, .form > label, .muted, .small, .legend, .stats, .sel-file { text-shadow: var(--tshadow); }
 .story { background: linear-gradient(120deg, rgba(60, 20, 70, 0.45), rgba(255, 78, 155, 0.22)); }
 [data-theme="ocean"] .story { background: linear-gradient(120deg, rgba(4, 34, 58, 0.55), rgba(32, 211, 194, 0.22)); }
+
+/* mise à jour dans l'appli */
+.updating { position: fixed; inset: 0; z-index: 250; display: grid; place-items: center; background: rgba(12, 4, 28, 0.45); backdrop-filter: blur(10px) saturate(140%); animation: fade 300ms var(--ease); }
+.upd-card { width: min(460px, 90vw); padding: 26px 28px; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 10px; animation: liquidIn 600ms var(--spring); }
+.upd-logo { width: 96px; height: 96px; border-radius: 24px; box-shadow: 0 0 30px rgba(255, 59, 141, 0.5); animation: pulse 2.4s ease-in-out infinite; }
+.upd-card h2 { font-size: 34px; }
+.upd-bar { width: 100%; padding: 4px 0 0; background: none; border: 0; box-shadow: none; animation: none; }
+
+/* ===================================================================== Mini-Maker */
+.mini-split { grid-template-columns: minmax(0, 1fr) minmax(300px, 380px); grid-template-rows: minmax(0, 1fr); }
+.mini-stage { position: relative; align-items: center; justify-content: center; padding: 16px; }
+.mini-stage canvas { display: block; max-width: 100%; max-height: 100%; border-radius: 12px; box-shadow: 0 18px 50px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(255, 255, 255, 0.25); cursor: grab; touch-action: none; }
+.mini-stage canvas.dragging { cursor: grabbing; }
+.mini-hint { position: absolute; left: 50%; bottom: 8px; transform: translateX(-50%); font-size: 11.5px; color: var(--muted); opacity: 0.75; white-space: nowrap; pointer-events: none; }
+.mini-busy { position: absolute; inset: 0; display: flex; flex-direction: column; gap: 12px; align-items: center; justify-content: center; background: rgba(10, 4, 24, 0.45); backdrop-filter: blur(4px); z-index: 3; border-radius: inherit; font-weight: 600; }
+.mini-busy .spin { width: 46px; height: 46px; border-radius: 50%; border: 4px solid rgba(255, 255, 255, 0.2); border-top-color: var(--hot); animation: spin 0.9s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.mini-side .detail-body { gap: 8px; }
+.mini-h { font-size: 22px; color: var(--gold); margin: 4px 0 0; }
+.mini-templates { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.mini-tpl { position: relative; padding: 0; border-radius: 10px; overflow: hidden; border: 2px solid rgba(255, 255, 255, 0.18); background: rgba(0, 0, 0, 0.3); cursor: pointer; transition: transform var(--t) var(--spring, ease), border-color var(--t) ease, box-shadow var(--t) ease; }
+.mini-tpl canvas { display: block; width: 100%; height: auto; }
+.mini-tpl span { position: absolute; left: 0; right: 0; bottom: 0; padding: 3px 6px; font-size: 11px; font-weight: 700; text-align: left; background: linear-gradient(0deg, rgba(0, 0, 0, 0.75), transparent); color: #fff; }
+.mini-templates.tall .mini-tpl span { display: none; }
+.mini-tpl:hover { transform: translateY(-2px) scale(1.02); }
+.mini-tpl.on { border-color: var(--gold); box-shadow: 0 0 16px rgba(255, 209, 102, 0.55); }
+.mini-texts { display: grid; gap: 6px; }
+.mini-texts input { font-weight: 700; letter-spacing: 0.3px; }
+.mini-ideas { display: flex; flex-wrap: wrap; gap: 6px; }
+.mini-ideas:empty { display: none; }
+.mini-ideas button { border: 1px solid rgba(255, 255, 255, 0.3); background: rgba(0, 0, 0, 0.25); color: #fff; border-radius: 10px; padding: 5px 9px; font-size: 12px; cursor: pointer; text-align: left; line-height: 1.25; }
+.mini-ideas button:hover { border-color: var(--gold); background: rgba(255, 209, 102, 0.12); }
+.mini-ideas button b { display: block; }
+.mini-ideas button i { color: var(--gold); font-style: normal; font-size: 10.5px; }
+.mini-form { grid-template-columns: 112px 1fr; gap: 6px 10px; }
+.mini-form input[type=color] { width: 40px; height: 28px; border: 1px solid rgba(255, 255, 255, 0.35); border-radius: 8px; background: transparent; padding: 1px; cursor: pointer; }
+.mini-font-note { font-size: 12.5px; line-height: 1.45; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+.mini-actions { margin-top: 6px; }
+/* retouche du détourage */
+.modal.retouch { width: min(1180px, 94vw); max-width: none; }
+.retouch-stage { position: relative; display: flex; justify-content: center; align-items: center; min-height: 300px; max-height: 66vh; border-radius: 12px; overflow: hidden;
+  background: repeating-conic-gradient(#3b3350 0% 25%, #2a2340 0% 50%) 50% / 22px 22px; }
+.retouch-stage canvas { display: block; cursor: none; touch-action: none; }
+.retouch-cursor { position: absolute; pointer-events: none; border: 2px solid #fff; border-radius: 50%; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.7); transform: translate(-50%, -50%); }
+.retouch-cursor.erase { border-color: #ff5d7a; }
+.retouch-cursor.restore { border-color: #4be3a0; }
+.retouch-tools { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; margin: 10px 0 0; }
+.retouch-tools label { display: flex; gap: 8px; align-items: center; font-size: 13px; }
+.retouch-tools input[type=range] { width: 130px; }

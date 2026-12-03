@@ -1,5 +1,15 @@
 # Nouveautés
 
+## 4.2.0 — Mini-Maker, mises à jour dans l'appli, clés « AQ. »
+- **Nouvel onglet 🖼 Miniatures (Mini-Maker)** : glisse une image de GTA 6 (personnage, véhicule…) et le sujet est **détouré tout seul sur ton PC** (modèle d'IA ISNet, rien n'est envoyé sur Internet ; ≈ 170 Mo téléchargés une seule fois). Bords affinés, petits morceaux parasites supprimés, liseré de l'ancien fond nettoyé.
+- **Retouche du détourage** : gomme et pinceau « restaurer » (taille, douceur), image d'origine en transparence, annuler.
+- **Miniatures YouTube (1920×1080) et Shorts (1080×1920)** prêtes à publier, en JPEG de moins de 2 Mo : 6 styles « univers GTA 6 » (Néon Vice City, Ocean Drive, Wanted, Écran de chargement, Clean Pro, Mystère) avec contour et halo autour du sujet, rayons, trame, palmiers, soleil rétro, étoiles de recherche, flèche, titre en relief et badge. Sujet et texte se déplacent à la souris, molette pour agrandir.
+- **Vraie typo GTA** : si la police **Pricedown** est installée sur le PC, elle est utilisée automatiquement ; sinon **Anton** (incluse).
+- **Idées de titres par l'IA** : l'IA regarde l'image et propose 6 titres courts et percutants.
+- **Mises à jour sans écran d'installation** : la nouvelle version se télécharge et s'installe en silence depuis l'appli (barre de progression), puis l'appli redémarre toute seule.
+- **Clés Gemini « AQ. »** (nouveau format de Google AI Studio) acceptées ; si Google refuse la clé dans l'en-tête, nouvel essai automatique avec la clé dans l'adresse.
+- **Nouveau logo partout** : les anciens raccourcis (GTA VI Clip Namer) sont supprimés, les raccourcis Leonida Studio reçoivent le nouveau logo et le cache d'icônes de Windows est rafraîchi.
+
 ## 4.1.0 — Intro, verre liquide vivant, nouveau logo
 - **Vidéo d'intro au lancement** (avec sa musique) en plein écran, fermeture en fondu à la fin (8,5 s maximum). Boutons en verre en bas à droite : **🔊 Son activé / 🔇 Muet** (retenu d'une fois à l'autre) et **Passer ⏭** (ou Échap / Entrée). Si le son est bloqué, l'intro repart en muet.
 - **Verre clair et brillant** : flou léger (8 px), fonds bien plus transparents, bordures fines lumineuses, reflet net en haut ; ombres de texte pour garder un contraste parfait en Sunset comme en Ocean Drive Day.
