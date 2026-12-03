@@ -608,3 +608,64 @@ body.intro-on .app { opacity: 0; transform: scale(0.97); }
 .retouch-tools { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; margin: 10px 0 0; }
 .retouch-tools label { display: flex; gap: 8px; align-items: center; font-size: 13px; }
 .retouch-tools input[type=range] { width: 130px; }
+
+/* ===================================================================== Dock de progression liquide */
+.liquid-dock {
+  flex: none; position: relative; z-index: 4;
+  padding: 12px 16px; border-radius: 18px;
+  background: rgba(18, 10, 38, 0.18);
+  backdrop-filter: blur(8px) saturate(145%); -webkit-backdrop-filter: blur(8px) saturate(145%);
+  border: 1px solid rgba(255, 255, 255, 0.44);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.65);
+  transition: opacity 0.35s ease, transform 0.4s cubic-bezier(0.22, 1, 0.36, 1), max-height 0.4s ease, padding 0.4s ease, margin 0.4s ease;
+  max-height: 220px; overflow: hidden;
+}
+.liquid-dock.is-hidden { opacity: 0; max-height: 0; padding-top: 0; padding-bottom: 0; margin-bottom: -10px; border-width: 0; pointer-events: none; transform: translateY(-6px); }
+.liquid-dock-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
+.liquid-dock-meta { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; min-width: 0; }
+.liquid-badge { padding: 3px 10px; border-radius: 999px; font-size: 11px; font-weight: 800; letter-spacing: 0.06em; background: rgba(46, 196, 241, 0.24); border: 1px solid rgba(255, 255, 255, 0.5); color: #fff; }
+.liquid-dock.gpu .liquid-badge { background: rgba(244, 63, 142, 0.3); }
+.liquid-dock.done .liquid-badge { background: rgba(16, 185, 129, 0.35); }
+.liquid-title { font-weight: 700; font-size: 13.5px; color: #fff; text-shadow: 0 1px 4px rgba(0, 0, 0, 0.4); }
+.liquid-sub { font-size: 12px; color: rgba(255, 255, 255, 0.85); text-shadow: 0 1px 3px rgba(0, 0, 0, 0.45); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 52vw; }
+.liquid-dock-actions { display: flex; align-items: center; gap: 10px; flex: none; }
+.liquid-pct { font-weight: 800; font-size: 15px; color: #fff; font-variant-numeric: tabular-nums; min-width: 44px; text-align: right; }
+.liquid-cancel-btn, .liquid-action-btn { padding: 5px 12px; border-radius: 999px; font-size: 12px; font-weight: 700; color: #fff; background: rgba(255, 255, 255, 0.14); border: 1px solid rgba(255, 255, 255, 0.45); cursor: pointer; transition: transform 160ms var(--spring), background 160ms ease; }
+.liquid-cancel-btn:hover, .liquid-action-btn:hover { transform: scale(1.05); background: rgba(255, 255, 255, 0.24); }
+.liquid-action-btn { background: rgba(16, 185, 129, 0.35); border-color: rgba(167, 243, 208, 0.8); }
+.liquid-tube-wrap { position: relative; height: 26px; border-radius: 999px; background: rgba(10, 6, 24, 0.26); border: 1px solid rgba(255, 255, 255, 0.45); box-shadow: inset 0 2px 8px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.55); overflow: hidden; }
+.liquid-tube-wrap canvas { width: 100%; height: 100%; display: block; }
+.liquid-tube-glare { position: absolute; inset: 2px 8px auto 8px; height: 6px; border-radius: 999px; background: linear-gradient(180deg, rgba(255, 255, 255, 0.55), transparent); pointer-events: none; }
+.liquid-capsules { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-top: 10px; }
+.liquid-capsules.is-hidden, .liquid-dock .is-hidden { display: none !important; }
+.liquid-capsule { position: relative; height: 30px; border-radius: 999px; background: rgba(10, 6, 24, 0.24); border: 1px solid rgba(255, 255, 255, 0.38); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5); overflow: hidden; display: flex; align-items: center; justify-content: center; }
+.liquid-capsule canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.liquid-capsule span { position: relative; z-index: 2; font-size: 11.5px; font-weight: 700; color: #fff; text-shadow: 0 1px 4px rgba(0, 0, 0, 0.65); }
+/* le dock remplace les anciennes barres de progression des pages */
+.view .progress[data-scope] { display: none !important; }
+
+/* ===================================================================== Pages en cascade (changement d'onglet) */
+@keyframes cascadeIn { from { opacity: 0; transform: translateX(var(--cdx, 18px)) scale(0.985); } to { opacity: 1; transform: none; } }
+@keyframes sweepX { from { transform: translateX(-120%) skewX(-18deg); } to { transform: translateX(260%) skewX(-18deg); } }
+.view.on.cascade > .toolbar { animation: cascadeIn 460ms var(--spring) both; animation-delay: 0ms; }
+.view.on.cascade > .split > :nth-child(1), .view.on.cascade > .auto-split > :nth-child(1), .view.on.cascade > .settings-grid > :nth-child(odd) { animation: cascadeIn 480ms var(--spring) both; animation-delay: 45ms; }
+.view.on.cascade > .split > :nth-child(2), .view.on.cascade > .auto-split > :nth-child(2), .view.on.cascade > .settings-grid > :nth-child(even) { animation: cascadeIn 480ms var(--spring) both; animation-delay: 90ms; }
+.view.cascade.back { --cdx: -18px; }
+.cascade-sweep { position: absolute; top: 0; bottom: 0; left: 0; width: 38%; pointer-events: none; z-index: 5; border-radius: inherit;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.22), transparent); animation: sweepX 700ms var(--ease) both; }
+@media (prefers-reduced-motion: reduce) { .view.on.cascade * { animation: none !important; } .cascade-sweep { display: none; } }
+
+/* ===================================================================== IA intégrée */
+.ai-cloud-btn { width: 100%; justify-content: center; font-size: 15px; padding: 12px 16px; margin: 2px 0 8px; }
+.ai-cloud-btn small { opacity: 0.85; font-weight: 600; margin-left: 6px; }
+.ai-cloud-btn.on { background: linear-gradient(90deg, #10b981, #34d399); box-shadow: 0 0 18px rgba(52, 211, 153, 0.45); }
+.ai-cloud-state { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; margin-bottom: 6px; }
+.ai-led { width: 11px; height: 11px; border-radius: 50%; flex: none; background: #8d8aa5; box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.25); }
+.ai-led.on { background: #34d399; box-shadow: 0 0 10px #34d399, 0 0 0 2px rgba(255, 255, 255, 0.35); }
+.ai-led.ready { background: #fbbf24; box-shadow: 0 0 8px #fbbf24; }
+.ai-led.bad { background: #f87171; box-shadow: 0 0 8px #f87171; }
+.ai-led.busy { background: #60a5fa; animation: ledPulse 0.9s ease-in-out infinite; }
+@keyframes ledPulse { 50% { opacity: 0.35; } }
+.ai-advanced { margin-top: 8px; border-radius: 12px; border: 1px solid rgba(255, 255, 255, 0.22); padding: 6px 10px; background: rgba(0, 0, 0, 0.12); }
+.ai-advanced summary { cursor: pointer; font-weight: 700; font-size: 13px; padding: 4px 0; }
+.ai-advanced[open] summary { margin-bottom: 8px; }

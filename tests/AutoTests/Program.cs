@@ -196,6 +196,39 @@ Check(KeyStore.FormatWarning(AiProvider.Gemini, "AQ.Ab8RN6KxYz0123456789abcdefgh
     var aqAns = await new GeminiAi("AQ.Ab8RN6Kx", new VideoSettings()) { MaxRetries = 0 }.AskAsync("s", "p", Array.Empty<byte[]>(), false, CancellationToken.None);
     Check(aqAns == "OK" && seen[0] == "header" && seen.Skip(1).All(x => x == "url"), "clé « AQ. » refusée dans l'en-tête : bascule automatique sur ?key= (" + string.Join(",", seen) + ")");
 }
+{
+    // IA intégrée : relais trouvé, en-têtes de l'appli envoyés, réponse lue ; saturé → nouvel essai
+    RelayConfig.Override = "https://relay.test";
+    AiFactory.Delay = (_, _) => Task.CompletedTask;
+    var hits = new List<string>(); int n503 = 1;
+    AiFactory.Http = new HttpClient(new FakeHandler(req =>
+    {
+        hits.Add(req.RequestUri!.AbsolutePath + "|" + (req.Headers.TryGetValues("X-App-Client", out var v) ? v.First() : "-"));
+        if (n503-- > 0) return (503, "{\"error\":\"Toutes les IA gratuites sont saturées\"}");
+        return (200, "{\"text\":\"OK\",\"provider\":\"gemini\",\"model\":\"gemini-2.5-flash\"}");
+    }));
+    var cloud = new CloudAi();
+    var cAns = await cloud.AskAsync("s", "p", new[] { new byte[] { 1, 2, 3 } }, true, CancellationToken.None);
+    Check(cAns == "OK" && hits.Count == 2 && hits.All(h => h == "/v1/ask|LeonidaStudio") && cloud.LastModel.Contains("gemini"), $"IA intégrée : relais saturé puis réponse ({string.Join(", ", hits)}, {cloud.LastModel})");
+    Check(AiFactory.Create(new VideoSettings { AiProvider = AiProvider.Cloud }) is CloudAi, "IA intégrée choisie dans les réglages : aucune clé demandée");
+    RelayConfig.Override = "";
+    // clé perso OpenRouter : modèles gratuits qui voient découverts, saturé → modèle suivant
+    var orSeen = new List<string>();
+    AiFactory.Http = new HttpClient(new FakeHandler(req =>
+    {
+        var u = req.RequestUri!.ToString();
+        if (u.EndsWith("/api/v1/models")) return (200, "{\"data\":[{\"id\":\"a/vision-big:free\",\"context_length\":200000,\"architecture\":{\"input_modalities\":[\"text\",\"image\"]}},{\"id\":\"b/text:free\",\"context_length\":900000,\"architecture\":{\"input_modalities\":[\"text\"]}},{\"id\":\"c/vision-small:free\",\"context_length\":32000,\"architecture\":{\"input_modalities\":[\"text\",\"image\"]}}]}");
+        var body = req.Content!.ReadAsStringAsync().Result;
+        var model = System.Text.Json.Nodes.JsonNode.Parse(body)!["model"]!.ToString(); orSeen.Add(model);
+        return model == "a/vision-big:free" ? (429, "{\"error\":{\"message\":\"Rate limit exceeded: free-models-per-min\"}}") : (200, "{\"choices\":[{\"message\":{\"content\":\"OK\"}}]}");
+    }));
+    var ors = new VideoSettings();
+    var orAi = new OpenRouterAi("sk-or-v1-test", ors) { MaxRetries = 0 };
+    var orAns = await orAi.AskAsync("s", "p", new[] { new byte[] { 1 } }, false, CancellationToken.None);
+    Check(orAns == "OK" && string.Join(",", orSeen) == "a/vision-big:free,c/vision-small:free" && ors.OpenRouterModel == "c/vision-small:free", "OpenRouter (clé perso) : modèle gratuit saturé → suivant, modèle texte seul ignoré (" + string.Join(",", orSeen) + ")");
+    Check(KeyStore.FormatWarning(AiProvider.OpenRouter, "sk-or-v1-abc") == null && KeyStore.FormatWarning(AiProvider.OpenRouter, "AIzaXX") != null, "format des clés OpenRouter vérifié");
+    AiFactory.Delay = Task.Delay;
+}
 Check(KeyStore.FormatWarning(AiProvider.Gemini, "GOCSPX-abc")?.Contains("OAuth") == true, "identifiant OAuth collé à la place d'une clé : expliqué");
 Check(KeyStore.FormatWarning(AiProvider.Gemini, "AIza Sy12")?.Contains("espaces") == true, "clé coupée par un espace : signalé");
 {

@@ -76,6 +76,7 @@ public sealed class VideoSettings
     public AiProvider AiProvider { get; set; } = AiProvider.None;
     public string GeminiModel { get; set; } = "";
     public string ClaudeModel { get; set; } = "";
+    public string OpenRouterModel { get; set; } = "";
     /// <summary>Crédits des musiques libres téléchargées (ajoutés aux descriptions).</summary>
     public Dictionary<string, string> MusicCredits { get; set; } = new();
 

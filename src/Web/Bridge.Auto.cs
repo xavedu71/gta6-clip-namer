@@ -107,6 +107,7 @@ public sealed partial class WebBridge
                 var prog = new Progress<double>(x => Progress("auto", x, label));
                 var made = await Task.Run(() => youtube ? b.BuildYouTubeAsync(r, prog, tok) : b.BuildShortsAsync(r, prog, tok));
                 Toast($"{made.Count} vidéo(s) créée(s) : {string.Join(" · ", made.Select(Path.GetFileName))}" + (b.Warning is string w ? "  ⚠ " + w : ""), "ok");
+                if (made.Count > 0) Emit("dock.done", new { scope = "auto", file = made[0], dir = Path.GetDirectoryName(made[0]) });
                 return new { files = made, dir = made.Count > 0 ? Path.GetDirectoryName(made[0]) : null };
             }
             catch (OperationCanceledException) { Toast("Montage arrêté.", "info"); return new { files = new List<string>(), dir = (string?)null }; }

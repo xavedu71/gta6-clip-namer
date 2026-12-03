@@ -5,6 +5,9 @@ public static class AppInfo
 {
     public const string Name = "Leonida Studio";
 
+    /// <summary>Version de l'appli (« 4.3.0 »).</summary>
+    public static string Version { get { var v = typeof(AppInfo).Assembly.GetName().Version ?? new Version(0, 0, 0); return $"{v.Major}.{v.Minor}.{v.Build}"; } }
+
     static string Pick(Environment.SpecialFolder root)
     {
         var baseDir = Environment.GetFolderPath(root);

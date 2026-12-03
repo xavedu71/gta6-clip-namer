@@ -47,6 +47,15 @@ public sealed partial class WebBridge : IDisposable
         RegisterVideo();
         RegisterAuto();
         RegisterSettings();
+        // capsules du dock : étapes réelles du montage
+        DateTime lastStep = DateTime.MinValue;
+        RenderSteps.Report = (step, p) =>
+        {
+            var now = DateTime.UtcNow;
+            if (p > 0 && p < 1 && (now - lastStep).TotalMilliseconds < 60) return;
+            lastStep = now;
+            Emit("dock.step", new { step, p });
+        };
         RegisterServices();
         RegisterMini();
         AiFactory.Status += OnAiStatus;

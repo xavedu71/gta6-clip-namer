@@ -180,9 +180,11 @@ public sealed class AutoBuilder
     {
         var music = new VideoBuilder(_ff, _vs, _ => null, _tts).PickMusic();
         var withMusic = voice ? Path.Combine(tmp, "music.mp4") : output;
+        var mixP = RenderSteps.Track(RenderSteps.Mix);
         if (music != null)
-            await _ff.RunOrThrowAsync(FfmpegCommands.AddMusic(joined, total, music, _vs.MusicVolume * 0.55, withMusic), null, total, ct);
-        else await _ff.RunOrThrowAsync(FfmpegCommands.TrimAudio(joined, total, withMusic), null, total, ct);
+            await _ff.RunOrThrowAsync(FfmpegCommands.AddMusic(joined, total, music, _vs.MusicVolume * 0.55, withMusic), voice ? null : mixP, total, ct);
+        else await _ff.RunOrThrowAsync(FfmpegCommands.TrimAudio(joined, total, withMusic), voice ? null : mixP, total, ct);
+        RenderSteps.Set(RenderSteps.Mix, voice ? 0.4 : 1);
         if (voice && edit.Lines.Count > 0)
         {
             var got = new List<(string file, double at, double dur)>();
@@ -194,9 +196,10 @@ public sealed class AutoBuilder
                 got.Add((f, l.At, await _ff.MediaDurationAsync(f, ct)));
             }
             var lines = VideoBuilder.PlaceLines(got, total);
-            await _ff.RunOrThrowAsync(FfmpegCommands.MixVoice(withMusic, total, lines, 1.0, output), null, total, ct);
+            await _ff.RunOrThrowAsync(FfmpegCommands.MixVoice(withMusic, total, lines, 1.0, output), new Progress<double>(x => RenderSteps.Set(RenderSteps.Mix, 0.4 + x * 0.6)), total, ct);
         }
         else if (voice) File.Copy(withMusic, output, overwrite: true);
+        RenderSteps.Set(RenderSteps.Mix, 1);
         return music ?? "";
     }
 
@@ -230,11 +233,14 @@ public sealed class AutoBuilder
             Directory.CreateDirectory(tmp);
             try
             {
+                RenderSteps.Set(RenderSteps.Voice, 0.1);
                 var edit = await ScriptAsync(r, plan, lang, "youtube", body + outro, ct);
+                RenderSteps.Set(RenderSteps.Voice, 1);
                 var title = OverlayRenderer.AutoTitle(edit.Title, _as.Game, false, Path.Combine(tmp, "title.png"));
                 var parts = await RenderPartsAsync(r, plan, false, tmp,
                     i => i == 0 ? new List<Overlay> { new() { Path = title, Start = 0.3, End = Math.Min(plan[0].OutDuration, 5), Fade = true } } : new List<Overlay>(),
-                    new Progress<double>(x => progress?.Report(w0 + w1 * x * 0.9)), ct);
+                    new Progress<double>(x => { RenderSteps.Set(RenderSteps.Look, x); progress?.Report(w0 + w1 * x * 0.9); }), ct);
+                RenderSteps.Set(RenderSteps.Render, 0.2);
                 var card = Path.Combine(tmp, "zz-outro.mkv");
                 await _ff.RunOrThrowAsync(AutoCommands.Card(OverlayRenderer.AutoOutro(_vs.Socials, false, Path.Combine(tmp, "outro.png")), outro, false, _ff.VideoCodec, Fps, card), null, outro, ct);
                 parts.Add(card);
@@ -242,6 +248,7 @@ public sealed class AutoBuilder
                 File.WriteAllText(list, FfmpegCommands.ConcatList(parts));
                 var joined = Path.Combine(tmp, "joined.mkv");
                 await _ff.RunOrThrowAsync(FfmpegCommands.Concat(list, joined), null, 0, ct);
+                RenderSteps.Set(RenderSteps.Render, 1);
                 var name = VideoBuilder.SafeName(edit.Title.Length > 0 ? edit.Title : r.Name) + (outputs.Count > 1 || lang == Lang.Fr ? $" ({Txt.Of(lang).Suffix})" : "");
                 var output = Path.Combine(dir, name + ".mp4");
                 var music = await FinishAsync(joined, body + outro, lang, voice, edit, tmp, output, ct);
@@ -285,7 +292,9 @@ public sealed class AutoBuilder
                 try
                 {
                     double total = plan.Sum(p => p.OutDuration);
+                    RenderSteps.Set(RenderSteps.Voice, 0.1);
                     var edit = await ScriptAsync(r, plan, lang, "short", total, ct);
+                    RenderSteps.Set(RenderSteps.Voice, 1);
                     var title = OverlayRenderer.AutoTitle(edit.Title, _as.Game, true, Path.Combine(tmp, "title.png"));
                     var outroPng = OverlayRenderer.AutoOutro(_vs.Socials, true, Path.Combine(tmp, "outro.png"));
                     double outroLen = Math.Min(3.5, plan[^1].OutDuration);
@@ -295,11 +304,13 @@ public sealed class AutoBuilder
                         if (i == 0) ov.Add(new Overlay { Path = title, Start = 0.2, End = Math.Min(plan[0].OutDuration, 3.6), Fade = true });
                         if (i == plan.Count - 1) ov.Add(new Overlay { Path = outroPng, Start = plan[i].OutDuration - outroLen, End = plan[i].OutDuration + 1, Fade = true });
                         return ov;
-                    }, new Progress<double>(x => progress?.Report(w0 + w1 * x * 0.9)), ct);
+                    }, new Progress<double>(x => { RenderSteps.Set(RenderSteps.Look, x); progress?.Report(w0 + w1 * x * 0.9); }), ct);
+                    RenderSteps.Set(RenderSteps.Render, 0.3);
                     var list = Path.Combine(tmp, "list.txt");
                     File.WriteAllText(list, FfmpegCommands.ConcatList(parts));
                     var joined = Path.Combine(tmp, "joined.mkv");
                     await _ff.RunOrThrowAsync(FfmpegCommands.Concat(list, joined), null, 0, ct);
+                    RenderSteps.Set(RenderSteps.Render, 1);
                     var name = $"Short {n + 1} - " + VideoBuilder.SafeName(edit.Title.Length > 0 ? edit.Title : r.Name) + (outputs.Count > 1 || lang == Lang.Fr ? $" ({Txt.Of(lang).Suffix})" : "");
                     var output = Path.Combine(dir, name + ".mp4");
                     var music = await FinishAsync(joined, total, lang, voice, edit, tmp, output, ct);

@@ -8,7 +8,8 @@ using System.Text.Json.Nodes;
 
 namespace GtaClipNamer;
 
-public enum AiProvider { None, Gemini, Claude }
+/// <summary>Cloud = IA intégrée (relais gratuit, sans clé) ; OpenRouter = clé personnelle OpenRouter.</summary>
+public enum AiProvider { None, Gemini, Claude, Cloud, OpenRouter }
 
 /// <summary>IA qui voit : on lui donne des images et une consigne, elle répond (en JSON si demandé).</summary>
 public interface IVisionAi
@@ -75,6 +76,8 @@ public static class KeyStore
         if (p == AiProvider.Gemini && !key.StartsWith("AIza") && !key.StartsWith("AQ."))
             return "Une clé Gemini commence par « AQ. » (nouveau format de Google AI Studio) ou « AIza » (ancien format), à créer sur aistudio.google.com/apikey. " +
                    (key.StartsWith("GOCSPX") || key.Contains(".apps.googleusercontent.com") ? "Ce que tu as collé ressemble à un identifiant OAuth Google Cloud, pas à une clé API." : "Vérifie que tu as copié la bonne valeur.");
+        if (p == AiProvider.OpenRouter && !key.StartsWith("sk-or-"))
+            return "Une clé OpenRouter commence par « sk-or- » (openrouter.ai/keys).";
         if (p == AiProvider.Claude && !key.StartsWith("sk-ant-"))
             return "Une clé Claude commence par « sk-ant- » (console.anthropic.com → API Keys).";
         return null;
@@ -135,6 +138,7 @@ public static class AiFactory
         {
             AiProvider.Gemini => new GeminiAi(key.Trim(), s),
             AiProvider.Claude => new ClaudeAi(key.Trim(), s),
+            AiProvider.OpenRouter => new OpenRouterAi(key.Trim(), s),
             _ => null,
         };
 
@@ -149,6 +153,11 @@ public static class AiFactory
             case AiProvider.Claude:
                 var c = KeyStore.Get("claude");
                 return c.Length > 0 ? new ClaudeAi(c, s) : null;
+            case AiProvider.OpenRouter:
+                var o = KeyStore.Get("openrouter");
+                return o.Length > 0 ? new OpenRouterAi(o, s) : null;
+            case AiProvider.Cloud:
+                return new CloudAi();
             default: return null;
         }
     }
@@ -211,7 +220,7 @@ public static class AiFactory
                 var body = await resp.Content.ReadAsStringAsync(ct);
                 if (resp.IsSuccessStatusCode) return body;
                 string msg = body;
-                try { msg = JsonNode.Parse(body)?["error"]?["message"]?.GetValue<string>() ?? body; } catch { }
+                try { var err = JsonNode.Parse(body)?["error"]; msg = err is JsonValue ? err.ToString() : err?["message"]?.GetValue<string>() ?? body; } catch { }
                 int code = (int)resp.StatusCode;
                 Step($"{who} : réponse {code} — {Short(msg)}");
                 if (code is 401 or 403 || msg.Contains("API key not valid", StringComparison.OrdinalIgnoreCase) || msg.Contains("invalid x-api-key", StringComparison.OrdinalIgnoreCase))

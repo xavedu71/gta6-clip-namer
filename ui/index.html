@@ -68,7 +68,7 @@
       <button class="tab" data-tab="rename"><i>✎</i><span>Renommer</span></button>
       <button class="tab" data-tab="video"><i>🏁</i><span>Montage véhicules</span></button>
       <button class="tab" data-tab="auto"><i>✦</i><span>Montage auto</span></button>
-      <button class="tab" data-tab="mini"><i>🖼</i><span>Miniatures</span></button>
+      <button class="tab" data-tab="mini"><i>🖼</i><span>MiniaMaker</span></button>
       <button class="tab" data-tab="settings"><i>⚙</i><span>Réglages</span></button>
     </nav>
     <div class="title-spacer" data-drag></div>
@@ -89,6 +89,34 @@
     <div class="usb-text"><b>Clé USB PS5 détectée</b> — Importer les nouveaux clips et captures ? <span class="muted" id="usbDetail"></span></div>
     <button class="pill primary" id="usbImport">Importer</button>
     <button class="pill glass-pill" id="usbLater">Plus tard</button>
+  </div>
+
+  <!-- ============================================================ DOCK DE PROGRESSION LIQUIDE -->
+  <div id="liquid-progress-dock" class="liquid-dock is-hidden">
+    <div class="liquid-dock-header">
+      <div class="liquid-dock-meta">
+        <span id="liquid-dock-badge" class="liquid-badge">ANALYSE IA</span>
+        <span id="liquid-dock-title" class="liquid-title">Analyse des rushs en cours…</span>
+        <span id="liquid-dock-sub" class="liquid-sub">Initialisation…</span>
+      </div>
+      <div class="liquid-dock-actions">
+        <span id="liquid-dock-pct" class="liquid-pct">0%</span>
+        <button id="liquid-open-video-btn" type="button" class="liquid-action-btn is-hidden">▶ Ouvrir la vidéo</button>
+        <button id="liquid-open-folder-btn" type="button" class="liquid-action-btn is-hidden">📁 Dossier</button>
+        <button id="liquid-cancel-btn" type="button" class="liquid-cancel-btn">Annuler</button>
+        <button id="liquid-close-btn" type="button" class="liquid-cancel-btn is-hidden" title="Fermer">✕</button>
+      </div>
+    </div>
+    <div class="liquid-tube-wrap" id="liquid-main-wrap">
+      <canvas id="liquid-main-canvas"></canvas>
+      <div class="liquid-tube-glare"></div>
+    </div>
+    <div id="liquid-gpu-capsules" class="liquid-capsules is-hidden">
+      <div class="liquid-capsule" data-step="0"><canvas id="liquid-cap-0"></canvas><span>1. Voix off IA</span></div>
+      <div class="liquid-capsule" data-step="1"><canvas id="liquid-cap-1"></canvas><span>2. Netteté &amp; Couleurs</span></div>
+      <div class="liquid-capsule" data-step="2"><canvas id="liquid-cap-2"></canvas><span>3. Rendu GPU</span></div>
+      <div class="liquid-capsule" data-step="3"><canvas id="liquid-cap-3"></canvas><span>4. Mixage Audio</span></div>
+    </div>
   </div>
 
   <main class="views" id="views">
@@ -425,14 +453,22 @@
 
           <article class="card glass">
             <h3 class="gta-title">IA</h3>
-            <div class="form">
-              <label>IA qui regarde les images</label><select class="glass-select" data-k="aiProvider"><option value="None">Aucune</option><option value="Gemini">Google Gemini (clé gratuite)</option><option value="Claude">Claude (clé payante)</option></select>
-              <label>Clé Gemini</label><div class="path"><input type="password" id="sGemKey" placeholder="colle ta clé"><a class="pill glass-pill xs" href="https://aistudio.google.com/apikey" target="_blank">Obtenir</a></div>
-              <label>Clé Claude</label><div class="path"><input type="password" id="sClaudeKey" placeholder="colle ta clé"><a class="pill glass-pill xs" href="https://console.anthropic.com/settings/keys" target="_blank">Obtenir</a></div>
-            </div>
-            <div class="row"><button class="pill accent" id="sTestAi">Tester l'IA</button><span class="muted small" id="sAiResult"></span></div>
+            <button class="pill primary ai-cloud-btn" id="sCloudAi">✨ Activer l'IA intégrée <small>(Gratuit — 1 clic)</small></button>
+            <div class="ai-cloud-state"><span class="ai-led" id="sCloudLed"></span><span id="sCloudText">Vérification de l'IA intégrée…</span></div>
+            <div class="muted small" id="sCloudMsg" hidden></div>
+            <details class="ai-advanced" id="sAiAdvanced">
+              <summary>Mode avancé — clé API personnelle (optionnel)</summary>
+              <div class="form">
+                <label>IA qui regarde les images</label><select class="glass-select" data-k="aiProvider"><option value="None">Aucune</option><option value="Cloud">IA intégrée (gratuite, sans clé)</option><option value="Gemini">Google Gemini (ta clé)</option><option value="OpenRouter">OpenRouter (ta clé)</option><option value="Claude">Claude (ta clé, payante)</option></select>
+                <label>Clé Gemini</label><div class="path"><input type="password" id="sGemKey" placeholder="colle ta clé"><a class="pill glass-pill xs" href="https://aistudio.google.com/apikey" target="_blank">Obtenir</a></div>
+                <label>Clé OpenRouter</label><div class="path"><input type="password" id="sOrKey" placeholder="colle ta clé (sk-or-…)"><a class="pill glass-pill xs" href="https://openrouter.ai/keys" target="_blank">Obtenir</a></div>
+                <label>Clé Claude</label><div class="path"><input type="password" id="sClaudeKey" placeholder="colle ta clé"><a class="pill glass-pill xs" href="https://console.anthropic.com/settings/keys" target="_blank">Obtenir</a></div>
+              </div>
+              <div class="row"><button class="pill accent" id="sTestAi">Tester ma clé</button><span class="muted small" id="sAiResult"></span></div>
+              <p class="muted small">Saturée (503 / 429) : nouveaux essais puis modèle de secours, sans bloquer l'appli.</p>
+            </details>
             <div class="ailog" id="sAiLog" hidden></div>
-            <p class="muted small">Saturée (503 / 429) : 3 nouveaux essais (1,5 s, 3 s, 6 s) puis modèle de secours, sans bloquer l'appli.</p>
+            <p class="muted small">Sans Internet, l'appli continue sans IA : reconnaissance du texte du jeu et base de véhicules.</p>
           </article>
 
           <article class="card glass">

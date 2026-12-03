@@ -25,15 +25,15 @@ public sealed partial class WebBridge
                 if (next != null) CopySettings(next, Settings);
             }
             // clés API : chiffrées à part (DPAPI) ; vide = inchangé, "-" = effacée
-            foreach (var (field, name) in new[] { ("geminiKey", "gemini"), ("claudeKey", "claude") })
+            foreach (var (field, name) in new[] { ("geminiKey", "gemini"), ("claudeKey", "claude"), ("openrouterKey", "openrouter") })
             {
                 var k = Str(p, field);
                 if (k.Trim().Length == 0) continue;
                 // clé collée alors que l'IA est sur « Aucune » : on choisit l'IA de cette clé
-                if (k != "-" && Settings.AiProvider == AiProvider.None) Settings.AiProvider = name == "gemini" ? AiProvider.Gemini : AiProvider.Claude;
+                if (k != "-" && Settings.AiProvider == AiProvider.None) Settings.AiProvider = name switch { "gemini" => AiProvider.Gemini, "openrouter" => AiProvider.OpenRouter, _ => AiProvider.Claude };
                 KeyStore.Set(name, k == "-" ? "" : k.Trim());
                 // nouvelle clé : le modèle sera choisi à nouveau pour elle
-                if (name == "gemini") Settings.GeminiModel = ""; else Settings.ClaudeModel = "";
+                if (name == "gemini") Settings.GeminiModel = ""; else if (name == "openrouter") Settings.OpenRouterModel = ""; else Settings.ClaudeModel = "";
             }
             _proj.Save();
             ApplySources();
@@ -62,6 +62,7 @@ public sealed partial class WebBridge
         {
             gemini = KeyStore.Get("gemini").Length > 0, claude = KeyStore.Get("claude").Length > 0,
             geminiHint = KeyStore.Hint("gemini"), claudeHint = KeyStore.Hint("claude"),
+            openrouter = KeyStore.Get("openrouter").Length > 0, openrouterHint = KeyStore.Hint("openrouter"),
         },
         defaults = new
         {

@@ -180,29 +180,72 @@ public sealed partial class WebBridge
 
         // ---- IA
         OnAsync("ai.test", async a => await TestAiAsync(a));
+        // IA intégrée (relais gratuit, sans clé) : voyant + activation en 1 clic
+        OnAsync("ai.cloud.status", async _ => await CloudStatusAsync());
+        OnAsync("ai.cloud.enable", async _ =>
+        {
+            var st = await CloudStatusAsync();
+            if (!st.Ok) throw new BridgeException("AI", st.Text);
+            var ai = new CloudAi { MaxRetries = 1 };
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(45));
+            var sw = Stopwatch.StartNew();
+            try
+            {
+                var ans = await ai.AskAsync("Tu réponds très brièvement.", "Réponds juste : OK", Array.Empty<byte[]>(), false, cts.Token);
+                Settings.AiProvider = AiProvider.Cloud;
+                _proj.Save();
+                return new { ok = true, text = $"IA opérationnelle & à jour — {ai.LastModel} a répondu en {sw.Elapsed.TotalSeconds:0.0} s." };
+            }
+            catch (OperationCanceledException) { throw new BridgeException("AI", "Le relais n'a pas répondu en 45 s (connexion bloquée ?)."); }
+            catch (AiException ex) { throw new BridgeException("AI", ex.Message); }
+        });
     }
 
     /// <summary>
     /// Test de l'IA : utilise la clé tapée dans le formulaire (même pas encore enregistrée) ou celle enregistrée,
     /// montre chaque étape, et n'enregistre la clé et le choix d'IA que si le test réussit.
     /// </summary>
+    /// <summary>Voyant de l'IA intégrée : relais trouvé et prêt, message éventuel du relais.</summary>
+    public sealed record CloudState(bool Ok, bool Deployed, bool Active, string Text, string Message);
+
+    async Task<CloudState> CloudStatusAsync()
+    {
+        try
+        {
+            var st = await RelayConfig.StatusAsync(CancellationToken.None);
+            if (st == null) return new(false, false, Settings.AiProvider == AiProvider.Cloud, "IA intégrée pas encore en ligne : utilise ta propre clé dans « Mode avancé » en attendant.", "");
+            bool ok = st["ok"]?.GetValue<bool>() == true;
+            var min = st["minApp"]?.ToString() ?? "";
+            if (min.Length > 0 && Version.TryParse(min, out var mv) && Version.TryParse(AppInfo.Version, out var cv) && cv < mv)
+                return new(false, true, false, $"Mets à jour l'appli (version {min} ou plus) pour l'IA intégrée.", st["message"]?.ToString() ?? "");
+            return new(ok, true, Settings.AiProvider == AiProvider.Cloud, ok ? "IA opérationnelle & à jour" : "Relais en ligne mais sans clé configurée.", st["message"]?.ToString() ?? "");
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
+        {
+            return new(false, true, Settings.AiProvider == AiProvider.Cloud, "Relais injoignable (pas d'Internet ?) : l'appli continue sans IA, avec la reconnaissance du texte du jeu.", "");
+        }
+    }
+
     async Task<object?> TestAiAsync(JsonNode? a)
     {
         var provider = Enum.TryParse<AiProvider>(Str(a, "provider", Settings.AiProvider.ToString()), true, out var pv) ? pv : Settings.AiProvider;
         var gem = Str(a, "geminiKey").Trim();
         var cla = Str(a, "claudeKey").Trim();
+        var ork = Str(a, "openrouterKey").Trim();
+        if (provider == AiProvider.None && ork.Length > 0) provider = AiProvider.OpenRouter;
+        if (provider == AiProvider.Cloud) throw new BridgeException("AI", "L'IA intégrée se teste avec le bouton « ✨ Activer l'IA intégrée ».");
         // clé collée mais IA laissée sur « Aucune » : on devine
         if (provider == AiProvider.None) provider = gem.Length > 0 || (cla.Length == 0 && KeyStore.Get("gemini").Length > 0) ? AiProvider.Gemini : cla.Length > 0 || KeyStore.Get("claude").Length > 0 ? AiProvider.Claude : AiProvider.None;
         if (provider == AiProvider.None) throw new BridgeException("AI", "Choisis Gemini ou Claude dans « IA qui regarde les images », colle la clé, puis « Tester l'IA ».");
-        var typed = provider == AiProvider.Gemini ? gem : cla;
-        var keyName = provider == AiProvider.Gemini ? "gemini" : "claude";
+        var typed = provider switch { AiProvider.Gemini => gem, AiProvider.OpenRouter => ork, _ => cla };
+        var keyName = provider switch { AiProvider.Gemini => "gemini", AiProvider.OpenRouter => "openrouter", _ => "claude" };
         var key = typed.Length > 0 ? typed : KeyStore.Get(keyName);
         if (key.Length == 0) throw new BridgeException("AI", $"Aucune clé {provider} : colle-la dans le champ puis « Tester l'IA ».");
         var warn = KeyStore.FormatWarning(provider, key);
         void step(string m) => Emit("ai.test", new { text = m });
         if (warn != null) step("⚠ " + warn);
         // modèle repris de zéro pour une nouvelle clé
-        var probe = new VideoSettings { GeminiModel = typed.Length > 0 ? "" : Settings.GeminiModel, ClaudeModel = typed.Length > 0 ? "" : Settings.ClaudeModel };
+        var probe = new VideoSettings { GeminiModel = typed.Length > 0 ? "" : Settings.GeminiModel, ClaudeModel = typed.Length > 0 ? "" : Settings.ClaudeModel, OpenRouterModel = typed.Length > 0 ? "" : Settings.OpenRouterModel };
         var ai = AiFactory.Create(probe, provider, key)!;
         ai.MaxRetries = 0;
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(45));
@@ -215,9 +258,11 @@ public sealed partial class WebBridge
             // succès : la clé et le choix d'IA sont enregistrés
             if (typed.Length > 0) KeyStore.Set(keyName, typed);
             Settings.AiProvider = provider;
-            if (provider == AiProvider.Gemini) Settings.GeminiModel = probe.GeminiModel; else Settings.ClaudeModel = probe.ClaudeModel;
+            if (provider == AiProvider.Gemini) Settings.GeminiModel = probe.GeminiModel;
+            else if (provider == AiProvider.OpenRouter) Settings.OpenRouterModel = probe.OpenRouterModel;
+            else Settings.ClaudeModel = probe.ClaudeModel;
             _proj.Save();
-            var model = provider == AiProvider.Gemini ? probe.GeminiModel : probe.ClaudeModel;
+            var model = provider switch { AiProvider.Gemini => probe.GeminiModel, AiProvider.OpenRouter => probe.OpenRouterModel, _ => probe.ClaudeModel };
             return new
             {
                 ok = true, provider = provider.ToString(), hint = KeyStore.Hint(keyName),

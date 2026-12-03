@@ -1,0 +1,4 @@
+{
+  "url": "",
+  "note": "Adresse du relais IA (cloudflare-worker/DEPLOY.md). Lue par toutes les applis installées : la changer ici suffit."
+}

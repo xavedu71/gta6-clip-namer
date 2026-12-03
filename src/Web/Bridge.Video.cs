@@ -112,6 +112,7 @@ public sealed partial class WebBridge
                 var res = await Task.Run(() => builder.BuildRegionAsync(region, clips, new Progress<double>(p => Progress("video", p, $"Vidéo YouTube {region}… {p:P0}")), tok));
                 var warn = builder.Narrator.LastWarning is string w ? $" ⚠ IA : {w}" : builder.Narrator.HasAi ? " · voix off écrite par l'IA" : "";
                 Toast($"{res.Count} vidéo(s) YouTube créée(s) ({Timeline.Stamp(res[0].Duration)}) + description avec chapitres + miniature.{warn}", "ok");
+                Emit("dock.done", new { scope = "video", file = res[0].Video, dir = Path.GetDirectoryName(res[0].Video) });
                 return new { files = res.Select(r => r.Video).ToList(), dir = Path.GetDirectoryName(res[0].Video) };
             }
             finally { _vcts.Dispose(); _vcts = null; Emit("busy", new { scope = "video", on = false }); Progress("video", 0, "", true); }
@@ -254,6 +255,7 @@ public sealed partial class WebBridge
             }
             var warn = builder.Narrator.LastWarning is string w ? $" ⚠ IA : {w}" : builder.Narrator.HasAi ? " · voix off écrite par l'IA" : "";
             Toast($"{made.Count} short(s) créé(s).{warn}", made.Count > 0 ? "ok" : "warn");
+            if (made.Count > 0) Emit("dock.done", new { scope = "video", file = made[0], dir = Path.GetDirectoryName(made[0]) });
             return new { files = made, dir = Path.Combine(builder.OutputDir, "Shorts") };
         }
         catch (OperationCanceledException) { Toast("Création arrêtée.", "info"); return new { files = made, dir = (string?)null }; }

@@ -129,6 +129,15 @@ function setTab(name, animate = true) {
     v.classList.toggle('left', !isOn && order.indexOf(v.dataset.view) < order.indexOf(name));
     v.classList.toggle('on', isOn);
   });
+  // zones de la page en cascade (barre d'actions, puis panneau gauche, puis panneau droit) + reflet qui balaie
+  if (animate && dir !== 0) {
+    const v = $(`.view[data-view="${name}"]`);
+    v.classList.remove('cascade', 'back'); void v.offsetWidth;
+    v.classList.add('cascade'); v.classList.toggle('back', dir < 0);
+    const panel = v.querySelector('.split > .panel, .settings-grid > *, .panel');
+    if (panel && getComputedStyle(panel).position !== 'static') { const sw = document.createElement('i'); sw.className = 'cascade-sweep'; panel.appendChild(sw); setTimeout(() => sw.remove(), 800); }
+    clearTimeout(v.__casc); v.__casc = setTimeout(() => v.classList.remove('cascade', 'back'), 750);
+  }
   if (name === 'settings' && !S.settingsDirty) loadSettings();
   if (name === 'video' && dir !== 0) renderVideo();
   if (name === 'auto' && dir !== 0) renderAuto();
@@ -683,7 +692,7 @@ async function loadSettings() {
     if (el.dataset.ph && d.defaults[el.dataset.ph]) el.placeholder = d.defaults[el.dataset.ph];
     if (el.type === 'range') el.nextElementSibling.textContent = Math.round(el.value * 100) + ' %';
   });
-  showKeys(d.keys);
+  showKeys(d.keys); cloudState();
   $('#sEncoder').textContent = d.engine.encoderLabel ? `Encodeur détecté : ${d.engine.encoderLabel} (${d.engine.encoder}).` : (d.engine.ffmpeg ? 'Encodeur choisi au premier montage.' : 'Moteur vidéo pas encore installé (proposé au premier montage).');
   $('#sDbInfo').textContent = `La base contient ${S.vehicles.length} véhicules (vehicules.csv à côté du programme).`;
   applyObs(d.obs);
@@ -692,9 +701,9 @@ async function loadSettings() {
 }
 $('#settingsForm').addEventListener('input', e => {
   if (e.target.type === 'range') e.target.nextElementSibling.textContent = Math.round(e.target.value * 100) + ' %';
-  if (e.target.closest('[data-k]') || e.target.matches('#sGemKey, #sClaudeKey')) { S.settingsDirty = true; $('#sDirty').textContent = 'Modifications non enregistrées'; }
+  if (e.target.closest('[data-k]') || e.target.matches('#sGemKey, #sClaudeKey, #sOrKey')) { S.settingsDirty = true; $('#sDirty').textContent = 'Modifications non enregistrées'; }
 });
-$('#settingsForm').addEventListener('change', e => { if (e.target.matches('[data-k], #sGemKey, #sClaudeKey')) { S.settingsDirty = true; $('#sDirty').textContent = 'Modifications non enregistrées'; } });
+$('#settingsForm').addEventListener('change', e => { if (e.target.matches('[data-k], #sGemKey, #sClaudeKey, #sOrKey')) { S.settingsDirty = true; $('#sDirty').textContent = 'Modifications non enregistrées'; } });
 function collectSettings() {
   const o = {};
   $$('#settingsForm [data-k]').forEach(el => {
@@ -703,7 +712,7 @@ function collectSettings() {
     setPath(o, el.dataset.k, v);
   });
   if (S.settings) o.enhance = { ...S.settings.settings.enhance, ...o.enhance };
-  o.geminiKey = $('#sGemKey').value; o.claudeKey = $('#sClaudeKey').value;
+  o.geminiKey = $('#sGemKey').value; o.claudeKey = $('#sClaudeKey').value; o.openrouterKey = $('#sOrKey').value;
   return o;
 }
 async function saveSettings(silent) {
@@ -732,7 +741,8 @@ $$('[data-browse-file]').forEach(b => (b.onclick = async () => {
 }));
 // clés : jamais affichées en clair, mais on montre qu'elles sont bien enregistrées (début et fin)
 function showKeys(k) {
-  $('#sGemKey').value = ''; $('#sClaudeKey').value = '';
+  $('#sGemKey').value = ''; $('#sClaudeKey').value = ''; $('#sOrKey').value = '';
+  $('#sOrKey').placeholder = k.openrouter ? `✔ enregistrée : ${k.openrouterHint} (colle une autre clé pour la changer)` : 'colle ta clé (sk-or-…)';
   $('#sGemKey').placeholder = k.gemini ? `✔ enregistrée : ${k.geminiHint} (colle une autre clé pour la changer)` : 'colle ta clé (AQ.… ou AIza…)';
   $('#sClaudeKey').placeholder = k.claude ? `✔ enregistrée : ${k.claudeHint} (colle une autre clé pour la changer)` : 'colle ta clé (sk-ant-…)';
 }
@@ -750,8 +760,8 @@ $('#sTestAi').onclick = async () => {
   const btn = $('#sTestAi');
   if (btn.classList.contains('disabled')) return;
   let provider = $('[data-k="aiProvider"]').value;
-  const geminiKey = $('#sGemKey').value.trim(), claudeKey = $('#sClaudeKey').value.trim();
-  if (provider === 'None' && (geminiKey || claudeKey)) { provider = geminiKey ? 'Gemini' : 'Claude'; $('[data-k="aiProvider"]').value = provider; }
+  const geminiKey = $('#sGemKey').value.trim(), claudeKey = $('#sClaudeKey').value.trim(), openrouterKey = $('#sOrKey').value.trim();
+  if ((provider === 'None' || provider === 'Cloud') && (geminiKey || claudeKey || openrouterKey)) { provider = geminiKey ? 'Gemini' : openrouterKey ? 'OpenRouter' : 'Claude'; $('[data-k="aiProvider"]').value = provider; }
   aiSteps = [];
   const out = $('#sAiResult'); const t0 = Date.now();
   btn.classList.add('disabled');
@@ -759,20 +769,42 @@ $('#sTestAi').onclick = async () => {
   renderAiSteps();
   try {
     const r = await Promise.race([
-      send('ai.test', { provider, geminiKey, claudeKey }),
+      send('ai.test', { provider, geminiKey, claudeKey, openrouterKey }),
       new Promise((_, rej) => setTimeout(() => rej(new Error('Pas de réponse du moteur après 70 s.')), 70000)),
     ]);
     out.textContent = '✔ OK';
     renderAiSteps('✔ ' + r.text, true);
     if (S.settings) { S.settings.settings.aiProvider = r.provider; }
     const k = S.settings ? S.settings.keys : {};
-    if (r.provider === 'Gemini') { k.gemini = true; k.geminiHint = r.hint; } else { k.claude = true; k.claudeHint = r.hint; }
-    showKeys(k);
+    if (r.provider === 'Gemini') { k.gemini = true; k.geminiHint = r.hint; } else if (r.provider === 'OpenRouter') { k.openrouter = true; k.openrouterHint = r.hint; } else { k.claude = true; k.claudeHint = r.hint; }
+    showKeys(k); cloudState();
     toast(`${r.provider} fonctionne, clé enregistrée.`, 'ok');
   } catch (e) {
     out.textContent = '✖ Échec';
     renderAiSteps('✖ ' + e.message, false);
   } finally { clearInterval(timer); btn.classList.remove('disabled'); }
+};
+// ---- IA intégrée (relais gratuit) : voyant + activation en 1 clic
+function cloudLed(st) {
+  const led = $('#sCloudLed'), txt = $('#sCloudText'), btn = $('#sCloudAi');
+  led.className = 'ai-led ' + (st.ok ? (st.active ? 'on' : 'ready') : st.deployed ? 'bad' : 'off');
+  txt.textContent = st.ok && !st.active ? st.text + ' — clique « Activer » pour l\'utiliser' : st.text;
+  btn.innerHTML = st.active && st.ok ? '✔ IA intégrée activée' : '✨ Activer l\'IA intégrée <small>(Gratuit — 1 clic)</small>';
+  btn.classList.toggle('on', !!(st.active && st.ok));
+  $('#sCloudMsg').hidden = !st.message; $('#sCloudMsg').textContent = st.message || '';
+}
+async function cloudState() { try { cloudLed(await send('ai.cloud.status')); } catch {} }
+$('#sCloudAi').onclick = async () => {
+  const btn = $('#sCloudAi'); if (btn.classList.contains('disabled')) return;
+  btn.classList.add('disabled'); $('#sCloudText').textContent = 'Connexion à l\'IA intégrée…'; $('#sCloudLed').className = 'ai-led busy';
+  try {
+    const r = await send('ai.cloud.enable');
+    if (S.settings) S.settings.settings.aiProvider = 'Cloud';
+    $('[data-k="aiProvider"]').value = 'Cloud';
+    cloudLed({ ok: true, active: true, deployed: true, text: r.text });
+    toast('✨ IA intégrée activée', 'ok');
+  } catch (e) { cloudLed({ ok: false, deployed: true, active: false, text: e.message }); }
+  finally { btn.classList.remove('disabled'); }
 };
 $('#sDbOpen').onclick = () => quiet(send('db.open'));
 $('#sDbReload').onclick = async () => { const r = await quiet(api('db.reload')); if (r) toast(`Base rechargée : ${r.count} véhicules.`, 'ok'); };
@@ -1019,6 +1051,182 @@ LS.test = {
   errors: () => errors.slice(),
   state: () => S,
 };
+
+// ===================================================================== dock de progression liquide (simulation 2D, 60 i/s)
+class LiquidTank {
+  constructor(canvas, opts = {}) {
+    this.canvas = canvas;
+    this.ctx = canvas.getContext('2d');
+    this.N = opts.points || 64;
+    this.heights = new Float32Array(this.N);
+    this.velocities = new Float32Array(this.N);
+    this.progress = 0;
+    this.targetProgress = 0;
+    this.completed = false;
+    this.bubbles = Array.from({ length: opts.bubbles || 16 }, () => this.spawnBubble(true));
+    this.phase = Math.random() * Math.PI * 2;
+    this.bindMouse();
+  }
+  spawnBubble(randomX = false) {
+    return { x: randomX ? Math.random() : Math.random() * Math.max(0.05, this.progress), y: 1 + Math.random() * 0.3, r: 1.2 + Math.random() * 2.4, vy: 0.008 + Math.random() * 0.014, wobble: Math.random() * Math.PI * 2 };
+  }
+  bindMouse() {
+    const parent = this.canvas.parentElement;
+    if (!parent) return;
+    parent.addEventListener('mousemove', e => {
+      const rect = parent.getBoundingClientRect();
+      this.splash((e.clientX - rect.left) / Math.max(1, rect.width), 3.2);
+    }, { passive: true });
+  }
+  splash(normX, force = 4.5) {
+    const idx = Math.max(1, Math.min(this.N - 2, Math.floor(normX * this.N)));
+    this.velocities[idx] += force;
+    if (idx > 1) this.velocities[idx - 1] += force * 0.55;
+    if (idx < this.N - 2) this.velocities[idx + 1] += force * 0.55;
+  }
+  setProgress(pct, isDone = false) {
+    const clamped = Math.max(0, Math.min(1, pct / 100));
+    const delta = clamped - this.targetProgress;
+    if (Math.abs(delta) > 0.005) this.splash(clamped, Math.min(7, delta * 38));
+    this.targetProgress = clamped;
+    this.completed = isDone || clamped >= 0.999;
+  }
+  step() {
+    this.phase += 0.055;
+    this.progress += (this.targetProgress - this.progress) * 0.12;
+    const k = 0.032, damp = 0.935, spread = 0.22;
+    for (let i = 0; i < this.N; i++) {
+      const ambient = Math.sin(this.phase + i * 0.26) * 0.22 + Math.cos(this.phase * 0.7 - i * 0.18) * 0.14;
+      this.velocities[i] = (this.velocities[i] - k * (this.heights[i] - ambient)) * damp;
+      this.heights[i] += this.velocities[i];
+    }
+    for (let pass = 0; pass < 2; pass++)
+      for (let i = 0; i < this.N; i++) {
+        if (i > 0) this.velocities[i - 1] += spread * (this.heights[i] - this.heights[i - 1]);
+        if (i < this.N - 1) this.velocities[i + 1] += spread * (this.heights[i] - this.heights[i + 1]);
+      }
+  }
+  draw() {
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const rect = this.canvas.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const cw = Math.round(rect.width * dpr), ch = Math.round(rect.height * dpr);
+    if (this.canvas.width !== cw || this.canvas.height !== ch) { this.canvas.width = cw; this.canvas.height = ch; }
+    const ctx = this.ctx, w = cw, h = ch;
+    ctx.clearRect(0, 0, w, h);
+    if (this.progress <= 0.002) return;
+    const fillX = w * this.progress;
+    const grad = ctx.createLinearGradient(0, 0, Math.max(fillX, w * 0.35), 0);
+    if (this.completed) { grad.addColorStop(0, 'rgba(16, 185, 129, 0.88)'); grad.addColorStop(0.5, 'rgba(52, 211, 153, 0.92)'); grad.addColorStop(1, 'rgba(110, 231, 183, 0.96)'); }
+    else { grad.addColorStop(0, 'rgba(34, 211, 238, 0.88)'); grad.addColorStop(0.52, 'rgba(244, 63, 142, 0.92)'); grad.addColorStop(1, 'rgba(251, 146, 60, 0.95)'); }
+    ctx.save();
+    ctx.beginPath(); ctx.moveTo(0, 0);
+    const stepY = h / (this.N - 1);
+    for (let i = 0; i < this.N; i++) ctx.lineTo(Math.min(w, Math.max(0, fillX + this.heights[i] * dpr * 1.4)), i * stepY);
+    ctx.lineTo(0, h); ctx.closePath();
+    ctx.fillStyle = grad; ctx.fill();
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)'; ctx.lineWidth = 2 * dpr; ctx.stroke();   // ménisque brillant
+    ctx.clip();
+    for (const b of this.bubbles) {   // bulles qui dérivent vers le front
+      b.x += b.vy * 0.55; b.wobble += 0.08;
+      if (b.x > this.progress) Object.assign(b, this.spawnBubble(false));
+      ctx.beginPath(); ctx.arc(b.x * w, (0.2 + 0.6 * ((Math.sin(b.wobble) + 1) * 0.5)) * h, b.r * dpr, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.42)'; ctx.fill();
+    }
+    ctx.restore();
+  }
+}
+
+window.LeonidaProgress = (() => {
+  const dock = document.getElementById('liquid-progress-dock');
+  const badge = document.getElementById('liquid-dock-badge'), title = document.getElementById('liquid-dock-title'), sub = document.getElementById('liquid-dock-sub');
+  const pctEl = document.getElementById('liquid-dock-pct'), gpuRow = document.getElementById('liquid-gpu-capsules');
+  const btnVideo = document.getElementById('liquid-open-video-btn'), btnFolder = document.getElementById('liquid-open-folder-btn');
+  const btnCancel = document.getElementById('liquid-cancel-btn'), btnClose = document.getElementById('liquid-close-btn');
+  const mainCanvas = document.getElementById('liquid-main-canvas');
+  if (!dock || !mainCanvas) return { update() {}, hide() {} };
+  const mainTank = new LiquidTank(mainCanvas, { points: 64, bubbles: 20 });
+  const capTanks = [0, 1, 2, 3].map(i => { const c = document.getElementById(`liquid-cap-${i}`); return c ? new LiquidTank(c, { points: 32, bubbles: 6 }) : null; });
+  function loop() {
+    if (!dock.classList.contains('is-hidden') && !document.hidden) {
+      mainTank.step(); mainTank.draw();
+      if (!gpuRow.classList.contains('is-hidden')) capTanks.forEach(t => { if (t) { t.step(); t.draw(); } });
+    }
+    requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
+  return {
+    /** steps : avancement 0..100 de chaque capsule (voix off, netteté & couleurs, rendu GPU, mixage audio). */
+    update({ mode = 'ANALYSE IA', heading = '', detail = '', percent = 0, stepIndex = -1, stepPercent = 0, steps = null, done = false, cancel = true }) {
+      dock.classList.remove('is-hidden');
+      dock.classList.toggle('done', !!done);
+      dock.classList.toggle('gpu', !!steps || stepIndex >= 0);
+      if (badge) badge.textContent = mode;
+      if (title && heading) title.textContent = heading;
+      if (sub) { sub.textContent = detail; sub.title = detail; }
+      if (pctEl) pctEl.textContent = `${Math.round(percent)}%`;
+      mainTank.setProgress(percent, done);
+      const showCapsules = !!steps || stepIndex >= 0;
+      gpuRow.classList.toggle('is-hidden', !showCapsules);
+      if (steps) capTanks.forEach((t, i) => t && t.setProgress(done ? 100 : steps[i] || 0, done || steps[i] >= 100));
+      else if (showCapsules)
+        capTanks.forEach((t, idx) => {
+          if (!t) return;
+          if (idx < stepIndex || done) t.setProgress(100, true);
+          else if (idx === stepIndex) t.setProgress(stepPercent, false);
+          else t.setProgress(0, false);
+        });
+      btnVideo.classList.toggle('is-hidden', !done);
+      btnFolder.classList.toggle('is-hidden', !done);
+      btnClose.classList.toggle('is-hidden', !done);
+      btnCancel.classList.toggle('is-hidden', !!done || !cancel);
+    },
+    hide() { dock.classList.add('is-hidden'); },
+  };
+})();
+
+// ---- branchement : la progression envoyée par le moteur C# alimente le dock
+const DOCK = { rename: ['ANALYSE IA', 'Renommage des clips'], video: ['ANALYSE', 'Montage véhicules'], auto: ['ANALYSE IA', 'Montage auto'], mini: ['DÉTOURAGE', 'MiniaMaker'] };
+const dockS = { scope: null, steps: null, done: null, hideT: 0, pct: 0, label: '' };
+function dockRefresh() {
+  const sc = dockS.scope; if (!sc) return;
+  const [mode, head] = DOCK[sc];
+  const done = !!dockS.done;
+  LeonidaProgress.update({
+    mode: done ? 'TERMINÉ' : dockS.steps ? 'MONTAGE GPU' : mode,
+    heading: done ? 'Vidéo prête !' : dockS.steps ? 'Rendu de la vidéo' : head,
+    detail: done ? dockS.done.file.split(/[\\/]/).pop() : dockS.label,
+    percent: done ? 100 : dockS.pct * 100, steps: dockS.steps, done, cancel: sc !== 'mini',
+  });
+}
+function dockHide(ms) { clearTimeout(dockS.hideT); dockS.hideT = setTimeout(() => { LeonidaProgress.hide(); dockS.scope = null; dockS.steps = null; dockS.done = null; }, ms); }
+on('progress', d => {
+  if (!DOCK[d.scope]) return;
+  if (!d.label && d.p === 0) { if (!dockS.done && dockS.scope === d.scope && !S.busy[d.scope]) dockHide(1200); return; }
+  clearTimeout(dockS.hideT);
+  if (dockS.scope !== d.scope) { dockS.steps = null; dockS.done = null; }
+  dockS.scope = d.scope; dockS.pct = d.p; dockS.label = d.label || '';
+  dockRefresh();
+});
+on('busy', d => {
+  if (!DOCK[d.scope]) return;
+  if (d.on) { clearTimeout(dockS.hideT); dockS.scope = d.scope; dockS.steps = null; dockS.done = null; dockS.pct = 0; dockS.label = 'Démarrage…'; dockRefresh(); }
+  else if (dockS.scope === d.scope && !dockS.done) dockHide(1200);
+});
+on('dock.step', d => {
+  if (!dockS.scope) return;
+  dockS.steps = dockS.steps || [0, 0, 0, 0];
+  dockS.steps[d.step] = Math.round(d.p * 100);
+  if (d.step >= 1) dockS.steps[0] = 100;                         // la voix off est écrite avant le rendu
+  if (d.step === 3) dockS.steps[1] = dockS.steps[2] = 100;      // le mixage vient après le rendu
+  dockRefresh();
+});
+on('dock.done', d => { dockS.scope = d.scope; dockS.done = d; dockRefresh(); dockHide(30000); });
+$('#liquid-cancel-btn').onclick = () => { if (dockS.scope && dockS.scope !== 'mini') quiet(send(dockS.scope + '.stop')); };
+$('#liquid-open-video-btn').onclick = () => dockS.done && quiet(api('app.open', { path: dockS.done.file }));
+$('#liquid-open-folder-btn').onclick = () => dockS.done && quiet(api('app.open', { path: dockS.done.dir }));
+$('#liquid-close-btn').onclick = () => dockHide(0);
+
 LS.api = api;
 // boîte à outils partagée avec mini.js (Mini-Maker)
 LS.k = { $, $$, esc, api, send, on, quiet, debounce, toast, openModal, closeModal, ask, showProgress, hideProgress, setTab, S, pickFiles, errors, log: uiLog };

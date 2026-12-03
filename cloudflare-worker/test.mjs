@@ -1,0 +1,34 @@
+// Test local du relais (node cloudflare-worker/test.mjs) : la cascade passe au modèle suivant sur 429 / 503.
+import worker from './worker.js';
+const calls = [];
+globalThis.fetch = async (url, init = {}) => {
+  calls.push(String(url).replace(/\?.*/, ''));
+  const J = (o, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { 'Content-Type': 'application/json' } });
+  if (String(url).endsWith('/api/v1/models')) return J({ data: [
+    { id: 'vendor/vision-a:free', context_length: 128000, architecture: { input_modalities: ['text', 'image'] } },
+    { id: 'vendor/text-b:free', context_length: 64000, architecture: { input_modalities: ['text'] } },
+    { id: 'vendor/paid-c', context_length: 1, architecture: { input_modalities: ['text', 'image'] } } ] });
+  if (String(url).includes('openrouter.ai/api/v1/chat')) return J({ error: 'rate' }, 429);
+  if (String(url).includes('gemini-2.5-flash-lite')) return J({ error: 'busy' }, 503);
+  if (String(url).includes('gemini-2.5-flash:')) return J({ candidates: [{ content: { parts: [{ text: '```json\n{"ok":true}\n```' }] } }] });
+  return J({}, 404);
+};
+const env = { OPENROUTER_KEY: 'k1', GEMINI_KEY: 'k2' };
+const ctx = { waitUntil() {} };
+const req = (path, body, headers = {}) => new Request('https://relay.test' + path, { method: body ? 'POST' : 'GET', body: body && JSON.stringify(body), headers: { 'Content-Type': 'application/json', ...headers } });
+let ok = 0, bad = 0;
+const check = (c, m) => { if (c) { ok++; console.log('OK  ', m); } else { bad++; console.log('FAIL', m); } };
+
+let r = await worker.fetch(req('/status'), env, ctx); let d = await r.json();
+check(d.ok && d.models.openrouter[0] === 'vendor/vision-a:free', 'status : modèles gratuits découverts ' + JSON.stringify(d.models));
+r = await worker.fetch(req('/v1/ask', { prompt: 'x' }), env, ctx);
+check(r.status === 403, 'sans X-App-Client : refusé');
+r = await worker.fetch(req('/v1/ask', { system: 's', prompt: 'Réponds OK', images: ['AAAA'], json: true }, { 'X-App-Client': 'LeonidaStudio' }), env, ctx); d = await r.json();
+check(r.status === 200 && d.provider === 'gemini' && d.model === 'gemini-2.5-flash' && d.text === '{"ok":true}', 'cascade OpenRouter 429 → Gemini lite 503 → Gemini flash : ' + JSON.stringify(d.tried));
+check(!calls.some(u => u.includes('text-b')), 'avec images : seulement les modèles qui voient');
+for (let i = 0; i < 25; i++) r = await worker.fetch(req('/v1/ask', { prompt: 'x' }, { 'X-App-Client': 'LeonidaStudio', 'CF-Connecting-IP': '9.9.9.9' }), env, ctx);
+check(r.status === 429, 'limite par minute et par IP');
+r = await worker.fetch(req('/v1/ask', { prompt: 'x' }, { 'X-App-Client': 'LeonidaStudio', 'X-App-Version': '4.0.0' }), { ...env, MIN_APP_VERSION: '4.3.0' }, ctx);
+check(r.status === 426, 'version minimale de l\'appli');
+console.log(bad ? `${bad} ÉCHEC(S)` : 'TOUS LES TESTS DU RELAIS SONT OK');
+process.exit(bad ? 1 : 0);

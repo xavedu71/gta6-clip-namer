@@ -1,0 +1,48 @@
+# Relais IA de Leonida Studio — mise en ligne (10 minutes, gratuit)
+
+Le relais permet à tous les utilisateurs d'avoir l'IA **sans clé** : l'appli lui envoie la question,
+le relais utilise **tes** clés (gardées dans les secrets Cloudflare, jamais dans l'appli ni sur GitHub).
+
+## 1. Les clés (gratuites)
+- **OpenRouter** : https://openrouter.ai/keys → « Create key ». Les modèles « :free » ne coûtent rien.
+- **Gemini** : https://aistudio.google.com/apikey → « Créer une clé API ».
+
+## 2. Compte Cloudflare
+- https://dash.cloudflare.com/sign-up (gratuit). L'offre gratuite donne 100 000 requêtes par jour.
+
+## 3. Mise en ligne (PowerShell, dans le dossier du dépôt)
+```powershell
+cd cloudflare-worker
+npx wrangler login                     # ouvre le navigateur pour se connecter à Cloudflare
+npx wrangler deploy                    # met le relais en ligne et affiche son adresse
+npx wrangler secret put OPENROUTER_KEY # colle la clé OpenRouter
+npx wrangler secret put GEMINI_KEY     # colle la clé Gemini
+```
+`wrangler deploy` affiche une adresse du type `https://leonida-ai-relay.<ton-compte>.workers.dev`.
+
+Vérifie : ouvre `https://leonida-ai-relay.<ton-compte>.workers.dev/status` dans le navigateur → `"ok": true`.
+
+## 4. Brancher l'appli
+Mets l'adresse dans **`relay.json`** à la racine du dépôt, sur la branche `main` :
+```json
+{ "url": "https://leonida-ai-relay.<ton-compte>.workers.dev" }
+```
+Toutes les applis installées la lisent (au démarrage, puis toutes les 6 h) : **pas besoin de nouvelle version**.
+Dans l'appli : Réglages → IA → **« ✨ Activer l'IA intégrée »**.
+
+## 5. Régler à distance (sans recompiler l'appli)
+Dans Cloudflare → Workers → leonida-ai-relay → Paramètres → Variables :
+- `PROVIDER_ORDER` : `openrouter,gemini` ou `gemini,openrouter`
+- `OPENROUTER_MODELS` : liste de modèles imposée (vide = les modèles gratuits qui voient les images, trouvés tout seuls)
+- `GEMINI_MODELS` : `gemini-2.5-flash-lite,gemini-2.5-flash,gemini-2.0-flash-lite`
+- `STATUS_MESSAGE` : petit message affiché sous le voyant de l'appli
+- `MIN_APP_VERSION` : force une mise à jour de l'appli
+- `RATE_PER_MIN` / `RATE_PER_DAY` : limites par adresse IP (le compteur du jour demande l'espace KV « RATE », voir `wrangler.toml`)
+
+## Bon à savoir
+- Les offres gratuites d'OpenRouter et de Gemini ont leurs propres limites par compte : si beaucoup de monde utilise
+  l'appli en même temps, le relais répond « saturé » et l'appli garde son repli sans IA. Une clé payante (même avec
+  un petit crédit) supprime ces limites.
+- Une seule clé par service : utiliser plusieurs comptes pour contourner les limites gratuites est interdit par les
+  conditions d'OpenRouter et de Google.
+- Test local du relais : `node cloudflare-worker/test.mjs`.

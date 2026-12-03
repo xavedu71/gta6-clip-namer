@@ -203,11 +203,15 @@ public sealed class VideoBuilder
                 var output = Path.Combine(dir, baseName + LangSuffix(lang) + ".mp4");
                 var rendered = voice ? Path.Combine(tmp, "base.mp4") : output;
                 // la voix d'abord : si le service des voix ne répond pas, on le sait tout de suite
+                RenderSteps.Set(RenderSteps.Voice, 0.5);
                 var lines = voice ? await VoiceLinesAsync(lang, say, tmp, plan.Total, ct) : null;
+                RenderSteps.Set(RenderSteps.Voice, 1);
                 var args = FfmpegCommands.Render(plan, clips, ov, music, _s.GameVolume, _s.MusicVolume, _ff.VideoCodec, fps, rendered, vertical: true);
-                await _ff.RunOrThrowAsync(args, prog, plan.Total, ct);
+                // un short est rendu en une passe : netteté / couleurs, rendu GPU et musique en même temps
+                await _ff.RunOrThrowAsync(args, new Progress<double>(x => { prog?.Report(x); RenderSteps.Set(RenderSteps.Look, x); RenderSteps.Set(RenderSteps.Render, x); }), plan.Total, ct);
                 if (lines != null)
-                    await _ff.RunOrThrowAsync(FfmpegCommands.MixVoice(rendered, plan.Total, lines, VoiceVolume, output), null, plan.Total, ct);
+                    await _ff.RunOrThrowAsync(FfmpegCommands.MixVoice(rendered, plan.Total, lines, VoiceVolume, output), RenderSteps.Track(RenderSteps.Mix), plan.Total, ct);
+                RenderSteps.Set(RenderSteps.Mix, 1);
 
                 var region0 = clips.Select(c => c.Region).FirstOrDefault(r => !string.IsNullOrWhiteSpace(r)) ?? "";
                 File.WriteAllText(Path.Combine(dir, baseName + LangSuffix(lang) + (lang == Lang.Fr ? " - texte a publier.txt" : " - text to post.txt")),
@@ -253,7 +257,8 @@ public sealed class VideoBuilder
             var plans = clips.Select(c => Timeline.YouTubePart(c)).ToList();
             double totalWork = intro + outro + plans.Sum(p => p.Total) * 1.0;
             double done = 0;
-            IProgress<double> Step(double weight) => new Progress<double>(x => progress?.Report(Math.Min(0.97, (done + x * weight) / totalWork)));
+            IProgress<double> Step(double weight) => new Progress<double>(x => { progress?.Report(Math.Min(0.97, (done + x * weight) / totalWork)); RenderSteps.Set(RenderSteps.Look, (done + x * weight) / Math.Max(1, totalWork)); });
+            RenderSteps.Set(RenderSteps.Voice, 0.05);
             // voix off écrite clip par clip (l'IA voit les images et sait ce qui a déjà été dit), placée d'après les plans
             var langs = VoiceLangs.Count > 0 ? VoiceLangs : new List<Lang> { Lang.En };
             var scripts = new List<ClipScript>();
@@ -294,7 +299,9 @@ public sealed class VideoBuilder
                 say.Add((outroLine, tt + 0.5));
             }
             double plannedTotal = intro + plans.Sum(p => p.Total) + outro;
+            RenderSteps.Set(RenderSteps.Voice, 0.6);
             var lines = voice ? await VoiceLinesAsync(lang, say, tmp, plannedTotal, ct) : null;
+            RenderSteps.Set(RenderSteps.Voice, 1);
 
             var parts = new List<string>();
             var introFile = Path.Combine(tmp, "00-intro.mkv");
@@ -345,17 +352,21 @@ public sealed class VideoBuilder
             var list = Path.Combine(tmp, "list.txt");
             File.WriteAllText(list, FfmpegCommands.ConcatList(parts));
             var joined = Path.Combine(tmp, "joined.mkv");
+            RenderSteps.Set(RenderSteps.Look, 1); RenderSteps.Set(RenderSteps.Render, 0.3);
             await _ff.RunOrThrowAsync(FfmpegCommands.Concat(list, joined), null, 0, ct);
+            RenderSteps.Set(RenderSteps.Render, 1);
 
             var output = Path.Combine(dir, baseName + ".mp4");
             var withMusic = voice ? Path.Combine(tmp, "music.mp4") : output;
             var music = PickMusic();
+            var mixA = new Progress<double>(x => RenderSteps.Set(RenderSteps.Mix, lines != null ? x * 0.5 : x));
             if (music != null)
-                await _ff.RunOrThrowAsync(FfmpegCommands.AddMusic(joined, total, music, _s.MusicVolume * 0.6, withMusic), null, total, ct);
+                await _ff.RunOrThrowAsync(FfmpegCommands.AddMusic(joined, total, music, _s.MusicVolume * 0.6, withMusic), mixA, total, ct);
             else
-                await _ff.RunOrThrowAsync(FfmpegCommands.TrimAudio(joined, total, withMusic), null, total, ct);
+                await _ff.RunOrThrowAsync(FfmpegCommands.TrimAudio(joined, total, withMusic), mixA, total, ct);
             if (lines != null)
-                await _ff.RunOrThrowAsync(FfmpegCommands.MixVoice(withMusic, total, lines, VoiceVolume, output), null, total, ct);
+                await _ff.RunOrThrowAsync(FfmpegCommands.MixVoice(withMusic, total, lines, VoiceVolume, output), new Progress<double>(x => RenderSteps.Set(RenderSteps.Mix, 0.5 + x * 0.5)), total, ct);
+            RenderSteps.Set(RenderSteps.Mix, 1);
 
             // miniature : image du véhicule n°1
             var frame = Path.Combine(tmp, "thumb-frame.jpg");
