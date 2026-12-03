@@ -147,7 +147,7 @@ public sealed partial class WebBridge
             if (!ok) { Updater.OpenReleasePage(_update.PageUrl); return new { started = false }; }
             Emit("update.progress", new { p = 1.0, stage = "install", version = _update.Version.ToString() });
             // l'installateur (invisible) attend que l'appli soit fermée, puis la relance
-            _ = Task.Delay(1800).ContinueWith(_ => _form.BeginInvoke(new Action(Application.Exit)));
+            Task.Delay(1800).ContinueWith(t => _form.BeginInvoke(new Action(Application.Exit)));
             return new { started = true };
         });
         On("update.snooze", _ => { if (_update != null) Updater.Snooze(_update); return null; });
