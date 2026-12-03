@@ -439,3 +439,6 @@ label.block { display: flex; flex-direction: column; gap: 6px; color: var(--mute
   #rDetail .detail-body { flex: 1; overflow: auto; }
   .proposal { font-size: 28px; }
 }
+
+#rDetail.nosel .detail-body > :not(.row.between) { display: none; }
+#rDetail.nosel .detail-body::after { content: "Choisis un fichier à gauche : le véhicule proposé, le nouveau nom et les suggestions s'affichent ici."; color: var(--muted); padding: 8px 0; }

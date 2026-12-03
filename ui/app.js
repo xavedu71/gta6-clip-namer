@@ -247,6 +247,7 @@ function vehicleSearch(root, onPick) {
 const statusClass = s => /Trouvé|Choisi|Renommé|Prêt|Déjà/.test(s) ? 'ok' : /vérifier|\?/.test(s) ? 'warn' : /Non trouvé|Erreur|✖/.test(s) ? 'bad' : /Analyse|en cours/.test(s) ? 'run' : 'idle';
 function renderRename() {
   const items = S.rename.items;
+  $('#rDetail').classList.toggle('nosel', S.rename.sel == null);
   $('#rEmpty').hidden = items.length > 0;
   $('#rGrid').hidden = items.length === 0;
   $('#rGrid tbody').innerHTML = items.map(rowRename).join('');
@@ -280,6 +281,7 @@ $('#rGrid tbody').addEventListener('click', e => {
 $('#rAll').onchange = async e => { const d = await api('rename.checkAll', { on: e.target.checked }); S.rename.items = d.items; S.rename.summary = d.summary; renderRename(); };
 async function selectRename(id) {
   S.rename.sel = id;
+  $('#rDetail').classList.remove('nosel');
   $$('#rGrid tbody tr').forEach(r => r.classList.toggle('sel', +r.dataset.id === id));
   await refreshRenameDetail(true);
 }
@@ -478,7 +480,11 @@ async function openFraming(mode = 'map') {
   seek.max = dur;
   let t = 0;
   const frameAt = debounce(async time => { try { const r = await send('video.frameAt', { id: d.clip.id, t: time, width: 1280 }); if (r.url) img.src = r.url; } catch {} }, 120);
-  if (d.playable && d.video) { v.src = d.video; img.removeAttribute('src'); } else { v.remove(); }
+  if (d.playable && d.video) {
+    v.src = d.video; img.removeAttribute('src');
+    // vidéo illisible ici (codec absent) : images extraites par ffmpeg à la place
+    v.addEventListener('error', () => { v.remove(); frameAt(t); }, { once: true });
+  } else { v.remove(); }
   const go = time => {
     t = Math.max(0, Math.min(dur, time)); seek.value = t; $('#fTime', m).textContent = stamp(t);
     if (v.isConnected) { try { v.currentTime = t; } catch {} } else frameAt(t);
@@ -663,7 +669,7 @@ async function loadSettings() {
   $('#sEncoder').textContent = d.engine.encoderLabel ? `Encodeur détecté : ${d.engine.encoderLabel} (${d.engine.encoder}).` : (d.engine.ffmpeg ? 'Encodeur choisi au premier montage.' : 'Moteur vidéo pas encore installé (proposé au premier montage).');
   $('#sDbInfo').textContent = `La base contient ${S.vehicles.length} véhicules (vehicules.csv à côté du programme).`;
   applyObs(d.obs);
-  applyTheme(s.theme);
+  $$('#sTheme button').forEach(b => b.classList.toggle('on', b.dataset.v === S.theme));
   S.settingsDirty = false; $('#sDirty').textContent = '';
 }
 $('#settingsForm').addEventListener('input', e => {

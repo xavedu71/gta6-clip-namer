@@ -1,5 +1,17 @@
 # Nouveautés
 
+## 4.0.0 — Leonida Studio
+- **Nouveau nom : Leonida Studio.** Mise à jour en place depuis GTA VI Clip Namer (mêmes réglages, mêmes dossiers).
+- **Nouvelle interface en HTML / CSS affichée par Microsoft Edge WebView2**, « Vice City 2026 × iOS 26 Liquid Glass » : vrai flou d'arrière-plan, reflets spéculaires, transitions fluides entre les onglets (la pastille de l'onglet « coule » de l'un à l'autre), boutons en pilule avec reflet au survol, fenêtre sans bordure avec barre de titre maison (réduire, agrandir, fermer ; aimantation Windows conservée). Ambiances Sunset et Ocean Drive Day instantanées. Vidéos lues directement dans l'appli, captures en HD zoomables, glisser-déposer partout.
+- **Sources & Automatisation** (Réglages) : dossiers d'enregistrements et de captures OBS surveillés ; un fichier n'est traité que lorsque sa taille est stable 3 s et qu'OBS l'a libéré ; renommage automatique en fin de rec / screen avec petite notification, ou simple ajout à la file. Indicateur « Surveillance OBS active ».
+- **PS5 direct** : import d'une clé USB entière (`PS5\CREATE\Video Clips` et `Screenshots`) ; quand une clé PS5 est branchée, une bannière propose d'importer les nouveaux fichiers seulement.
+- **Captures miniatures** : badge SCREEN / MINIATURE, reconnaissance du véhicule à l'image par l'IA (même sans texte du jeu), association automatique avec le clip pris moins de 2 minutes avant / après, nom `… [MINIATURE]` (ou `- Miniature`) avec `_01`, `_02`…, bouton « Copier vers Miniatures ». Horodatage lu dans le nom PS5, l'EXIF ou la date du fichier (OBS).
+- **IA plus robuste** : erreurs 503 / 429 = 3 nouveaux essais (1,5 s, 3 s, 6 s) avec un message discret, puis bascule sur un modèle de secours.
+- **Fil conducteur** : sur plusieurs rushs, l'IA regarde d'abord tout le lot (chasse aux véhicules d'un set, easter egg, exploration d'une zone…) avant de juger et décrire chaque passage. La voix off reçoit les images clés des passages retenus et explique quoi faire ensuite (lieu, indice, étape suivante).
+- **Rushs jusqu'à 3 heures** : analyse par fenêtres de 12 minutes lues au fil de l'eau (mémoire constante), progression détaillée ; frise interactive : verrouiller, supprimer ou laisser le choix automatique pour chaque passage.
+- **Sublimer l'image** : netteté adaptative (`cas=0.45`, ou `unsharp` si absent), contraste / luminosité / saturation et courbe douce, réglables. **Encodeur détecté au démarrage** : NVIDIA (NVENC), AMD (AMF), Intel (Quick Sync), sinon processeur.
+- Formats ajoutés : captures WebP, clips MKV / MOV (OBS).
+
 ## 3.2.0 — Nouvelle interface « Vice City 2026 × verre fluide »
 - **Toute l'interface refaite**, plus lumineuse : décor de coucher de soleil Vice City (dégradé rose / violet / orange / cyan, soleil, palmiers floutés) derrière des **panneaux en verre** (fond flouté, teinte, liseré clair, reflet en haut, ombre douce). Onglets, barres d'outils, tableaux, cartes, frise : tout est en verre.
 - **Deux ambiances** : **Sunset** (crépuscule) et **Ocean Drive Day** (turquoise, ciel rose pastel, sable). Bouton en haut à droite ou Réglages → APPARENCE (l'appli redémarre).

@@ -1,6 +1,8 @@
-<p align="center"><img src="assets/banner.jpg" alt="Clip Namer — pour les clips PS5 de GTA VI" width="100%"></p>
+<p align="center"><img src="assets/banner.jpg" alt="Leonida Studio — montage auto et médias GTA VI" width="100%"></p>
 
-# GTA VI Clip Namer
+# Leonida Studio (ex GTA VI Clip Namer)
+
+Logiciel de **montage automatique et de gestion de médias par IA** pour GTA VI : renommage des clips et captures, shorts, vidéos YouTube, montage auto de rushs jusqu'à 3 heures. Compatible **PC / OBS Studio en direct** (surveillance des dossiers) et **PS5 sans boîtier** (clé USB, glisser-déposer).
 
 Renomme automatiquement tes **clips vidéo et captures d'écran PS5 de GTA VI** selon le véhicule remarquable (*Standout Vehicle*, icône jaune) qu'ils montrent :
 
@@ -20,7 +22,7 @@ Fini le renommage à la main des 280 véhicules à collectionner : tu glisses te
 - `GtaClipNamer-Setup-x.y.z.exe` : **installateur** (raccourcis menu Démarrer et bureau, désinstallation propre). Recommandé.
 - `GtaClipNamer-portable-x.y.z.exe` : version sans installation.
 
-Rien d'autre à installer (.NET inclus), Windows 10/11 64 bits. Le programme n'est pas signé : si Windows affiche « Windows a protégé votre ordinateur », clique sur **Informations complémentaires → Exécuter quand même**.
+Rien d'autre à installer (.NET inclus, interface affichée par Microsoft Edge WebView2, présent sur Windows 10/11 à jour ; l'installateur l'ajoute s'il manque), Windows 10/11 64 bits. Le programme n'est pas signé : si Windows affiche « Windows a protégé votre ordinateur », clique sur **Informations complémentaires → Exécuter quand même**.
 
 ## Fonctionnalités
 
@@ -34,13 +36,18 @@ Rien d'autre à installer (.NET inclus), Windows 10/11 64 bits. Le programme n'e
 - **Vérification en un clic** pour les cas douteux : le véhicule proposé s'affiche en gros avec le nom final ; bouton **« C'est bon »** (renomme et passe au suivant) ou **suggestions** cliquables, ou recherche. Le texte lu est masqué (case « Voir le texte lu »).
 - Alerte si le même véhicule apparaît sur plusieurs clips (ou plusieurs captures).
 - Historique des renommages dans `journal.txt`.
-- **Interface « Vice City 2026 × verre fluide »** : panneaux en verre sur un décor de coucher de soleil, deux ambiances (Sunset / Ocean Drive Day), boutons en pilule animés.
+- **Interface « Vice City 2026 × iOS 26 Liquid Glass »** (HTML/CSS dans WebView2) : vrai flou d'arrière-plan (`backdrop-filter`), panneaux translucides à reflets, transitions fluides entre onglets, deux ambiances (Sunset / Ocean Drive Day), fenêtre sans bordure avec sa propre barre de titre.
+- **Sources & automatisation** : surveillance des dossiers d'enregistrements et de captures d'OBS (un fichier n'est traité qu'une fois complètement écrit), renommage automatique en fin d'enregistrement, détection d'une clé USB PS5 (`PS5\CREATE`) avec import des nouveautés.
+- **Captures miniatures** : une capture d'écran est reconnue par l'IA à l'image (carrosserie, calandre, feux) même sans texte, ou associée au clip pris moins de 2 minutes avant / après ; nom `… [MINIATURE].png` (ou `- Miniature`), `_01`, `_02`… si plusieurs ; aperçu HD zoomable et export vers un dossier Miniatures.
+- **IA résiliente** : en cas de saturation (503 / 429), 3 nouveaux essais (1,5 s, 3 s, 6 s) puis modèle de secours, sans bloquer l'appli. Sur un lot de rushs, l'IA trouve d'abord le fil conducteur (chasse aux véhicules d'un set, easter egg, exploration…).
+- **Rushs jusqu'à 3 heures** : analyse par fenêtres de 12 minutes (mémoire constante), frise interactive (verrouiller / supprimer chaque passage).
+- **Sublimer l'image** (netteté adaptative `cas`, couleurs, courbe douce) et **encodage par la carte graphique** (NVIDIA NVENC, AMD AMF, Intel Quick Sync, sinon processeur).
 - **Montage véhicules** : shorts verticaux de 1:01 pile et vidéos YouTube par région, carte du jeu avec repère au curseur, voix off FR et/ou EN, musique, pseudos YouTube et TikTok.
 - **Montage auto** : un rush de gameplay entier devient une vidéo YouTube + des shorts. Temps morts, menus et écrans noirs coupés, lumière corrigée, meilleurs moments gardés (frise modifiable d'un double-clic).
 - **IA de vision (option)** : Gemini (clé gratuite) ou Claude (clé payante) regarde les images pour écrire une voix off variée qui décrit ce qu'on voit au moment où on le voit.
 - **Musique libre de droits intégrée** (Openverse : CC0, domaine public, CC BY) avec crédit ajouté tout seul aux descriptions.
 - **Mises à jour automatiques** : le logiciel te prévient dès qu'une nouvelle version sort (fenêtre au lancement et, en option, notification Windows au démarrage du PC) et l'installe en un clic.
-- Look **Leonida** : couleurs Vice City, polices Bebas Neue / Barlow, écran d'accueil avec panorama et enseigne néon.
+- Vidéos au look **Leonida** : couleurs Vice City, polices Bebas Neue / Barlow.
 
 ## Compiler soi-même (optionnel)
 
