@@ -492,7 +492,9 @@ $('#vRegionBtn').onclick = () => quiet(api('video.region', { region: $('#vRegion
 $('#vFolder').onclick = () => quiet(send('video.openFolder', {}));
 $('#vRemove').onclick = async () => {
   const ids = checkedOrSel(); if (!ids.length) return;
-  for (const id of ids) await quiet(api('video.remove', { id }));
+  let list = null;
+  for (const id of ids) list = await quiet(api('video.remove', { id })) || list;
+  if (list) handlers['video.list'](list);
   S.video.checked.clear(); S.video.sel = null; clearVideoDetail();
 };
 $('#vBig').onclick = () => openFraming('map');
@@ -510,13 +512,18 @@ async function openFraming(mode = 'map') {
   let t = 0;
   const frameAt = debounce(async time => { try { const r = await send('video.frameAt', { id: d.clip.id, t: time, width: 1280 }); if (r.url) img.src = r.url; } catch {} }, 120);
   if (d.playable && d.video) {
-    v.src = d.video; img.removeAttribute('src');
+    v.src = d.video;
     // vidéo illisible ici (codec absent) : images extraites par ffmpeg à la place
-    v.addEventListener('error', () => { v.remove(); frameAt(t); }, { once: true });
+    v.addEventListener('error', () => { v.remove(); img.style.visibility = ''; frameAt(t); }, { once: true });
+    // à l'arrêt : image exacte extraite par ffmpeg par-dessus (la vidéo peut rester noire avec les clips HEVC / HDR de la PS5)
+    v.onplay = () => (img.style.visibility = 'hidden');
+    v.onpause = () => { img.style.visibility = ''; frameAt(v.currentTime); };
   } else { v.remove(); }
+  frameAt(t);
   const go = time => {
     t = Math.max(0, Math.min(dur, time)); seek.value = t; $('#fTime', m).textContent = stamp(t);
-    if (v.isConnected) { try { v.currentTime = t; } catch {} } else frameAt(t);
+    if (v.isConnected) { try { v.currentTime = t; } catch {} }
+    if (!v.isConnected || v.paused) frameAt(t);
     draw();
   };
   const cropLeft = () => { const w = d.width, h = d.height, cw = h * 9 / 16; if (w <= cw) return 0; return Math.max(0, Math.min(1, (st.focusX * w - cw / 2) / (w - cw))); };
@@ -588,8 +595,9 @@ async function selectRush(id, media = true) {
   $('#aStory').innerHTML = d.story ? `<b>Fil conducteur</b> · ${esc(d.story)}` : '';
   const v = $('#aVideo'), img = $('#aFrame');
   if (media) {
-    if (d.playable && d.video) { if (v.dataset.src !== d.video) { v.src = d.video; v.dataset.src = d.video; } v.hidden = false; img.removeAttribute('src'); }
+    if (d.playable && d.video) { if (v.dataset.src !== d.video) { v.src = d.video; v.dataset.src = d.video; } v.hidden = false; }
     else { v.hidden = true; v.removeAttribute('src'); v.dataset.src = ''; }
+    seekRush(0);
   }
   renderTimeline();
   renderSegs();
@@ -628,7 +636,7 @@ function seekRush(t) {
   const d = S.auto.detail; if (!d) return;
   const v = $('#aVideo');
   if (!v.hidden && v.src) { try { v.currentTime = t; } catch {} }
-  else quiet(send('auto.frame', { id: d.id, t }).then(r => { if (r.url) $('#aFrame').src = r.url; }));
+  if (v.hidden || v.paused) quiet(send('auto.frame', { id: d.id, t }).then(r => { if (r.url) $('#aFrame').src = r.url; }));
   $('#aTimeline .tl-head').style.left = `calc(6px + (100% - 12px) * ${t / (d.duration || 1)})`;
 }
 function selectSeg(i) {
@@ -648,6 +656,9 @@ $('#aTimeline').addEventListener('click', e => {
 $('#aTimeline').addEventListener('dblclick', e => { const seg = e.target.closest('.seg'); if (seg) { const s = segOf(+seg.dataset.i); setSeg(s.index, s.keep ? 'cut' : 'lock'); } });
 $('#aVideo').addEventListener('timeupdate', e => { const d = S.auto.detail; if (d) $('#aTimeline .tl-head').style.left = `calc(6px + (100% - 12px) * ${e.target.currentTime / (d.duration || 1)})`; });
 $('#aVideo').addEventListener('click', e => (e.target.paused ? e.target.play() : e.target.pause()));
+$('#aFrame').addEventListener('click', () => $('#aVideo').play());
+$('#aVideo').addEventListener('play', () => ($('#aFrame').style.visibility = 'hidden'));
+$('#aVideo').addEventListener('pause', e => { $('#aFrame').style.visibility = ''; seekRush(e.target.currentTime); });
 $('#aSegs tbody').addEventListener('click', e => {
   const tr = e.target.closest('tr'); if (!tr) return;
   const i = +tr.dataset.i;

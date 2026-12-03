@@ -155,6 +155,7 @@ public sealed partial class WebBridge
         _proj.Save();
         Emit("video.list", VideoList());
         if (added > 0) Toast($"{added} clip(s) ajouté(s) au montage. Clique sur « Analyser » pour repérer la carte dans chaque clip.", "ok");
+        else if (files.Count > 0) Toast("Ces clips sont déjà dans la liste. Pour refaire leur analyse : sélectionne-les puis « Re-détecter la carte ».", "warn");
         return added;
     }
 

@@ -1,5 +1,10 @@
 # Nouveautés
 
+## 4.3.6
+- Aperçus noirs corrigés (« Ajuster en grand » carte / véhicule, Montage auto) : à l'arrêt, l'image exacte du clip est extraite par FFmpeg, même quand Windows n'arrive pas à afficher la vidéo (clips HEVC / HDR de la PS5).
+- Fenêtres qui tremblaient : corrigé.
+- Montage véhicules : « Retirer » met bien la liste à jour ; message clair si les clips ajoutés sont déjà dans la liste.
+
 ## 4.3.5
 - Au démarrage, une fenêtre propose d'ajouter ta clé Google AI Studio (gratuite) : elle sert de secours si l'IA intégrée OpenRouter est saturée. « Plus tard » ne la réaffiche plus.
 

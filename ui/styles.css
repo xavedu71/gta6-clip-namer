@@ -395,7 +395,7 @@ label.block { display: flex; flex-direction: column; gap: 6px; color: var(--mute
 @keyframes toastin { from { opacity: 0; transform: translateY(10px) scale(0.96); } }
 .modal-layer { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; background: rgba(15, 6, 35, 0.35); backdrop-filter: blur(6px); animation: fade 250ms var(--ease); }
 [data-theme="ocean"] .modal-layer { background: rgba(6, 35, 60, 0.3); }
-.modal { width: min(1080px, 94vw); max-height: 92vh; overflow: auto; padding: 18px 20px; --glass-a: rgba(255, 255, 255, 0.1); --glass-b: rgba(22, 10, 48, 0.55); animation: liquidIn 560ms var(--spring); }
+.modal { width: min(1080px, 94vw); max-height: 92vh; overflow: auto; scrollbar-gutter: stable; padding: 18px 20px; --glass-a: rgba(255, 255, 255, 0.1); --glass-b: rgba(22, 10, 48, 0.55); animation: liquidIn 560ms var(--spring); }
 .modal-layer.closing { animation: fade 260ms var(--ease) reverse forwards; }
 .modal-layer.closing .modal { animation: liquidOut 260ms var(--ease) forwards; }
 @keyframes liquidIn { 0% { opacity: 0; transform: scale(0.86, 0.8) translateY(14px); border-radius: 48px; } 60% { opacity: 1; transform: scale(1.015, 1.02); } 100% { transform: none; border-radius: var(--radius); } }
