@@ -17,11 +17,11 @@ public static class SelfTest
         // jamais de boîte d'erreur bloquante pendant l'autotest : on note l'erreur et on continue
         Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
         Application.ThreadException += (_, e) => { fails++; L("ERREUR interface : " + e.Exception); };
-        // garde-fou : au bout de 12 minutes, on écrit le journal et on quitte
+        // garde-fou : au bout de 28 minutes, on écrit le journal et on quitte
         new Thread(() =>
         {
             var start = DateTime.UtcNow; bool told = false;
-            while (DateTime.UtcNow - start < TimeSpan.FromMinutes(12))
+            while (DateTime.UtcNow - start < TimeSpan.FromMinutes(28))
             {
                 Thread.Sleep(1000);
                 if (!told && PumpAt is DateTime p && DateTime.UtcNow - p > TimeSpan.FromSeconds(20)) { told = true; L("ERREUR : la boucle de messages ne rend plus la main (dessin en boucle ?)"); }

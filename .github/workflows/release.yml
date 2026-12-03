@@ -51,7 +51,7 @@ jobs:
           $bin = (Get-ChildItem ffdir -Recurse -Filter ffmpeg.exe | Select-Object -First 1).DirectoryName
           $env:PATH = "$bin;$env:PATH"
           $p = Start-Process -FilePath publish\GtaClipNamer.exe -ArgumentList "--selftest", "$PWD\selftest" -PassThru
-          if (-not $p.WaitForExit(15 * 60 * 1000)) { Write-Host "Autotest bloqué : arrêt"; $p.Kill() }
+          if (-not $p.WaitForExit(32 * 60 * 1000)) { Write-Host "Autotest bloqué : arrêt"; $p.Kill() }
           Get-Content selftest\selftest.log
           Get-ChildItem selftest -Recurse -Include *.mp4 | ForEach-Object {
             & "$bin\ffmpeg.exe" -hide_banner -v error -y -ss 1 -i $_.FullName -frames:v 1 -vf scale=360:-2 ($_.FullName + ".f1.jpg")

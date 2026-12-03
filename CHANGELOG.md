@@ -9,7 +9,7 @@
 - **IA plus robuste** : erreurs 503 / 429 = 3 nouveaux essais (1,5 s, 3 s, 6 s) avec un message discret, puis bascule sur un modèle de secours.
 - **Fil conducteur** : sur plusieurs rushs, l'IA regarde d'abord tout le lot (chasse aux véhicules d'un set, easter egg, exploration d'une zone…) avant de juger et décrire chaque passage. La voix off reçoit les images clés des passages retenus et explique quoi faire ensuite (lieu, indice, étape suivante).
 - **Rushs jusqu'à 3 heures** : analyse par fenêtres de 12 minutes lues au fil de l'eau (mémoire constante), progression détaillée ; frise interactive : verrouiller, supprimer ou laisser le choix automatique pour chaque passage.
-- **Sublimer l'image** : netteté adaptative (`cas=0.45`, ou `unsharp` si absent), contraste / luminosité / saturation et courbe douce, réglables. **Encodeur détecté au démarrage** : NVIDIA (NVENC), AMD (AMF), Intel (Quick Sync), sinon processeur.
+- **Sublimer l'image** : netteté douce sur la luminance (`unsharp=5:5:0.65:5:5:0.0`, rapide) ou netteté adaptative CAS (`cas=0.45`, plus fine mais ~2,5× plus lente, en option), contraste / luminosité / saturation (`eq=contrast=1.06:brightness=0.015:saturation=1.14`) et courbe douce, réglables. **Encodeur détecté au démarrage** : NVIDIA (NVENC), AMD (AMF), Intel (Quick Sync), sinon processeur.
 - Formats ajoutés : captures WebP, clips MKV / MOV (OBS).
 
 ## 3.2.0 — Nouvelle interface « Vice City 2026 × verre fluide »

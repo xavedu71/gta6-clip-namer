@@ -301,17 +301,22 @@ Check(AutoAi.StoryText("easter egg / secret", "fragment de météorite sur le to
 {
     var e = new EnhanceSettings();
     var f1 = FfmpegCommands.EnhanceFilter(e, true);
-    Check(f1 == "cas=0.45,eq=contrast=1.06:brightness=0.015:saturation=1.14,curves=all='0/0 0.18/0.215 0.5/0.52 0.82/0.83 1/1'", "Sublimer : " + f1);
-    Check(FfmpegCommands.EnhanceFilter(e, false).StartsWith("unsharp=5:5:0.65:5:5:0.0,"), "Sublimer sans « cas » : unsharp 5:5:0.65");
+    Check(f1 == "unsharp=5:5:0.65:5:5:0.0,eq=contrast=1.06:brightness=0.015:saturation=1.14,curves=all='0/0 0.18/0.215 0.5/0.52 0.82/0.83 1/1'", "Sublimer (rapide) : " + f1);
+    var fc = FfmpegCommands.EnhanceFilter(new EnhanceSettings { UseCas = true }, true);
+    Check(fc.StartsWith("cas=0.45,eq="), "Sublimer (netteté adaptative CAS) : " + fc);
+    Check(FfmpegCommands.EnhanceFilter(new EnhanceSettings { UseCas = true }, false).StartsWith("unsharp=5:5:0.65:5:5:0.0,"), "CAS absent de ffmpeg : repli sur unsharp");
     Check(FfmpegCommands.EnhanceFilter(new EnhanceSettings { On = false }) == "", "Sublimer désactivé : aucun filtre");
     var outp = Path.Combine(dir, "enh.mp4");
     var args2 = new List<string> { "-hide_banner", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=640x360:r=30:d=1", "-vf", f1 };
     args2.AddRange(FfmpegCommands.X264); args2.Add(outp);
     var rr2 = await ff.RunAsync(args2, null, 0, CancellationToken.None);
+    var args3 = new List<string> { "-hide_banner", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=640x360:r=30:d=1", "-vf", fc };
+    args3.AddRange(FfmpegCommands.X264); args3.Add(outp + ".cas.mp4");
+    Check((await ff.RunAsync(args3, null, 0, CancellationToken.None)).ExitCode == 0, "Sublimer CAS : ffmpeg accepte la chaîne");
     Check(rr2.ExitCode == 0 && new FileInfo(outp).Length > 1000, "Sublimer : ffmpeg accepte la chaîne de filtres");
     FfmpegCommands.Look = e;
     var part = AutoCommands.Part("r.mp4", true, 0, 5, 1, 1, false, false, false, new List<Overlay>(), FfmpegCommands.X264, 60, 5, "o.mkv");
-    Check(string.Join(" ", part).Contains("cas=0.45"), "Sublimer appliqué aux passages du montage auto");
+    Check(string.Join(" ", part).Contains("unsharp=5:5:0.65"), "Sublimer appliqué aux passages du montage auto");
     FfmpegCommands.Look = null;
     Check(FfmpegCommands.EncoderOrder.Select(c => c[1]).SequenceEqual(new[] { "h264_nvenc", "h264_amf", "h264_qsv", "libx264" }), "encodeurs essayés : NVIDIA, AMD, Intel, puis processeur");
     await ff.DetectEncoderAsync("libx264");

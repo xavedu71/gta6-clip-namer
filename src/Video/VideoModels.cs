@@ -200,6 +200,8 @@ public sealed class EnhanceSettings
     public double Color { get; set; } = 1.0;
     /// <summary>Courbe tonale douce (débouche les ombres).</summary>
     public bool SoftCurve { get; set; } = true;
+    /// <summary>Netteté adaptative CAS (plus fine mais environ 2,5 fois plus lente que unsharp) ; sinon unsharp doux sur la luminance.</summary>
+    public bool UseCas { get; set; }
 }
 
 public sealed record Socials(string YouTube, string TikTok, string YouTubeLogo = "", string TikTokLogo = "")

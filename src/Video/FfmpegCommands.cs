@@ -47,7 +47,7 @@ public static class FfmpegCommands
         var parts = new List<string>();
         double sh = Math.Clamp(e.Sharpen, 0, 1), co = Math.Clamp(e.Color, 0, 1.5);
         if (sh > 0.01)
-            parts.Add(hasCas ? $"cas={F(sh)}" : $"unsharp=5:5:{F(Math.Round(sh / 0.45 * 0.65, 3))}:5:5:0.0");
+            parts.Add(e.UseCas && hasCas ? $"cas={F(sh)}" : $"unsharp=5:5:{F(Math.Round(sh / 0.45 * 0.65, 3))}:5:5:0.0");
         if (co > 0.01)
         {
             parts.Add($"eq=contrast={F(1 + 0.06 * co)}:brightness={F(0.015 * co)}:saturation={F(1 + 0.14 * co)}");
