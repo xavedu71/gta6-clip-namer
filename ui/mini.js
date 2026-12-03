@@ -12,7 +12,7 @@ const M = {
   path: '', src: null, cut: null, cutAt: { x: 0, y: 0 }, cutPath: '', person: false, mode: 'auto',
   format: 'youtube', tpl: 'neon',
   l1: 'INTROUVABLE', l2: 'DANS GTA 6', badge: 'GTA 6',
-  font: 'Anton', textScale: 1, c1: '', c2: '', textBehind: false,
+  font: 'Anton', textScale: 1, c1: '', c2: '', markColor: '', textBehind: false,
   subScale: 1, stroke: 10, glow: 40, flip: false,
   bg: 'clean', bgBlur: 6, bgBright: 90, bgImg: null, clean: null,
   pos: { youtube: freshPos(), short: freshPos() },
@@ -560,12 +560,15 @@ function render(ctx, W, H, opts = {}) {
   if (M.mark !== 'none') {
     // flèche : à gauche du sujet (au-dessus en 9:16) ; cercle : sur le haut du sujet (visage, détail)
     const circ = M.mark === 'cercle';
-    const mx = sub ? (circ ? sub.cx - (fmt === 'short' ? 0 : sub.w * 0.08) : fmt === 'short' ? sub.cx : sub.cx - sub.w * 0.5) : W * 0.5;
+    const pm = M.pos[fmt].mark;
+    let mx = sub ? (circ ? sub.cx - (fmt === 'short' ? 0 : sub.w * 0.08) : fmt === 'short' ? sub.cx : sub.cx - sub.w * 0.5) : W * 0.5;
     let my = sub ? (circ ? sub.cy - sub.h * 0.22 : fmt === 'short' ? sub.cy - sub.h * 0.5 : sub.cy - sub.h * 0.08) : H * 0.5;
     // flèche en 16:9 : jamais sur le texte, elle passe sous le bloc de titre
     const tbx = ctx.__hit.l2 || ctx.__hit.l1;
     if (!circ && fmt !== 'short' && tbx && mx < tbx.x + tbx.w + 40 * U) my = Math.max(my, tbx.y + tbx.h + 70 * U);
-    const col = M.c2 && !t.panels ? M.c2 : '#ff2a2a';
+    // déplacée à la main : ne suit plus le sujet ni le texte
+    if (pm.ax != null) { mx = pm.ax * W; my = pm.ay * H; } else M.markAnchor = { x: mx / W, y: my / H };
+    const col = M.markColor || (M.c2 && !t.panels ? M.c2 : '#ff2a2a');
     placed(ctx, 'mark', mx, my, W, H, M.mark === 'fleche' && fmt === 'short' ? Math.PI / 2 : 0,
       sprite(['mark', M.mark, U.toFixed(3), col].join('|'), U, g => (M.mark === 'cercle' ? focusCircle(g, U, col) : arrow3d(g, U, col))));
   } else ctx.__hit.mark = null;
@@ -659,7 +662,10 @@ function syncSel() {
   box.hidden = !el;
   if (!el) return;
   const p = M.pos[M.format][el];
-  $('#mSelName').textContent = EL_NAME[el];
+  $('#mSelName').textContent = el === 'mark' ? (M.mark === 'cercle' ? 'Cercle' : 'Flèche') : EL_NAME[el];
+  const rr = el === 'mark' ? 180 : 45; $('#mSelRot').min = -rr; $('#mSelRot').max = rr;
+  $('#mSelMark').hidden = el !== 'mark';
+  if (el === 'mark') $('#mSelColor').value = M.markColor || (/^#/.test(M.c2) ? M.c2 : '#ff2a2a');
   $('#mSelSize').value = Math.round(p.k * 100);
   $('#mSelRot').value = Math.round(p.rot);
   $('#mSelRotV').textContent = Math.round(p.rot) + '°';
@@ -669,6 +675,9 @@ $('#mSelRot').oninput = e => { if (!M.sel) return; M.pos[M.format][M.sel].rot = 
 $('#mSelReset').onclick = () => { if (!M.sel) return; M.pos[M.format][M.sel] = { dx: 0, dy: 0, k: 1, rot: 0 }; draw(); };
 $('#mResetAll').onclick = () => { M.pos[M.format] = freshPos(); draw(); };
 $('#mSelNone').onclick = () => select(null);
+$('#mSelFlip').onclick = () => { const p = M.pos[M.format].mark; p.rot = p.rot > 0 ? p.rot - 180 : p.rot + 180; draw(); };
+$('#mSelColor').oninput = e => { M.markColor = e.target.value; draw(); };
+$('#mMarkEdit').onclick = () => { if (M.mark === 'none') { M.mark = 'fleche'; $('#mMark').value = 'fleche'; } select('mark'); };
 
 let drag = null;
 function toCanvas(e) { const r = canvas.getBoundingClientRect(); return [(e.clientX - r.left) * canvas.width / r.width, (e.clientY - r.top) * canvas.height / r.height]; }
@@ -681,7 +690,7 @@ function within(b, x, y) {
   return a >= -0.02 && a <= 1.02 && c >= -0.04 && c <= 1.04;
 }
 function targetAt(x, y) {
-  const order = M.textBehind ? ['badge', 'sub', 'l2', 'l1'] : ['badge', 'l2', 'l1', 'sub'];
+  const order = M.textBehind ? ['badge', 'mark', 'sub', 'l2', 'l1'] : ['badge', 'mark', 'l2', 'l1', 'sub'];
   return order.find(el => within(M.hit[el], x, y)) || null;
 }
 canvas.addEventListener('pointerdown', e => {
@@ -689,6 +698,7 @@ canvas.addEventListener('pointerdown', e => {
   M.sel = tg;
   if (!tg) { draw(); return; }
   const p = M.pos[M.format][tg];
+  if (tg === 'mark' && p.ax == null && M.markAnchor) { p.ax = M.markAnchor.x; p.ay = M.markAnchor.y; }
   drag = { tg, x, y, dx: p.dx, dy: p.dy };
   canvas.setPointerCapture(e.pointerId); canvas.classList.add('dragging');
   draw();
@@ -858,7 +868,7 @@ function applyComboQuiet(c) {
 }
 
 // ===================================================================== état complet : annuler / rétablir (Ctrl+Z, Ctrl+Y), variations
-const STYLE_KEYS = ['tpl', 'l1', 'l2', 'badge', 'font', 'textScale', 'c1', 'c2', 'textBehind', 'subScale', 'stroke', 'glow', 'flip', 'bg', 'bgBlur', 'bgBright', 'contrast', 'bokeh', 'rim', 'mark', 'title', 'format'];
+const STYLE_KEYS = ['tpl', 'l1', 'l2', 'badge', 'font', 'textScale', 'c1', 'c2', 'textBehind', 'subScale', 'stroke', 'glow', 'flip', 'bg', 'bgBlur', 'bgBright', 'contrast', 'bokeh', 'rim', 'mark', 'markColor', 'title', 'format'];
 function snapshot() { const o = {}; STYLE_KEYS.forEach(k => (o[k] = M[k])); o.pos = JSON.parse(JSON.stringify(M.pos)); o.custom = TPL.custom ? { ...TPL.custom } : null; return o; }
 function restore(o) { STYLE_KEYS.forEach(k => (M[k] = o[k])); M.pos = JSON.parse(JSON.stringify(o.pos)); if (o.custom) TPL.custom = o.custom; }
 const undo = [], redo = [];

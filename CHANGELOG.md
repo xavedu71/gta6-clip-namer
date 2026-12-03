@@ -1,5 +1,8 @@
 # Nouveautés
 
+## 4.3.7
+- MiniaMaker : la flèche (ou le cercle) se sélectionne seule — clic dessus ou « ✥ Modifier » — et se déplace librement (elle ne suit plus le sujet), taille, rotation à 360°, « ⇄ Retourner » et couleur à part. « Recentrer » la remet en place automatique.
+
 ## 4.3.6
 - Aperçus noirs corrigés (« Ajuster en grand » carte / véhicule, Montage auto) : à l'arrêt, l'image exacte du clip est extraite par FFmpeg, même quand Windows n'arrive pas à afficher la vidéo (clips HEVC / HDR de la PS5).
 - Fenêtres qui tremblaient : corrigé.

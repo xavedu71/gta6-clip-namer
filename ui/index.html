@@ -328,6 +328,7 @@
                 <label>Taille</label><input type="range" id="mSelSize" min="20" max="400" value="100">
                 <label>Rotation <span class="muted small" id="mSelRotV">0°</span></label><input type="range" id="mSelRot" min="-45" max="45" value="0">
               </div>
+              <div class="row" id="mSelMark" hidden><label class="small">Couleur <input type="color" id="mSelColor" value="#ff2a2a"></label><button class="pill glass-pill xs" id="mSelFlip">⇄ Retourner</button></div>
               <span class="muted small">Glisse-le sur l'aperçu · flèches du clavier pour l'ajuster</span>
             </div>
             <h3 class="gta-title mini-h">Style</h3>
@@ -344,7 +345,7 @@
               <label>Police</label><select id="mFont" class="glass-select"></select>
               <label>Taille du texte</label><input type="range" id="mTextSize" min="60" max="150" value="100">
               <label>Couleur du titre</label><div class="row"><input type="color" id="mC1"><button class="pill glass-pill xs pick" id="mPick1" title="Pipette : prendre une couleur à l'écran">💧</button><label class="muted small">Accent</label><input type="color" id="mC2"><button class="pill glass-pill xs pick" id="mPick2" title="Pipette">💧</button></div>
-              <label>Élément d'attention</label><select id="mMark" class="glass-select"><option value="none">Aucun</option><option value="fleche">Flèche 3D</option><option value="cercle">Cercle de focus</option></select>
+              <label>Élément d'attention</label><div class="row"><select id="mMark" class="glass-select"><option value="none">Aucun</option><option value="fleche">Flèche 3D</option><option value="cercle">Cercle de focus</option></select><button class="pill glass-pill xs" id="mMarkEdit">✥ Modifier</button></div>
             </div>
             <div class="mini-font-note glass-inset" id="mFontNote" hidden>
               <span><b>Vraie typo GTA :</b> installe la police <i>Pricedown</i> (gratuite pour un usage personnel) sur ton PC, puis relance l'app : elle sera utilisée automatiquement.</span>
