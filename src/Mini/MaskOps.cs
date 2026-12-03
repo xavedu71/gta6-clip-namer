@@ -189,4 +189,141 @@ public static class MaskOps
         }
         return t;
     }
+
+    /// <summary>Prépare l'entrée du modèle U²-Net « personnes » : 320×320, valeurs / max puis moyenne / écart-type ImageNet.</summary>
+    public static float[] U2NetInput(byte[] bgra, int size = 320)
+    {
+        int n = size * size;
+        float max = 1;
+        for (int i = 0; i < n; i++) max = Math.Max(max, Math.Max(bgra[i * 4], Math.Max(bgra[i * 4 + 1], bgra[i * 4 + 2])));
+        var t = new float[3 * n];
+        for (int i = 0; i < n; i++)
+        {
+            t[i] = (bgra[i * 4 + 2] / max - 0.485f) / 0.229f;
+            t[n + i] = (bgra[i * 4 + 1] / max - 0.456f) / 0.224f;
+            t[2 * n + i] = (bgra[i * 4] / max - 0.406f) / 0.225f;
+        }
+        return t;
+    }
+
+    /// <summary>Niveaux de gris 0..1 (guide du filtre guidé).</summary>
+    public static float[] Gray(byte[] bgra)
+    {
+        var g = new float[bgra.Length / 4];
+        for (int i = 0; i < g.Length; i++) g[i] = (bgra[i * 4] + bgra[i * 4 + 1] + bgra[i * 4 + 2]) / 765f;
+        return g;
+    }
+
+    /// <summary>Moyenne sur un carré de côté 2r+1 (images intégrales, bords gérés).</summary>
+    public static float[] BoxMean(float[] a, int w, int h, int r)
+    {
+        var sat = new double[(w + 1) * (h + 1)];
+        for (int y = 0; y < h; y++)
+        {
+            double row = 0;
+            for (int x = 0; x < w; x++) { row += a[y * w + x]; sat[(y + 1) * (w + 1) + x + 1] = sat[y * (w + 1) + x + 1] + row; }
+        }
+        var o = new float[w * h];
+        for (int y = 0; y < h; y++)
+        {
+            int y0 = Math.Max(0, y - r), y1 = Math.Min(h, y + r + 1);
+            for (int x = 0; x < w; x++)
+            {
+                int x0 = Math.Max(0, x - r), x1 = Math.Min(w, x + r + 1);
+                double sum = sat[y1 * (w + 1) + x1] - sat[y0 * (w + 1) + x1] - sat[y1 * (w + 1) + x0] + sat[y0 * (w + 1) + x0];
+                o[y * w + x] = (float)(sum / ((y1 - y0) * (x1 - x0)));
+            }
+        }
+        return o;
+    }
+
+    /// <summary>
+    /// Filtre guidé (He et al.) : le bord du masque se cale sur les vrais contours de l'image (cheveux, carrosserie)
+    /// au lieu de rester flou comme le masque agrandi depuis 1024 px.
+    /// </summary>
+    public static float[] GuidedFilter(float[] I, float[] p, int w, int h, int r, float eps)
+    {
+        int n = w * h;
+        var ip = new float[n]; var ii = new float[n];
+        for (int k = 0; k < n; k++) { ip[k] = I[k] * p[k]; ii[k] = I[k] * I[k]; }
+        var mI = BoxMean(I, w, h, r); var mp = BoxMean(p, w, h, r); var mIp = BoxMean(ip, w, h, r); var mII = BoxMean(ii, w, h, r);
+        var a = ip; var b = ii;   // réutilisés
+        for (int k = 0; k < n; k++)
+        {
+            float cov = mIp[k] - mI[k] * mp[k], v = mII[k] - mI[k] * mI[k];
+            a[k] = cov / (v + eps); b[k] = mp[k] - a[k] * mI[k];
+        }
+        var ma = BoxMean(a, w, h, r); var mb = BoxMean(b, w, h, r);
+        var q = new float[n];
+        for (int k = 0; k < n; k++) q[k] = Math.Clamp(ma[k] * I[k] + mb[k], 0, 1);
+        return q;
+    }
+
+    /// <summary>Étiquette les zones connexes (4 voisins) où <paramref name="on"/> vaut <paramref name="value"/> ; renvoie le nombre de zones.</summary>
+    static int Label(bool[] on, bool value, int w, int h, int[] label, List<int> sizes)
+    {
+        Array.Fill(label, 0); sizes.Clear(); sizes.Add(0);
+        var stack = new Stack<int>();
+        int n = 0;
+        for (int s = 0; s < on.Length; s++)
+        {
+            if (on[s] != value || label[s] != 0) continue;
+            n++; int size = 0; label[s] = n; stack.Push(s);
+            while (stack.Count > 0)
+            {
+                int k = stack.Pop(); size++;
+                int x = k % w, y = k / w;
+                if (x > 0 && on[k - 1] == value && label[k - 1] == 0) { label[k - 1] = n; stack.Push(k - 1); }
+                if (x < w - 1 && on[k + 1] == value && label[k + 1] == 0) { label[k + 1] = n; stack.Push(k + 1); }
+                if (y > 0 && on[k - w] == value && label[k - w] == 0) { label[k - w] = n; stack.Push(k - w); }
+                if (y < h - 1 && on[k + w] == value && label[k + w] == 0) { label[k + w] = n; stack.Push(k + w); }
+            }
+            sizes.Add(size);
+        }
+        return n;
+    }
+
+    /// <summary>
+    /// Silhouette pleine : le modèle général (fin mais « troué » sur les zones sombres comme les cheveux) est fusionné
+    /// avec le modèle « personnes » quand un personnage est vu ; petits morceaux supprimés, trous intérieurs bouchés.
+    /// <paramref name="mode"/> : "auto", "person" ou "object". Renvoie 0 / 1 par pixel.
+    /// </summary>
+    public static float[] Solidify(float[] mi, float[]? mh, int w, int h, string mode, out bool person)
+    {
+        int n = w * h;
+        person = false;
+        if (mh != null && mode != "object")
+        {
+            int hBig = 0, iBig = 0, both = 0, any = 0;
+            for (int k = 0; k < n; k++)
+            {
+                bool a = mh[k] > 0.5f, b = mi[k] > 0.5f;
+                if (a) hBig++; if (b) iBig++; if (a && b) both++; if (a || b) any++;
+            }
+            person = mode == "person" ? hBig > n * 0.005 : hBig > n * 0.03 && both > any * 0.25;
+        }
+        var core = new bool[n];
+        for (int k = 0; k < n; k++) core[k] = mi[k] > 0.5f || (person && mh![k] > 0.5f && mi[k] > 0.05f);
+        var label = new int[n]; var sizes = new List<int>();
+        // morceaux isolés
+        int count = Label(core, true, w, h, label, sizes);
+        if (count > 0)
+        {
+            int big = sizes.Max();
+            for (int k = 0; k < n; k++) if (core[k] && sizes[label[k]] < big * 0.02) core[k] = false;
+        }
+        // trous intérieurs : bouchés s'ils sont petits ou si le modèle y voyait encore un peu le sujet
+        int area = core.Count(c => c);
+        count = Label(core, false, w, h, label, sizes);
+        var border = new HashSet<int>();
+        for (int x = 0; x < w; x++) { border.Add(label[x]); border.Add(label[(h - 1) * w + x]); }
+        for (int y = 0; y < h; y++) { border.Add(label[y * w]); border.Add(label[y * w + w - 1]); }
+        var sum = new double[count + 1];
+        for (int k = 0; k < n; k++) if (!core[k]) sum[label[k]] += Math.Max(mi[k], person ? mh![k] : 0);
+        var fill = new bool[count + 1];
+        for (int i = 1; i <= count; i++) fill[i] = !border.Contains(i) && (sizes[i] < area * 0.004 || sum[i] / sizes[i] > 0.3);
+        var o = new float[n];
+        for (int k = 0; k < n; k++) o[k] = core[k] || fill[label[k]] ? 1f : 0f;
+        return o;
+    }
 }

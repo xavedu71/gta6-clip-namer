@@ -248,6 +248,32 @@ Check(KeyStore.FormatWarning(AiProvider.Gemini, "AIza Sy12")?.Contains("espaces"
     }
 }
 
+// ============================================================ détourage : fusion des 2 modèles + filtre guidé (comparé au prototype Python)
+{
+    var sq = new float[64 * 64]; for (int y = 0; y < 64; y++) for (int x = 0; x < 64; x++) sq[y * 64 + x] = x >= 16 && x < 48 && y >= 16 && y < 48 ? (x >= 28 && x < 34 && y >= 28 && y < 34 ? 0.4f : x >= 20 && x < 26 && y >= 20 && y < 26 ? 0 : 1) : 0;
+    var so = MaskOps.Solidify(sq, null, 64, 64, "object", out _);
+    Check(so[31 * 64 + 31] == 1 && so[22 * 64 + 22] == 0 && so[5 * 64 + 5] == 0, "silhouette pleine : zone « à moitié vue » bouchée, vrai trou et fond gardés vides");
+    var gI = new float[64 * 64]; for (int q9 = 0; q9 < gI.Length; q9++) gI[q9] = q9 % 64 < 32 ? 0.1f : 0.9f;
+    var soft = new float[64 * 64]; for (int q9 = 0; q9 < soft.Length; q9++) soft[q9] = Math.Clamp((q9 % 64 - 26) / 12f, 0, 1);
+    var gq = MaskOps.GuidedFilter(gI, soft, 64, 64, 3, 1e-3f);
+    Check(gq[10 * 64 + 29] < 0.25f && gq[10 * 64 + 35] > 0.75f, $"filtre guidé : le bord flou se cale sur le vrai contour ({gq[10 * 64 + 29]:0.00} / {gq[10 * 64 + 35]:0.00})");
+    if (File.Exists("/tmp/bg/lucia-mi.f32"))
+    {
+        int W = 1663, H = 834;
+        float[] F(string f) { var by = File.ReadAllBytes(f); var o = new float[by.Length / 4]; Buffer.BlockCopy(by, 0, o, 0, by.Length); return o; }
+        var mi = F("/tmp/bg/lucia-mi.f32"); var mh = F("/tmp/bg/lucia-mh.f32"); var bgra = File.ReadAllBytes("/tmp/bg/lucia.bgra"); var refA = File.ReadAllBytes("/tmp/bg/lucia-ref.a8");
+        var swL = System.Diagnostics.Stopwatch.StartNew();
+        var core = MaskOps.Solidify(mi, mh, W, H, "auto", out bool person);
+        var al = MaskOps.ToAlpha(MaskOps.GuidedFilter(MaskOps.Gray(bgra), core, W, H, Math.Max(2, Math.Min(W, H) / 300), 2e-3f), 0.25f, 0.75f);
+        long inter = 0, uni = 0; for (int q9 = 0; q9 < al.Length; q9++) { bool p1 = al[q9] > 128, p2 = refA[q9] > 128; if (p1 && p2) inter++; if (p1 || p2) uni++; }
+        double iou = (double)inter / Math.Max(1, uni);
+        long semi = al.LongCount(v => v > 12 && v < 243);
+        Check(person && iou > 0.98, $"vraie photo (Lucia) : personnage vu = {person}, accord avec le prototype {iou:P2}, {semi * 100.0 / al.Length:0.0} % de pixels semi-transparents, {swL.ElapsedMilliseconds} ms");
+        for (int q9 = 0; q9 < al.Length; q9++) bgra[q9 * 4 + 3] = al[q9];
+        File.WriteAllBytes("/tmp/bg/lucia-cs.bgra", bgra);
+    }
+}
+
 // ============================================================ fil conducteur : réponse de l'IA → texte
 Check(AutoAi.StoryText("easter egg / secret", "fragment de météorite sur le toit du phare") == "[easter egg / secret] fragment de météorite sur le toit du phare", "fil conducteur : type + phrase");
 {

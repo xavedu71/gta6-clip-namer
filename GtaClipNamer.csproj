@@ -11,7 +11,7 @@
     <Product>Leonida Studio</Product>
     <AssemblyTitle>Leonida Studio</AssemblyTitle>
     <Company>FroZn</Company>
-    <Version>4.2.0</Version>
+    <Version>4.2.1</Version>
     <ApplicationIcon>assets\app.ico</ApplicationIcon>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <SelfContained>true</SelfContained>

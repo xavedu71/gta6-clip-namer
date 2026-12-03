@@ -922,7 +922,9 @@ const intro = (() => {
 (() => {
   const root = document.documentElement;
   let tx = 0, ty = 0, raf = 0;
+  const layer = $('#modalLayer');
   window.addEventListener('mousemove', e => {
+    if (!layer.hidden) return;
     tx = (e.clientX / window.innerWidth - 0.5) * -1;
     ty = (e.clientY / window.innerHeight - 0.5) * -0.7;
     if (!raf) raf = requestAnimationFrame(() => { raf = 0; root.style.setProperty('--mx', tx.toFixed(3)); root.style.setProperty('--my', ty.toFixed(3)); });

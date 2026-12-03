@@ -39,7 +39,7 @@ public sealed partial class WebBridge
         On("mini.status", _ => new { model = BackgroundRemover.ModelInstalled, dir = ThumbsRoot });
         OnAsync("mini.install", async _ =>
         {
-            Progress("engine", 0, "Téléchargement du modèle de détourage (≈ 170 Mo, une seule fois)…", true);
+            Progress("engine", 0, $"Téléchargement des modèles de détourage (≈ {BackgroundRemover.MissingMb} Mo, une seule fois)…", true);
             await BackgroundRemover.DownloadModelAsync(new Progress<double>(p => Progress("engine", p, $"Téléchargement du modèle de détourage… {p:P0}")), CancellationToken.None);
             Progress("engine", 1, "Modèle de détourage prêt.", true);
             return new { model = true };
@@ -54,17 +54,18 @@ public sealed partial class WebBridge
         OnAsync("mini.cut", async a =>
         {
             if (!BackgroundRemover.ModelInstalled)
-                throw new BridgeException("NEED_MODEL", "Le détourage se fait sur ton PC (rien n'est envoyé sur Internet) avec un modèle d'IA d'environ 170 Mo, téléchargé une seule fois.");
+                throw new BridgeException("NEED_MODEL", $"Le détourage se fait sur ton PC (rien n'est envoyé sur Internet) avec des modèles d'IA à télécharger une seule fois (≈ {BackgroundRemover.MissingMb} Mo).");
             var path = await ReadableImageAsync(Str(a, "path"));
             _remover ??= new BackgroundRemover();
             Progress("mini", 0, "Détourage en cours…", true);
             try
             {
-                var r = await _remover.CutAsync(path, MiniCache, CancellationToken.None);
+                var mode = Str(a, "mode", "auto");
+                var r = await _remover.CutAsync(path, MiniCache, CancellationToken.None, mode is "person" or "object" ? mode : "auto");
                 return new
                 {
                     cutPath = r.CutPath, cutUrl = WorkUrl(r.CutPath), x = r.X, y = r.Y, w = r.Width, h = r.Height,
-                    sw = r.SourceWidth, sh = r.SourceHeight, seconds = Math.Round(r.Seconds, 1), srcUrl = WorkUrl(path), srcPath = path,
+                    sw = r.SourceWidth, sh = r.SourceHeight, seconds = Math.Round(r.Seconds, 1), person = _remover.LastWasPerson, srcUrl = WorkUrl(path), srcPath = path,
                 };
             }
             catch (Exception ex) when (ex is not BridgeException)

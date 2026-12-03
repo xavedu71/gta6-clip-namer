@@ -1,5 +1,13 @@
 # Nouveautés
 
+## 4.2.1 — Détourage précis, éléments libres, fonds
+- **Détourage bien plus précis** : deux modèles d'IA travaillent ensemble (le modèle général pour les contours fins + un modèle spécialisé « personnes » qui voit les cheveux et les vêtements en entier). Plus de cheveux ou de haut à moitié transparents ; sujet petit dans l'image = 2e passage zoomé sur lui ; bords calés sur les vrais contours de la photo (filtre guidé) au lieu d'un bord flou. Choix « Type de sujet » : automatique, personnage, véhicule / objet. (≈ 176 Mo de plus à télécharger une fois.)
+- **Halo et contour corrigés** : ils ne passent plus à travers le sujet (fini les cheveux « blanchis ») ; pas de trait le long d'un sujet coupé par le bord de la photo (buste), posé directement en bas de la miniature.
+- **Plus net** : un sujet agrandi reçoit du piqué ; avertissement si l'image source est trop petite.
+- **Chaque élément se déplace librement** : sujet, ligne 1, ligne 2 et badge séparément. Clic pour choisir, glisser, molette = taille, Maj + molette = rotation, flèches du clavier, double-clic = recentrer ; réglages Taille / Rotation dans le panneau. Option **texte derrière le sujet**.
+- **Fonds** : photo **sans le sujet** (il est effacé et le trou rempli, plus de « fantôme » flou), photo d'origine, **une autre image** (garder le décor d'une image et mettre le sujet d'une autre), ou décor du style seul ; réglages flou et luminosité.
+- La fenêtre de retouche ne tremble plus (fond figé pendant qu'elle est ouverte).
+
 ## 4.2.0 — Mini-Maker, mises à jour dans l'appli, clés « AQ. »
 - **Nouvel onglet 🖼 Miniatures (Mini-Maker)** : glisse une image de GTA 6 (personnage, véhicule…) et le sujet est **détouré tout seul sur ton PC** (modèle d'IA ISNet, rien n'est envoyé sur Internet ; ≈ 170 Mo téléchargés une seule fois). Bords affinés, petits morceaux parasites supprimés, liseré de l'ancien fond nettoyé.
 - **Retouche du détourage** : gomme et pinceau « restaurer » (taille, douceur), image d'origine en transparence, annuler.
