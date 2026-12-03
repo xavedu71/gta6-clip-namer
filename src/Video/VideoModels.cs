@@ -73,7 +73,8 @@ public sealed class VideoSettings
     public string VoiceIdEn { get; set; } = Voices.DefaultEn;
 
     // IA qui regarde les images pour écrire la voix off (clés rangées chiffrées à part, voir KeyStore)
-    public AiProvider AiProvider { get; set; } = AiProvider.None;
+    /// <summary>Par défaut : l'IA intégrée (relais gratuit, sans clé).</summary>
+    public AiProvider AiProvider { get; set; } = AiProvider.Cloud;
     public string GeminiModel { get; set; } = "";
     public string ClaudeModel { get; set; } = "";
     public string OpenRouterModel { get; set; } = "";

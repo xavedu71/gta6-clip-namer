@@ -13,6 +13,7 @@
     <Compile Include="../../src/Video/Voices.cs" />
     <Compile Include="../../src/Ai/AiClient.cs" />
     <Compile Include="../../src/Ai/CloudAi.cs" />
+    <Compile Include="../../src/Ai/AiSelfCheck.cs" />
     <Compile Include="../../src/Ai/Narrator.cs" />
     <Compile Include="../../src/Auto/Rush.cs" />
     <Compile Include="../../src/Auto/RushAnalyzer.cs" />

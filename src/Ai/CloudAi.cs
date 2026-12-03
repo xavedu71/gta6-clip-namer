@@ -15,6 +15,8 @@ public static class RelayConfig
     public static string Override { get; set; } = "";
     static string? _url;
     static DateTime _at;
+    /// <summary>Vrai quand on sait que le relais n'est pas encore en ligne (adresse vide) : l'IA intégrée est alors sautée.</summary>
+    public static bool KnownEmpty => Override.Length == 0 && _url is { Length: 0 };
 
     public static async Task<string> UrlAsync(CancellationToken ct, bool refresh = false)
     {
@@ -80,6 +82,34 @@ public sealed class CloudAi : IVisionAi
 }
 
 /// <summary>Clé personnelle OpenRouter (mode avancé) : modèles gratuits « :free » qui voient les images, découverts tout seuls.</summary>
+/// <summary>Plusieurs IA à la suite : la suivante prend le relais si la précédente est saturée, refuse la requête ou est injoignable.</summary>
+public sealed class CascadeAi : IVisionAi
+{
+    readonly List<IVisionAi> _ais;
+    public CascadeAi(List<IVisionAi> ais) => _ais = ais;
+    public IReadOnlyList<IVisionAi> Ais => _ais;
+    public string Name => string.Join(" → ", _ais.Select(a => a.Name));
+    public int MaxRetries { get => _ais[0].MaxRetries; set { foreach (var a in _ais) a.MaxRetries = value; } }
+    /// <summary>L'IA qui a répondu en dernier.</summary>
+    public IVisionAi? Last { get; private set; }
+
+    public async Task<string> AskAsync(string system, string prompt, IReadOnlyList<byte[]> jpegs, bool json, CancellationToken ct)
+    {
+        AiException? last = null;
+        for (int i = 0; i < _ais.Count; i++)
+        {
+            try { var r = await _ais[i].AskAsync(system, prompt, jpegs, json, ct); Last = _ais[i]; return r; }
+            catch (AiException ex) when (i < _ais.Count - 1)
+            {
+                last = ex;
+                AiFactory.Report($"{_ais[i].Name} indisponible ({ex.Message.Split('\n')[0]}) : bascule sur {_ais[i + 1].Name}…");
+            }
+            catch (HttpRequestException ex) when (i < _ais.Count - 1) { last = new AiException(ex.Message); }
+        }
+        throw last ?? new AiException("Aucune IA disponible.");
+    }
+}
+
 public sealed class OpenRouterAi : IVisionAi
 {
     readonly string _key;
@@ -92,10 +122,15 @@ public sealed class OpenRouterAi : IVisionAi
     public OpenRouterAi(string key, VideoSettings s) { _key = key; _s = s; }
 
     /// <summary>Modèles à essayer : celui retenu au dernier test, puis les gratuits qui voient les images (plus grand contexte d'abord).</summary>
+    /// <summary>Modèles gratuits essayés en premier (s'ils existent encore), puis les autres « :free » qui voient les images, et le routeur gratuit.</summary>
+    public static readonly string[] Preferred = { "qwen/qwen2.5-vl-72b-instruct:free", "meta-llama/llama-4-scout:free" };
+    public const string Router = "openrouter/free";
+
     public async Task<List<string>> ModelsAsync(bool vision, CancellationToken ct)
     {
         if (_models != null) return _models;
         var list = new List<string>();
+        bool listed = false;
         try
         {
             var txt = await AiFactory.Http.GetStringAsync("https://openrouter.ai/api/v1/models", ct);
@@ -104,10 +139,13 @@ public sealed class OpenRouterAi : IVisionAi
                                    && (!vision || (m["architecture"]?["input_modalities"]?.AsArray().Any(x => x?.ToString() == "image") ?? false)))
                        .OrderByDescending(m => m!["context_length"]?.GetValue<double>() ?? 0)
                        .Select(m => m!["id"]!.ToString()).ToList();
+            listed = data.Count > 0;
         }
         catch (Exception ex) when (ex is HttpRequestException or System.Text.Json.JsonException) { }
+        // modèles préférés en tête (s'ils sont encore proposés ; liste inconnue = on les essaie quand même)
+        foreach (var p in Preferred.Reverse()) if (!listed || list.Contains(p)) { list.Remove(p); list.Insert(0, p); }
         if (!string.IsNullOrWhiteSpace(_s.OpenRouterModel)) { list.Remove(_s.OpenRouterModel); list.Insert(0, _s.OpenRouterModel); }
-        if (list.Count == 0) list.Add("openrouter/free");
+        list.Remove(Router); list.Add(Router);   // le routeur gratuit en dernier recours
         return _models = list;
     }
 
@@ -116,7 +154,7 @@ public sealed class OpenRouterAi : IVisionAi
         var content = new JsonArray { new JsonObject { ["type"] = "text", ["text"] = prompt } };
         foreach (var j in jpegs) content.Add(new JsonObject { ["type"] = "image_url", ["image_url"] = new JsonObject { ["url"] = "data:image/jpeg;base64," + Convert.ToBase64String(j) } });
         AiException? last = null;
-        foreach (var model in (await ModelsAsync(jpegs.Count > 0, ct)).Take(5))
+        foreach (var model in (await ModelsAsync(jpegs.Count > 0, ct)).Take(6))
         {
             var p = new JsonObject
             {
@@ -132,6 +170,7 @@ public sealed class OpenRouterAi : IVisionAi
                 {
                     var r = new HttpRequestMessage(HttpMethod.Post, "https://openrouter.ai/api/v1/chat/completions") { Content = new StringContent(payload, Encoding.UTF8, "application/json") };
                     r.Headers.Add("Authorization", "Bearer " + _key);
+                    r.Headers.Add("HTTP-Referer", "https://github.com/xavedu71/gta6-clip-namer");
                     r.Headers.Add("X-Title", "Leonida Studio");
                     return r;
                 }, Name, ct, MaxRetries);
@@ -142,7 +181,7 @@ public sealed class OpenRouterAi : IVisionAi
             }
             catch (AiOverloadedException ex) { last = ex; AiFactory.Report($"{Name} : {model} saturé, modèle suivant…"); }
             catch (AiModelUnavailableException ex) { last = ex; }
-            catch (AiException ex) when (ex.Status == 0 || ex.Status == 400) { last = ex; }
+            catch (AiException ex) when (ex.Status is 0 or 400 or 402 or 404) { last = ex; AiFactory.Report($"{Name} : {model} refuse cette requête (image ?), modèle suivant…"); }
         }
         throw last ?? new AiException($"{Name} : aucun modèle gratuit disponible.");
     }

@@ -194,7 +194,7 @@ public sealed partial class WebBridge
                 var ans = await ai.AskAsync("Tu réponds très brièvement.", "Réponds juste : OK", Array.Empty<byte[]>(), false, cts.Token);
                 Settings.AiProvider = AiProvider.Cloud;
                 _proj.Save();
-                return new { ok = true, text = $"IA opérationnelle & à jour — {ai.LastModel} a répondu en {sw.Elapsed.TotalSeconds:0.0} s." };
+                return new { ok = true, text = $"Connecté : {Pretty(ai.LastModel)} — réponse en {sw.Elapsed.TotalSeconds:0.0} s" };
             }
             catch (OperationCanceledException) { throw new BridgeException("AI", "Le relais n'a pas répondu en 45 s (connexion bloquée ?)."); }
             catch (AiException ex) { throw new BridgeException("AI", ex.Message); }
@@ -206,6 +206,21 @@ public sealed partial class WebBridge
     /// montre chaque étape, et n'enregistre la clé et le choix d'IA que si le test réussit.
     /// </summary>
     /// <summary>Voyant de l'IA intégrée : relais trouvé et prêt, message éventuel du relais.</summary>
+    /// <summary>« openrouter · qwen/qwen2.5-vl-72b-instruct:free » → « OpenRouter Vision Free (qwen2.5-vl-72b-instruct) ».</summary>
+    static string Pretty(string providerModel)
+    {
+        var parts = providerModel.Split('·', StringSplitOptions.TrimEntries);
+        var prov = parts.Length > 0 ? parts[0] : "";
+        var model = parts.Length > 1 ? parts[1] : "";
+        var shortName = model.Contains('/') ? model[(model.IndexOf('/') + 1)..] : model;
+        return prov switch
+        {
+            "openrouter" => $"OpenRouter {(model.Contains("vl") || model.Contains("vision") || model.Contains("scout") ? "Vision " : "")}Free ({shortName.Replace(":free", "")})",
+            "gemini" => $"Google Gemini ({model})",
+            _ => providerModel,
+        };
+    }
+
     public sealed record CloudState(bool Ok, bool Deployed, bool Active, string Text, string Message);
 
     async Task<CloudState> CloudStatusAsync()
@@ -265,7 +280,7 @@ public sealed partial class WebBridge
             var model = provider switch { AiProvider.Gemini => probe.GeminiModel, AiProvider.OpenRouter => probe.OpenRouterModel, _ => probe.ClaudeModel };
             return new
             {
-                ok = true, provider = provider.ToString(), hint = KeyStore.Hint(keyName),
+                ok = true, provider = provider.ToString(), model, hint = KeyStore.Hint(keyName),
                 text = $"{ai.Name} répond ({model}) en {sw.Elapsed.TotalSeconds:0.0} s : « {ans.Trim()} ». Clé enregistrée.",
             };
         }

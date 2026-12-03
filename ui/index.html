@@ -467,11 +467,11 @@
 
           <article class="card glass">
             <h3 class="gta-title">IA</h3>
-            <button class="pill primary ai-cloud-btn" id="sCloudAi">✨ Activer l'IA intégrée <small>(Gratuit — 1 clic)</small></button>
-            <div class="ai-cloud-state"><span class="ai-led" id="sCloudLed"></span><span id="sCloudText">Vérification de l'IA intégrée…</span></div>
+            <button class="pill primary ai-cloud-btn" id="sCloudAi">✨ Activer l'IA intégrée (Gratuit)</button>
+            <div class="ai-cloud-state"><span class="ai-led" id="sCloudLed"></span><span id="sCloudText">Vérification de l'IA intégrée…</span><button class="pill glass-pill xs" id="sTestTop">Tester l'IA</button></div>
             <div class="muted small" id="sCloudMsg" hidden></div>
             <details class="ai-advanced" id="sAiAdvanced">
-              <summary>Mode avancé — clé API personnelle (optionnel)</summary>
+              <summary>Mode avancé — Clé API OpenRouter (sk-or-...) ou Gemini personnelle</summary>
               <div class="form">
                 <label>IA qui regarde les images</label><select class="glass-select" data-k="aiProvider"><option value="None">Aucune</option><option value="Cloud">IA intégrée (gratuite, sans clé)</option><option value="Gemini">Google Gemini (ta clé)</option><option value="OpenRouter">OpenRouter (ta clé)</option><option value="Claude">Claude (ta clé, payante)</option></select>
                 <label>Clé Gemini</label><div class="path"><input type="password" id="sGemKey" placeholder="colle ta clé"><a class="pill glass-pill xs" href="https://aistudio.google.com/apikey" target="_blank">Obtenir</a></div>

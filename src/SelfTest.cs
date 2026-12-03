@@ -57,6 +57,13 @@ public static class SelfTest
         }
         catch (Exception ex) { fails++; L("ERREUR incrustations : " + ex); }
 
+        // chaîne IA gratuite (faux serveur, hors ligne) : format OpenRouter + bascule 503 / 429 → Gemini
+        foreach (var (ok, what) in Wait(AiSelfCheck.RunAsync(), 60))
+        {
+            if (!ok) fails++;
+            L((ok ? "IA OK : " : "ERREUR IA : ") + what);
+        }
+
         var ff = Ffmpeg.Find();
         if (ff == null) { L("ffmpeg absent : montage non testé"); return fails; }
         try { ApplicationConfiguration.Initialize(); } catch { }

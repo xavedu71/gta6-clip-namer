@@ -805,7 +805,8 @@ $('#sTestAi').onclick = async () => {
     if (S.settings) { S.settings.settings.aiProvider = r.provider; }
     const k = S.settings ? S.settings.keys : {};
     if (r.provider === 'Gemini') { k.gemini = true; k.geminiHint = r.hint; } else if (r.provider === 'OpenRouter') { k.openrouter = true; k.openrouterHint = r.hint; } else { k.claude = true; k.claudeHint = r.hint; }
-    showKeys(k); cloudState();
+    showKeys(k);
+    cloudLed({ ok: true, active: true, deployed: true, text: `Connecté : ${r.provider === 'OpenRouter' ? 'OpenRouter Free' : r.provider} (${r.model || 'modèle auto'}) — ta clé` });
     toast(`${r.provider} fonctionne, clé enregistrée.`, 'ok');
   } catch (e) {
     out.textContent = '✖ Échec';
@@ -822,6 +823,12 @@ function cloudLed(st) {
   $('#sCloudMsg').hidden = !st.message; $('#sCloudMsg').textContent = st.message || '';
 }
 async function cloudState() { try { cloudLed(await send('ai.cloud.status')); } catch {} }
+// « Tester l'IA » : l'IA intégrée si elle est choisie, sinon ta clé perso (mode avancé)
+$('#sTestTop').onclick = () => {
+  const prov = $('[data-k="aiProvider"]').value;
+  if (prov === 'Cloud' || prov === 'None') $('#sCloudAi').click();
+  else { $('#sAiAdvanced').open = true; $('#sTestAi').click(); }
+};
 $('#sCloudAi').onclick = async () => {
   const btn = $('#sCloudAi'); if (btn.classList.contains('disabled')) return;
   btn.classList.add('disabled'); $('#sCloudText').textContent = 'Connexion à l\'IA intégrée…'; $('#sCloudLed').className = 'ai-led busy';

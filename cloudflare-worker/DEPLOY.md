@@ -15,8 +15,8 @@ le relais utilise **tes** clés (gardées dans les secrets Cloudflare, jamais da
 cd cloudflare-worker
 npx wrangler login                     # ouvre le navigateur pour se connecter à Cloudflare
 npx wrangler deploy                    # met le relais en ligne et affiche son adresse
-npx wrangler secret put OPENROUTER_KEY # colle la clé OpenRouter
-npx wrangler secret put GEMINI_KEY     # colle la clé Gemini
+npx wrangler secret put OPENROUTER_KEYS # colle la clé OpenRouter (plusieurs : séparées par des virgules)
+npx wrangler secret put GEMINI_KEYS     # colle la clé Gemini (idem)
 ```
 `wrangler deploy` affiche une adresse du type `https://leonida-ai-relay.<ton-compte>.workers.dev`.
 
@@ -43,6 +43,7 @@ Dans Cloudflare → Workers → leonida-ai-relay → Paramètres → Variables :
 - Les offres gratuites d'OpenRouter et de Gemini ont leurs propres limites par compte : si beaucoup de monde utilise
   l'appli en même temps, le relais répond « saturé » et l'appli garde son repli sans IA. Une clé payante (même avec
   un petit crédit) supprime ces limites.
-- Une seule clé par service : utiliser plusieurs comptes pour contourner les limites gratuites est interdit par les
-  conditions d'OpenRouter et de Google.
+- Plusieurs clés : chacune sert de secours à la précédente (clé refusée, sans crédit, saturée). Pratique pour une clé
+  gratuite + une clé avec un peu de crédit. Attention : créer plusieurs comptes gratuits pour contourner les limites
+  est interdit par les conditions d'OpenRouter et de Google (risque de blocage des clés).
 - Test local du relais : `node cloudflare-worker/test.mjs`.

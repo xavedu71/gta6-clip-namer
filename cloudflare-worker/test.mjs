@@ -13,18 +13,18 @@ globalThis.fetch = async (url, init = {}) => {
   if (String(url).includes('gemini-2.5-flash:')) return J({ candidates: [{ content: { parts: [{ text: '```json\n{"ok":true}\n```' }] } }] });
   return J({}, 404);
 };
-const env = { OPENROUTER_KEY: 'k1', GEMINI_KEY: 'k2' };
+const env = { OPENROUTER_KEYS: 'k1, k1b', GEMINI_KEY: 'k2' };
 const ctx = { waitUntil() {} };
 const req = (path, body, headers = {}) => new Request('https://relay.test' + path, { method: body ? 'POST' : 'GET', body: body && JSON.stringify(body), headers: { 'Content-Type': 'application/json', ...headers } });
 let ok = 0, bad = 0;
 const check = (c, m) => { if (c) { ok++; console.log('OK  ', m); } else { bad++; console.log('FAIL', m); } };
 
 let r = await worker.fetch(req('/status'), env, ctx); let d = await r.json();
-check(d.ok && d.models.openrouter[0] === 'vendor/vision-a:free', 'status : modèles gratuits découverts ' + JSON.stringify(d.models));
+check(d.ok && d.providers.openrouter === 2 && d.models.openrouter.includes('vendor/vision-a:free') && d.models.openrouter.at(-1) === 'openrouter/free', 'status : modèles gratuits découverts ' + JSON.stringify(d.models));
 r = await worker.fetch(req('/v1/ask', { prompt: 'x' }), env, ctx);
 check(r.status === 403, 'sans X-App-Client : refusé');
 r = await worker.fetch(req('/v1/ask', { system: 's', prompt: 'Réponds OK', images: ['AAAA'], json: true }, { 'X-App-Client': 'LeonidaStudio' }), env, ctx); d = await r.json();
-check(r.status === 200 && d.provider === 'gemini' && d.model === 'gemini-2.5-flash' && d.text === '{"ok":true}', 'cascade OpenRouter 429 → Gemini lite 503 → Gemini flash : ' + JSON.stringify(d.tried));
+check(r.status === 200 && d.provider === 'gemini' && d.model === 'gemini-2.5-flash' && d.text === '{"ok":true}' && d.tried.some(t => t.startsWith('or#2')), 'cascade 2 clés OpenRouter 429 → Gemini lite 503 → Gemini flash : ' + JSON.stringify(d.tried));
 check(!calls.some(u => u.includes('text-b')), 'avec images : seulement les modèles qui voient');
 for (let i = 0; i < 25; i++) r = await worker.fetch(req('/v1/ask', { prompt: 'x' }, { 'X-App-Client': 'LeonidaStudio', 'CF-Connecting-IP': '9.9.9.9' }), env, ctx);
 check(r.status === 429, 'limite par minute et par IP');

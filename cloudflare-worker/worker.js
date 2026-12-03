@@ -3,8 +3,9 @@
  *
  * L'application envoie ici sa question (+ images JPEG) ; le relais choisit un modèle gratuit et répond.
  * Les clés ne sont JAMAIS dans l'application : uniquement dans les secrets Cloudflare
- *   OPENROUTER_KEY  (https://openrouter.ai/keys)       — modèles « :free »
- *   GEMINI_KEY      (https://aistudio.google.com/apikey) — Gemini Flash / Flash-Lite
+ *   OPENROUTER_KEYS (https://openrouter.ai/keys)        — une ou plusieurs clés séparées par des virgules
+ *   GEMINI_KEYS     (https://aistudio.google.com/apikey) — idem (OPENROUTER_KEY / GEMINI_KEY seules acceptées aussi)
+ * Plusieurs clés = secours : si une clé est refusée, sans crédit ou saturée, la suivante est utilisée.
  *
  * Cascade anti-saturation (503 / 429 / panne) : chaque modèle de la liste est essayé à son tour,
  * OpenRouter puis Gemini (ordre réglable avec la variable PROVIDER_ORDER).
@@ -23,7 +24,9 @@
  *   MIN_APP_VERSION    version minimale de l'appli acceptée (ex. « 4.3.0 »)
  */
 
-const VERSION = '1.0.0';
+const VERSION = '1.1.0';
+const keysOf = (env, name) => String(env[name + 'S'] || env[name] || '').split(',').map(s => s.trim()).filter(Boolean);
+const PREFERRED_OR = ['qwen/qwen2.5-vl-72b-instruct:free', 'meta-llama/llama-4-scout:free'];
 const APP_CLIENT = 'LeonidaStudio';
 const MAX_BODY = 9 * 1024 * 1024;
 
@@ -45,11 +48,11 @@ export default {
 async function status(env) {
   const or = await openRouterModels(env, true).catch(() => []);
   return {
-    ok: !!(env.OPENROUTER_KEY || env.GEMINI_KEY),
+    ok: keysOf(env, 'OPENROUTER_KEY').length + keysOf(env, 'GEMINI_KEY').length > 0,
     service: 'leonida-relay', version: VERSION,
-    providers: { openrouter: !!env.OPENROUTER_KEY, gemini: !!env.GEMINI_KEY },
+    providers: { openrouter: keysOf(env, 'OPENROUTER_KEY').length, gemini: keysOf(env, 'GEMINI_KEY').length },
     order: order(env),
-    models: { openrouter: env.OPENROUTER_KEY ? or.slice(0, 6) : [], gemini: env.GEMINI_KEY ? geminiModels(env) : [] },
+    models: { openrouter: keysOf(env, 'OPENROUTER_KEY').length ? or.slice(0, 6) : [], gemini: keysOf(env, 'GEMINI_KEY').length ? geminiModels(env) : [] },
     message: env.STATUS_MESSAGE || '',
     minApp: env.MIN_APP_VERSION || '',
   };
@@ -73,18 +76,18 @@ async function ask(request, env, ctx) {
 
   const tried = [];
   for (const prov of order(env)) {
-    if (prov === 'openrouter' && env.OPENROUTER_KEY) {
-      for (const model of (await openRouterModels(env, images.length > 0)).slice(0, 5)) {
-        const r = await tryOpenRouter(env, model, q);
-        tried.push(`${model}: ${r.ok ? 'ok' : r.status}`);
+    if (prov === 'openrouter') for (const [ki, key] of keysOf(env, 'OPENROUTER_KEY').entries()) {
+      for (const model of (await openRouterModels(env, images.length > 0)).slice(0, 6)) {
+        const r = await tryOpenRouter(key, model, q);
+        tried.push(`or#${ki + 1} ${model}: ${r.ok ? 'ok' : r.status}`);
         if (r.ok) return json({ text: r.text, provider: 'openrouter', model, tried });
-        if (r.status === 401 || r.status === 403) break;   // clé refusée : on passe au fournisseur suivant
+        if (r.status === 401 || r.status === 402 || r.status === 403) break;   // clé refusée / sans crédit : clé suivante
       }
     }
-    if (prov === 'gemini' && env.GEMINI_KEY) {
+    if (prov === 'gemini') for (const [ki, key] of keysOf(env, 'GEMINI_KEY').entries()) {
       for (const model of geminiModels(env)) {
-        const r = await tryGemini(env, model, q);
-        tried.push(`${model}: ${r.ok ? 'ok' : r.status}`);
+        const r = await tryGemini(key, model, q);
+        tried.push(`gem#${ki + 1} ${model}: ${r.ok ? 'ok' : r.status}`);
         if (r.ok) return json({ text: r.text, provider: 'gemini', model, tried });
         if (r.status === 401 || r.status === 403) break;
       }
@@ -105,6 +108,7 @@ let orCache = { at: 0, vision: [], text: [] };
 async function openRouterModels(env, vision) {
   const fixed = String(env.OPENROUTER_MODELS || '').split(',').map(s => s.trim()).filter(Boolean);
   if (fixed.length) return fixed;
+  const withPreferred = list => [...PREFERRED_OR.filter(p => !orCache.text.length || orCache.text.includes(p)), ...list.filter(m => !PREFERRED_OR.includes(m) && m !== 'openrouter/free'), 'openrouter/free'];
   if (Date.now() - orCache.at > 6 * 3600 * 1000 || !orCache.text.length) {
     const res = await fetch('https://openrouter.ai/api/v1/models', { cf: { cacheTtl: 3600 } });
     if (res.ok) {
@@ -116,10 +120,10 @@ async function openRouterModels(env, vision) {
       orCache = { at: Date.now(), vision: free.filter(sees).map(m => m.id), text: free.map(m => m.id) };
     }
   }
-  return vision ? orCache.vision : orCache.text;
+  return withPreferred(vision ? orCache.vision : orCache.text);
 }
 
-async function tryOpenRouter(env, model, q) {
+async function tryOpenRouter(key, model, q) {
   const content = [{ type: 'text', text: q.prompt }];
   for (const b64 of q.images) content.push({ type: 'image_url', image_url: { url: 'data:image/jpeg;base64,' + b64 } });
   const payload = {
@@ -129,20 +133,21 @@ async function tryOpenRouter(env, model, q) {
   };
   if (q.json) payload.response_format = { type: 'json_object' };
   let r = await post('https://openrouter.ai/api/v1/chat/completions', payload, {
-    Authorization: 'Bearer ' + env.OPENROUTER_KEY,
+    Authorization: 'Bearer ' + key,
     'HTTP-Referer': 'https://github.com/xavedu71/gta6-clip-namer',
     'X-Title': 'Leonida Studio',
   });
+  if (r.status === 404 || (r.status === 400 && q.images.length && !q.json)) return { ok: false, status: r.status };   // modèle absent ou sans images : suivant
   if (r.status === 400 && q.json) {   // certains modèles gratuits refusent le mode JSON : on redemande sans
     delete payload.response_format;
-    r = await post('https://openrouter.ai/api/v1/chat/completions', payload, { Authorization: 'Bearer ' + env.OPENROUTER_KEY, 'X-Title': 'Leonida Studio' });
+    r = await post('https://openrouter.ai/api/v1/chat/completions', payload, { Authorization: 'Bearer ' + key, 'HTTP-Referer': 'https://github.com/xavedu71/gta6-clip-namer', 'X-Title': 'Leonida Studio' });
   }
   if (!r.ok) return r;
   const text = r.data && r.data.choices && r.data.choices[0] && r.data.choices[0].message && r.data.choices[0].message.content;
   return text ? { ok: true, text: stripFences(text) } : { ok: false, status: 502 };
 }
 
-async function tryGemini(env, model, q) {
+async function tryGemini(key, model, q) {
   const parts = q.images.map(b64 => ({ inline_data: { mime_type: 'image/jpeg', data: b64 } }));
   parts.push({ text: q.prompt });
   const payload = {
@@ -150,7 +155,7 @@ async function tryGemini(env, model, q) {
     generationConfig: { temperature: 0.7, ...(q.json ? { responseMimeType: 'application/json' } : {}) },
   };
   if (q.system) payload.systemInstruction = { parts: [{ text: q.system }] };
-  const r = await post(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, payload, { 'x-goog-api-key': env.GEMINI_KEY });
+  const r = await post(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, payload, { 'x-goog-api-key': key });
   if (!r.ok) return r;
   const text = (((r.data.candidates || [])[0] || {}).content || {}).parts?.map(p => p.text || '').join('') || '';
   return text ? { ok: true, text: stripFences(text) } : { ok: false, status: 502 };

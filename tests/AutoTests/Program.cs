@@ -341,6 +341,10 @@ Check(KeyStore.FormatWarning(AiProvider.Gemini, "AIza Sy12")?.Contains("espaces"
     foreach (var tf in new[] { tmpUser, csv }) try { File.Delete(tf); } catch { }
 }
 
+// ============================================================ chaîne IA gratuite : OpenRouter :free → Gemini (faux serveur)
+foreach (var (ok, what) in await AiSelfCheck.RunAsync()) Check(ok, what);
+Check(new VideoSettings().AiProvider == AiProvider.Cloud, "IA intégrée choisie par défaut (zéro clé)");
+
 // ============================================================ CTR-Optimizer : règle anti-redondance
 Check(CtrRules.ThumbText("Skunk Ape introuvable caché", "Le Skunk Ape existe dans GTA 6", 4) == "INTROUVABLE CACHÉ", "texte de miniature : les mots du titre sont retirés (« " + CtrRules.ThumbText("Skunk Ape introuvable caché", "Le Skunk Ape existe dans GTA 6", 4) + " »)");
 Check(CtrRules.ThumbText("un deux trois quatre cinq", "titre", 3).Split(' ').Length == 3 && CtrRules.ThumbText("le la les", "x", 4) == "", "texte limité à N mots (3 en 9:16) ; que des petits mots = pas de texte");

@@ -56,6 +56,7 @@ public sealed partial class WebBridge : IDisposable
             lastStep = now;
             Emit("dock.step", new { step, p });
         };
+        _ = RelayConfig.UrlAsync(CancellationToken.None);   // relais de l'IA intégrée en ligne ? (sinon : IA perso / hors ligne)
         RegisterServices();
         RegisterMini();
         RegisterCatalog();

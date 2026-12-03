@@ -1,5 +1,13 @@
 # Nouveautés
 
+## 4.3.3 — IA gratuite en cascade (OpenRouter → Gemini), sans clé
+- **IA intégrée par défaut** : l'appli utilise le relais gratuit Leonida Studio, sans aucune clé à saisir. Tant que le relais n'est pas en ligne, l'appli passe toute seule à tes clés perso, sinon au mode hors ligne (lecture du texte du jeu, base Leonida, FFmpeg) — plus d'erreurs en boucle.
+- **Cascade anti-503** : OpenRouter gratuit (`qwen2.5-vl-72b-instruct:free` → `llama-4-scout:free` → autres modèles « :free » qui voient les images → `openrouter/free`), puis Google Gemini (2.5 Flash-Lite → 2.5 Flash → 2.0 Flash-Lite), puis hors ligne. Un modèle saturé (503), limité (429) ou qui ne lit pas les images passe la main tout seul.
+- **Clés perso en secours** : si tu as une clé OpenRouter et une clé Gemini, les deux s'enchaînent automatiquement.
+- **Réglages** : bouton « ✨ Activer l'IA intégrée (Gratuit) », voyant vert « Connecté : OpenRouter Vision Free (modèle) », bouton « Tester l'IA », clés perso rangées dans « Mode avancé ».
+- **Relais Cloudflare 1.1** : plusieurs clés de secours possibles (`OPENROUTER_KEYS`, `GEMINI_KEYS`, séparées par des virgules), toujours stockées uniquement dans les secrets Cloudflare.
+- Correctif : la 4.3.2 (installateur qui ferme l'appli avant la mise à jour) n'avait pas pu être publiée — elle est incluse ici.
+
 ## 4.3.2
 - Installation / mise à jour : l'installateur ferme lui-même l'appli et sa vérification des mises à jour en arrière-plan (fini « DeleteFile a échoué ; code 5 — Accès refusé »).
 

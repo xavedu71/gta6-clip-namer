@@ -142,10 +142,27 @@ public static class AiFactory
             _ => null,
         };
 
-    /// <summary>L'IA choisie dans les réglages, ou null si aucune (ou pas de clé).</summary>
+    /// <summary>
+    /// L'IA choisie dans les réglages, en cascade : si elle est saturée (503 / 429) ou indisponible, on passe aux autres IA
+    /// dont l'utilisateur a la clé (OpenRouter « :free » → Gemini → Claude). Sans aucune IA : null (repli hors ligne :
+    /// lecture du texte du jeu, Matcher, base Leonida, analyse FFmpeg).
+    /// </summary>
     public static IVisionAi? Create(VideoSettings s)
     {
-        switch (s.AiProvider)
+        var chain = new List<IVisionAi>();
+        if (s.AiProvider == AiProvider.Cloud && !RelayConfig.KnownEmpty) chain.Add(new CloudAi());
+        var first = s.AiProvider == AiProvider.Cloud ? null : Single(s);
+        if (first != null) chain.Add(first);
+        // clés perso en secours, dans l'ordre OpenRouter (gratuit) → Gemini (gratuit) → Claude
+        foreach (var p in new[] { AiProvider.OpenRouter, AiProvider.Gemini, AiProvider.Claude })
+            if (p != s.AiProvider && Single(s, p) is IVisionAi alt) chain.Add(alt);
+        return chain.Count switch { 0 => null, 1 => chain[0], _ => new CascadeAi(chain) };
+    }
+
+    /// <summary>Une seule IA (celle des réglages, ou celle demandée), sans cascade.</summary>
+    public static IVisionAi? Single(VideoSettings s, AiProvider? which = null)
+    {
+        switch (which ?? s.AiProvider)
         {
             case AiProvider.Gemini:
                 var g = KeyStore.Get("gemini");
@@ -157,7 +174,7 @@ public static class AiFactory
                 var o = KeyStore.Get("openrouter");
                 return o.Length > 0 ? new OpenRouterAi(o, s) : null;
             case AiProvider.Cloud:
-                return new CloudAi();
+                return RelayConfig.KnownEmpty ? null : new CloudAi();
             default: return null;
         }
     }
@@ -304,7 +321,7 @@ public sealed class GeminiAi : IVisionAi
         }
         catch (AiModelUnavailableException) { }
         // valeurs sûres en dernier recours
-        foreach (var n in new[] { "gemini-flash-latest", "gemini-2.5-flash", "gemini-flash-lite-latest", "gemini-2.5-flash-lite" })
+        foreach (var n in new[] { "gemini-flash-latest", "gemini-2.5-flash", "gemini-flash-lite-latest", "gemini-2.5-flash-lite", "gemini-2.0-flash-lite" })
             if (!list.Contains(n)) list.Add(n);
         if (!string.IsNullOrWhiteSpace(_s.GeminiModel)) { list.Remove(_s.GeminiModel); list.Insert(0, _s.GeminiModel); }
         return _candidates = list;
