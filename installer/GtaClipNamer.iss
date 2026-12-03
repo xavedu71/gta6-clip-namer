@@ -1,6 +1,6 @@
 ﻿; Installateur Inno Setup de Leonida Studio (ex GTA VI Clip Namer), compilé automatiquement par GitHub Actions
 #ifndef MyAppVersion
-  #define MyAppVersion "4.3.1"
+  #define MyAppVersion "4.3.2"
 #endif
 #define MyAppName "Leonida Studio"
 #define MyAppExe "GtaClipNamer.exe"
@@ -30,7 +30,8 @@ UninstallDisplayIcon={app}\{#MyAppExe}
 SetupIconFile=..\assets\app.ico
 WizardImageFile=wizard-large.bmp
 WizardSmallImageFile=wizard-small.bmp
-CloseApplications=yes
+CloseApplications=force
+RestartApplications=no
 RestartApplications=no
 UninstallDisplayName={#MyAppName}
 ; même AppId que GTA VI Clip Namer : la mise à jour remplace l'ancienne version au même endroit
@@ -71,6 +72,26 @@ Name: "{userstartup}\{#MyAppName} - mises à jour"; Filename: "{app}\{#MyAppExe}
 Filename: "{app}\{#MyAppExe}"; Description: "{cm:LaunchProgram,{#MyAppName}}"; Flags: nowait postinstall
 
 [Code]
+{ Avant de copier : ferme toutes les copies de l'appli (fenêtre, vérification des mises à jour en arrière-plan),
+  sinon Windows refuse de remplacer GtaClipNamer.exe (« DeleteFile a échoué ; code 5 »). }
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var Code: Integer; i: Integer;
+begin
+  Result := '';
+  for i := 1 to 3 do
+  begin
+    Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /T /IM GtaClipNamer.exe', '', SW_HIDE, ewWaitUntilTerminated, Code);
+    Sleep(700);
+  end;
+end;
+
+function InitializeUninstall(): Boolean;
+var Code: Integer;
+begin
+  Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /T /IM GtaClipNamer.exe', '', SW_HIDE, ewWaitUntilTerminated, Code);
+  Sleep(700);
+  Result := True;
+end;
 // L'interface de Leonida Studio est affichée par Microsoft Edge WebView2 (présent sur Windows 10/11 à jour).
 // S'il manque, on télécharge et installe le petit programme officiel de Microsoft avant de continuer.
 const

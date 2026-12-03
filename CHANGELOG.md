@@ -1,5 +1,8 @@
 # Nouveautés
 
+## 4.3.2
+- Installation / mise à jour : l'installateur ferme lui-même l'appli et sa vérification des mises à jour en arrière-plan (fini « DeleteFile a échoué ; code 5 — Accès refusé »).
+
 ## 4.3.1
 - La base Leonida vérifie toute seule sa mise à jour sur GitHub à chaque démarrage (en arrière-plan ; tes ajouts perso ne sont jamais effacés).
 
