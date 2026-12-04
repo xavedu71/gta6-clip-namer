@@ -354,8 +354,9 @@ Check(KeyStore.FormatWarning(AiProvider.Gemini, "AIza Sy12")?.Contains("espaces"
 
 // ============================================================ banque d'assets + lien extension
 {
-    var bl = AssetBank.Parse("[{\"id\":1,\"category\":\"vehicules\",\"name\":\"Progen Emerus\",\"path\":\"vehicules/progen-emerus.png\"},{\"id\":2,\"category\":\"pirate\",\"name\":\"x\",\"path\":\"x.png\"},{\"id\":3,\"category\":\"items\",\"name\":\"y\",\"path\":\"../../evil.png\"}]");
-    Check(bl.Count == 1 && bl[0].Name == "Progen Emerus", "banque : catégorie inconnue et chemin « .. » écartés");
+    var bl = AssetBank.Parse("[{\"id\":\"vehicules_progen_emerus\",\"category\":\"vehicules\",\"name\":\"Emerus\",\"brand\":\"Progen\",\"is_standout\":true,\"image_url\":\"https://x.supabase.co/storage/v1/object/public/assets-bank/a.png\"},{\"id\":\"b\",\"category\":\"pirate\",\"name\":\"x\",\"image_url\":\"https://x/b.png\"},{\"id\":\"../../c\",\"category\":\"items\",\"name\":\"y\",\"image_url\":\"file:///c:/evil.png\"}]");
+    Check(bl.Count == 1 && bl[0].Brand == "Progen" && bl[0].Standout, "banque : colonnes Supabase lues, catégorie inconnue et lien non https écartés");
+    Check(!AssetBank.LocalFile(new AssetBank.Asset("../../x", "items", "x", "", false, "https://h/x.png")).Contains(".."), "banque : copie locale sans « .. »");
     ExtensionLink.Start();
     using var extHttp = new HttpClient();
     var ping = await extHttp.GetStringAsync($"http://127.0.0.1:{ExtensionLink.Port}/ping");

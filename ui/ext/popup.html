@@ -3,6 +3,8 @@
   <h1>Leonida Studio</h1>
   <div id="mode" class="mode">Mode Standard</div>
   <label>Nom exact<input id="name"></label>
+  <label>Marque (véhicules)<input id="brand" placeholder="ex. Progen"></label>
+  <label class="inline"><input type="checkbox" id="star"> ★ Remarquable</label>
   <label>Catégorie<select id="cat">
     <option value="vehicules">Véhicules</option><option value="personnages">Personnages</option><option value="armes">Armes</option>
     <option value="items">Items</option><option value="interface_hud">Interface / HUD</option><option value="effets_badges">Effets / badges</option></select></label>
@@ -12,8 +14,8 @@
   <div id="msg" class="muted"></div>
   <details><summary>Clé Admin / Créateur</summary>
     <input id="key" type="password" placeholder="Clé créateur (facultatif)">
-    <div class="row"><button id="saveKey">Enregistrer et vérifier</button><button id="clearKey">Retirer</button></div>
-    <p class="muted">Avec une clé valide, l'extension passe en Mode Créateur : l'asset est envoyé à Leonida Studio (ouvert sur ce PC) pour être publié dans la banque partagée.</p>
+    <div class="row"><button id="saveKey">Enregistrer</button><button id="clearKey">Retirer</button></div>
+    <p class="muted">Avec une clé valide, l'extension passe en Mode Créateur : l'asset est envoyé à Leonida Studio (ouvert sur ce PC) pour être publié dans la banque partagée. La clé est vérifiée par le serveur à la publication.</p>
   </details>
   <script type="module" src="popup.js"></script>
 </body></html>

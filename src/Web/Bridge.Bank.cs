@@ -11,22 +11,20 @@ public sealed partial class WebBridge
         OnAsync("bank.list", async a =>
         {
             var (items, online, error) = await AssetBank.ListAsync(Bool(a, "refresh"), CancellationToken.None);
-            var (sb, _) = await RelayConfig.SupabaseAsync(CancellationToken.None);
             return new
             {
                 online, error, categories = AssetBank.Categories,
                 items = items.Select(i =>
                 {
-                    var local = Path.Combine(AssetBank.Dir, "files", i.Path.Replace('/', Path.DirectorySeparatorChar));
-                    var thumb = File.Exists(local) ? WorkUrl(local) : sb.Length > 0 ? $"{sb}/storage/v1/object/public/assets-bank/{string.Join('/', i.Path.Split('/').Select(Uri.EscapeDataString))}" : "";
-                    return new { id = i.Id, category = i.Category, name = i.Name, thumb, w = i.Width, h = i.Height };
+                    var local = AssetBank.LocalFile(i);
+                    return new { id = i.Id, category = i.Category, name = i.Name, brand = i.Brand, star = i.Standout, thumb = File.Exists(local) ? WorkUrl(local) : i.ImageUrl };
                 }),
             };
         });
         OnAsync("bank.file", async a =>
         {
             var (items, _, _) = await AssetBank.ListAsync(false, CancellationToken.None);
-            var it = items.FirstOrDefault(i => i.Id == (long)Num(a, "id")) ?? throw new BridgeException("GONE", "Asset introuvable, actualise la banque.");
+            var it = items.FirstOrDefault(i => i.Id == Str(a, "id")) ?? throw new BridgeException("GONE", "Asset introuvable, actualise la banque.");
             try { var f = await AssetBank.FileAsync(it, CancellationToken.None); return new { path = f, url = WorkUrl(f) }; }
             catch (Exception ex) when (ex is HttpRequestException or IOException) { throw new BridgeException("NET", "Image indisponible : " + ex.Message); }
         });

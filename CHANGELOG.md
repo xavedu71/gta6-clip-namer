@@ -5,7 +5,7 @@
 - **Véhicules de la miniature** : menu en cascade par marque (A → Z, puis modèle), versions « ★ Remarquable » rangées sous leur marque, filtre Tous / Base / ★, recherche, jusqu'à 5 véhicules (compteur), sous-menu qui s'ouvre à droite ou à gauche selon la place.
 - **Rendu** : rim light du côté et de la couleur de la lumière de la photo, ombre de contact au sol.
 - **Banque d'assets partagée** (MiniaMaker) : véhicules, personnages, armes, items, HUD, effets / badges ; lecture publique, cache local, bouton ↻ ; un clic pour l'utiliser en sujet ou en fond. S'active dès que la banque Supabase est configurée.
-- **Extension navigateur** (Chrome, Edge, Brave, Opera) téléchargeable depuis l'appli : image en haute qualité + nom exact nettoyé + catégorie. Mode Standard (sur ton PC) par défaut ; Mode Créateur avec une clé créateur pour publier dans la banque partagée (via l'appli et le relais, aucune clé de base de données dans l'appli).
+- **Extension navigateur** (Chrome, Edge, Brave, Opera) téléchargeable depuis l'appli : image en haute qualité + nom exact nettoyé + catégorie. Mode Standard (sur ton PC) par défaut ; Mode Créateur avec une clé créateur pour publier dans la banque partagée (via l'appli et l'Edge Function Supabase « publish-asset », aucune clé service_role dans l'appli ni l'extension).
 
 ## 4.4.0 — CTR branché sur l'analyse, 10 miniatures notées, détourage au pixel
 - CTR-Optimizer et Production complète : l'IA part de l'analyse du clip (véhicule, région, carte) ou du rush sélectionné (but, fil conducteur, moments clés avec leurs instants, textes du jeu).

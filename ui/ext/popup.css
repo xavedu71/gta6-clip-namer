@@ -9,3 +9,4 @@ button { background: linear-gradient(90deg, #ff4f9a, #ff9a3c); border: 0; color:
 .muted { color: #b9a6c9; font-size: 12px; }
 .row { display: flex; gap: 6px; margin-top: 6px; }
 details { border-top: 1px solid #3a2550; padding-top: 6px; }
+label.inline { display: flex; align-items: center; gap: 6px; }

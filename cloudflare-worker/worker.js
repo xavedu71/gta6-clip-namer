@@ -30,39 +30,6 @@ const PREFERRED_OR = ['qwen/qwen2.5-vl-72b-instruct:free', 'meta-llama/llama-4-s
 const APP_CLIENT = 'LeonidaStudio';
 const MAX_BODY = 9 * 1024 * 1024;
 
-// ------------------------------------------------------------------ banque d'assets partagée (Mode Créateur)
-// Secrets : ADMIN_KEYS (clés créateur, séparées par des virgules), SUPABASE_URL, SUPABASE_SERVICE_KEY.
-// La clé service Supabase ne quitte jamais le relais ; l'appli et l'extension n'ont que la clé créateur.
-const BANK_CATEGORIES = ['vehicules', 'personnages', 'armes', 'items', 'interface_hud', 'effets_badges'];
-async function isAdmin(request, env) {
-  const key = request.headers.get('X-Admin-Key') || '';
-  const keys = String(env.ADMIN_KEYS || env.ADMIN_KEY || '').split(',').map(s => s.trim()).filter(Boolean);
-  if (!key || !keys.length) return false;
-  const enc = new TextEncoder(), h = async s => new Uint8Array(await crypto.subtle.digest('SHA-256', enc.encode(s)));
-  const a = await h(key);
-  for (const k of keys) { const b = await h(k); if (a.every((x, i) => x === b[i])) return true; }
-  return false;
-}
-const slug = s => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 80);
-async function publish(request, env) {
-  if (!(await isAdmin(request, env))) return json({ error: 'Clé créateur refusée.' }, 403);
-  if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_KEY) return json({ error: 'Banque non configurée sur le relais.' }, 503);
-  const b = await request.json().catch(() => ({}));
-  const category = BANK_CATEGORIES.includes(b.category) ? b.category : null, name = String(b.name || '').trim().slice(0, 120);
-  const ext = ['png', 'jpg', 'jpeg', 'webp'].includes(String(b.ext).toLowerCase()) ? String(b.ext).toLowerCase() : 'png';
-  if (!category || !name || !b.image) return json({ error: 'Catégorie, nom et image obligatoires.' }, 400);
-  const bytes = Uint8Array.from(atob(b.image), c => c.charCodeAt(0));
-  if (bytes.length > 12 * 1024 * 1024) return json({ error: 'Image trop lourde (12 Mo max).' }, 413);
-  const path = `${category}/${slug(name)}.${ext}`, sb = env.SUPABASE_URL.replace(/\/$/, '');
-  const auth = { apikey: env.SUPABASE_SERVICE_KEY, Authorization: 'Bearer ' + env.SUPABASE_SERVICE_KEY };
-  const up = await fetch(`${sb}/storage/v1/object/assets-bank/${path}`, { method: 'POST', headers: { ...auth, 'Content-Type': ext === 'jpg' ? 'image/jpeg' : 'image/' + ext, 'x-upsert': 'true' }, body: bytes });
-  if (!up.ok) return json({ error: 'Envoi de l\'image refusé (' + up.status + ').' }, 502);
-  const row = { category, name, path, width: b.width | 0 || null, height: b.height | 0 || null, source_url: String(b.source || '').slice(0, 500) };
-  const ins = await fetch(`${sb}/rest/v1/bank_assets?on_conflict=category,name`, { method: 'POST', headers: { ...auth, 'Content-Type': 'application/json', Prefer: 'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify(row) });
-  if (!ins.ok) return json({ error: 'Enregistrement refusé (' + ins.status + ').' }, 502);
-  return json({ ok: true, path });
-}
-
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
@@ -70,8 +37,6 @@ export default {
       if (request.method === 'OPTIONS') return cors(new Response(null, { status: 204 }));
       if (url.pathname === '/status' && request.method === 'GET') return cors(json(await status(env)));
       if (url.pathname === '/v1/ask' && request.method === 'POST') return cors(await ask(request, env, ctx));
-      if (url.pathname === '/bank/check' && request.method === 'POST') return cors(json({ ok: await isAdmin(request, env) }));
-      if (url.pathname === '/bank/publish' && request.method === 'POST') return cors(await publish(request, env));
       return cors(json({ error: 'Route inconnue' }, 404));
     } catch (e) {
       return cors(json({ error: 'Erreur du relais : ' + (e && e.message || e) }, 500));
@@ -233,7 +198,7 @@ function json(obj, status = 200) {
 }
 function cors(res) {
   res.headers.set('Access-Control-Allow-Origin', '*');
-  res.headers.set('Access-Control-Allow-Headers', 'Content-Type, X-App-Client, X-App-Version, X-Admin-Key');
+  res.headers.set('Access-Control-Allow-Headers', 'Content-Type, X-App-Client, X-App-Version');
   return res;
 }
 function cmpVersion(a, b) {

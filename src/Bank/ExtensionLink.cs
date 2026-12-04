@@ -7,8 +7,8 @@ namespace GtaClipNamer;
 
 /// <summary>
 /// Lien local avec l'extension navigateur (http://127.0.0.1:47613, ce PC uniquement).
-/// Mode Créateur : l'extension envoie l'asset ici, l'appli le transmet au relais qui vérifie la clé créateur
-/// et publie dans Supabase. Aucune clé de base de données n'est dans l'appli ni dans l'extension.
+/// Mode Créateur : l'extension envoie l'asset ici, l'appli le transmet à l'Edge Function Supabase « publish-asset »
+/// qui vérifie la clé admin et publie. Aucune clé de base de données n'est dans l'appli ni dans l'extension.
 /// </summary>
 public static class ExtensionLink
 {
@@ -48,8 +48,7 @@ public static class ExtensionLink
             var (code, json) = (method, path) switch
             {
                 ("GET", "/ping") => (200, new JsonObject { ["app"] = "Leonida Studio", ["version"] = AppInfo.Version }.ToJsonString()),
-                ("POST", "/check") => await ForwardAsync("/bank/check", body, headers),
-                ("POST", "/publish") => await ForwardAsync("/bank/publish", body, headers),
+                ("POST", "/publish") => await PublishAsync(body, headers),
                 _ => (404, "{\"error\":\"route inconnue\"}"),
             };
             if (path == "/publish" && code == 200) Published?.Invoke(JsonNode.Parse(body)?["name"]?.ToString() ?? "");
@@ -58,19 +57,20 @@ public static class ExtensionLink
         catch { }
     }
 
-    static async Task<(int, string)> ForwardAsync(string route, string body, Dictionary<string, string> headers)
+    /// <summary>Envoie l'asset à l'Edge Function Supabase « publish-asset », qui vérifie la clé admin côté serveur.</summary>
+    static async Task<(int, string)> PublishAsync(string body, Dictionary<string, string> headers)
     {
-        var relay = await RelayConfig.UrlAsync(CancellationToken.None);
-        if (relay.Length == 0) return (503, "{\"error\":\"Le relais Leonida Studio n'est pas encore en ligne.\"}");
-        using var req = new HttpRequestMessage(HttpMethod.Post, relay + route) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
-        req.Headers.Add("X-Admin-Key", headers.GetValueOrDefault("x-admin-key", ""));
-        req.Headers.Add("X-App-Client", "LeonidaStudio");
+        var (url, anon) = await RelayConfig.SupabaseAsync(CancellationToken.None);
+        if (url.Length == 0 || anon.Length == 0) return (503, "{\"error\":\"La banque partagée n'est pas encore configurée dans Leonida Studio.\"}");
+        using var req = new HttpRequestMessage(HttpMethod.Post, url + "/functions/v1/publish-asset") { Content = new StringContent(body, Encoding.UTF8, "application/json") };
+        req.Headers.Add("Authorization", "Bearer " + anon);
+        req.Headers.Add("x-admin-key", headers.GetValueOrDefault("x-admin-key", ""));
         try
         {
             using var res = await AiFactory.Http.SendAsync(req);
             return ((int)res.StatusCode, await res.Content.ReadAsStringAsync());
         }
-        catch (Exception ex) { return (502, new JsonObject { ["error"] = "Relais injoignable : " + ex.Message }.ToJsonString()); }
+        catch (Exception ex) { return (502, new JsonObject { ["error"] = "Banque injoignable : " + ex.Message }.ToJsonString()); }
     }
 
     static async Task<(string, string, Dictionary<string, string>, string)> ReadRequestAsync(NetworkStream s)

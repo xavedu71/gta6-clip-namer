@@ -929,8 +929,8 @@ async function bankLoad(refresh = false) {
 function bankRender() {
   $('#mBankCats').innerHTML = Object.entries(BANK_CAT).map(([k, l]) => `<button class="pill glass-pill xs${k === bank.cat ? ' on' : ''}" data-cat="${k}">${l} <small>${bank.items.filter(i => i.category === k).length}</small></button>`).join('');
   const q = norm($('#mBankSearch').value);
-  const list = bank.items.filter(i => i.category === bank.cat && (!q || norm(i.name).includes(q))).slice(0, 120);
-  $('#mBankGrid').innerHTML = list.map(i => `<figure data-id="${i.id}" title="${esc(i.name)}">${i.thumb ? `<img loading="lazy" src="${esc(i.thumb)}" alt="">` : ''}<figcaption>${esc(i.name)}</figcaption>
+  const list = bank.items.filter(i => i.category === bank.cat && (!q || norm(i.brand + ' ' + i.name).includes(q))).slice(0, 120);
+  $('#mBankGrid').innerHTML = list.map(i => `<figure data-id="${esc(i.id)}" title="${esc(i.name)}">${i.thumb ? `<img loading="lazy" src="${esc(i.thumb)}" alt="">` : ''}<figcaption>${i.star ? '★ ' : ''}${esc(i.brand ? i.brand + ' ' + i.name : i.name)}</figcaption>
     <div class="bank-act"><button class="pill primary xs" data-as="sub">Sujet</button><button class="pill glass-pill xs" data-as="bg">Fond</button></div></figure>`).join('');
 }
 $('#mBankCats').onclick = e => { const b = e.target.closest('[data-cat]'); if (b) { bank.cat = b.dataset.cat; bankRender(); } };
@@ -939,7 +939,7 @@ $('#mBankRefresh').onclick = () => bankLoad(true);
 $('#mBankGrid').onclick = async e => {
   const b = e.target.closest('[data-as]'), f = e.target.closest('figure'); if (!b || !f) return;
   try {
-    const r = await api('bank.file', { id: +f.dataset.id });
+    const r = await api('bank.file', { id: f.dataset.id });
     if (b.dataset.as === 'sub') await open(r.path);
     else { M.bgImg = await loadImage(r.url); M.bg = 'other'; $('#mBg').value = 'other'; refresh(); }
   } catch (err) { toast(err.message, 'error'); }
@@ -952,7 +952,7 @@ $('#mExt').onclick = () => {
     <li>Ouvre la page des extensions : <code>chrome://extensions</code> (Chrome), <code>edge://extensions</code> (Edge), <code>brave://extensions</code> (Brave), <code>opera://extensions</code> (Opera).</li>
     <li>Active le « Mode développeur », clique « Charger l'extension non empaquetée » et choisis le dossier décompressé.</li>
     <li>Sur une page : clic sur l'icône Leonida, ou clic droit sur une image → « Leonida Studio : capturer cette image ».</li></ol>
-    <p class="muted small">Mode Standard par défaut : tout reste sur ton PC. Mode Créateur : avec une clé créateur (dans l'extension), l'asset passe par Leonida Studio ouvert sur ce PC et est publié dans la banque partagée.</p>
+    <p class="muted small">Mode Standard par défaut : tout reste sur ton PC. Mode Créateur : avec une clé admin (dans l'extension), l'asset passe par Leonida Studio ouvert sur ce PC et est publié dans la banque partagée.</p>
     <div class="mfoot"><button class="pill glass-pill" data-close>Fermer</button><button class="pill accent" id="extDl">⬇ Télécharger l'extension</button></div>`, 'ext');
   $('#extDl', m).onclick = async () => { try { const r = await api('ext.download'); toast('Extension enregistrée : ' + r.path, 'ok'); } catch {} };
 };

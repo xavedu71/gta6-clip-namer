@@ -1,6 +1,7 @@
 import { grab } from './grab.js';
 export const APP = 'http://127.0.0.1:47613';
 const ext = u => (u.match(/\.(png|jpe?g|webp)(\?|#|$)/i)?.[1] || 'png').toLowerCase().replace('jpeg', 'jpg');
+const slug = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '').slice(0, 90);
 const safe = s => s.replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'asset';
 
 export async function detect(tabId, srcUrl) {
@@ -16,7 +17,8 @@ export async function publish(a, key) {
   const blob = await (await fetch(a.url)).blob();
   const b64 = await new Promise(r => { const fr = new FileReader(); fr.onload = () => r(String(fr.result).split(',')[1]); fr.readAsDataURL(blob); });
   const res = await fetch(APP + '/publish', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Admin-Key': key },
-    body: JSON.stringify({ category: a.category, name: a.name, ext: ext(a.url), image: b64, width: a.width, height: a.height, source: a.source }) });
+    body: JSON.stringify({ id: slug(`${a.category}-${a.brand ? a.brand + '-' : ''}${a.name}`), name: a.name, brand: a.brand || '', is_standout: !!a.standout, category: a.category,
+      tags: [...new Set(`${a.brand || ''} ${a.name}`.toLowerCase().split(/[^a-z0-9]+/).filter(t => t.length > 1))], image_base64: b64, file_ext: ext(a.url), source_url: a.source }) });
   const d = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(d.error || 'Leonida Studio est-il ouvert ?');
   return d;

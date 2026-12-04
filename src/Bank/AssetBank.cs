@@ -14,7 +14,7 @@ public static class AssetBank
     public static string Dir => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "GtaClipNamer", "bank");
     static string IndexFile => Path.Combine(Dir, "index.json");
 
-    public sealed record Asset(long Id, string Category, string Name, string Path, int? Width, int? Height);
+    public sealed record Asset(string Id, string Category, string Name, string Brand, bool Standout, string ImageUrl);
 
     /// <summary>Liste des assets : cache local, ou Supabase si <paramref name="refresh"/> (ou pas de cache).</summary>
     public static async Task<(List<Asset> Items, bool Online, string? Error)> ListAsync(bool refresh, CancellationToken ct)
@@ -25,7 +25,7 @@ public static class AssetBank
         if (url.Length == 0 || anon.Length == 0) return (cached ?? new(), false, "La banque partagée n'est pas encore en ligne.");
         try
         {
-            using var req = new HttpRequestMessage(HttpMethod.Get, $"{url}/rest/v1/bank_assets?select=id,category,name,path,width,height&order=category.asc,name.asc");
+            using var req = new HttpRequestMessage(HttpMethod.Get, $"{url}/rest/v1/bank_assets?select=id,name,brand,is_standout,category,tags,image_url&order=category.asc,brand.asc,name.asc");
             req.Headers.Add("apikey", anon);
             req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", anon);
             using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct); cts.CancelAfter(TimeSpan.FromSeconds(15));
@@ -45,23 +45,30 @@ public static class AssetBank
 
     public static List<Asset> Parse(string json)
         => (JsonNode.Parse(json) as JsonArray ?? new JsonArray()).Select(n => new Asset(
-               (long?)n?["id"] ?? 0, n?["category"]?.ToString() ?? "", n?["name"]?.ToString() ?? "", n?["path"]?.ToString() ?? "",
-               (int?)n?["width"], (int?)n?["height"]))
-           .Where(a => a.Path.Length > 0 && Categories.Contains(a.Category) && !a.Path.Contains("..")).ToList();
+               n?["id"]?.ToString() ?? "", n?["category"]?.ToString() ?? "", n?["name"]?.ToString() ?? "", n?["brand"]?.ToString() ?? "",
+               n?["is_standout"]?.ToString() is "true" or "True", n?["image_url"]?.ToString() ?? ""))
+           .Where(a => a.Id.Length > 0 && Categories.Contains(a.Category) && a.ImageUrl.StartsWith("https://", StringComparison.OrdinalIgnoreCase)).ToList();
 
     static List<Asset>? ReadIndex()
     {
         try { return File.Exists(IndexFile) ? Parse(File.ReadAllText(IndexFile)) : null; } catch { return null; }
     }
 
+    /// <summary>Copie locale : bank/files/&lt;catégorie&gt;/&lt;id&gt;.&lt;ext&gt; (id nettoyé, jamais de « .. »).</summary>
+    public static string LocalFile(Asset a)
+    {
+        var id = new string(a.Id.Select(c => char.IsLetterOrDigit(c) || c is '-' or '_' ? c : '_').ToArray());
+        var ext = System.IO.Path.GetExtension(new Uri(a.ImageUrl).AbsolutePath).ToLowerInvariant();
+        if (ext is not (".png" or ".jpg" or ".jpeg" or ".webp")) ext = ".png";
+        return System.IO.Path.Combine(Dir, "files", a.Category, id + ext);
+    }
+
     /// <summary>Fichier local de l'asset (téléchargé une fois depuis le bucket public assets-bank).</summary>
     public static async Task<string> FileAsync(Asset a, CancellationToken ct)
     {
-        var local = System.IO.Path.Combine(Dir, "files", a.Path.Replace('/', System.IO.Path.DirectorySeparatorChar));
+        var local = LocalFile(a);
         if (File.Exists(local) && new FileInfo(local).Length > 0) return local;
-        var (url, _) = await RelayConfig.SupabaseAsync(ct);
-        if (url.Length == 0) throw new IOException("Banque non configurée.");
-        var bytes = await AiFactory.Http.GetByteArrayAsync($"{url}/storage/v1/object/public/assets-bank/{string.Join('/', a.Path.Split('/').Select(Uri.EscapeDataString))}", ct);
+        var bytes = await AiFactory.Http.GetByteArrayAsync(a.ImageUrl, ct);
         Directory.CreateDirectory(System.IO.Path.GetDirectoryName(local)!);
         await File.WriteAllBytesAsync(local, bytes, ct);
         return local;
