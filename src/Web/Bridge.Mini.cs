@@ -128,6 +128,7 @@ public sealed partial class WebBridge
             return null;
         });
         OnAsync("mini.ctr", async a => await CtrAsync(a));
+        On("mini.brief", BriefPresets);
         OnAsync("mini.style", async a => await StyleAsync(a));
         // idées de textes par l'IA, qui regarde l'image
         OnAsync("mini.ideas", async a =>
@@ -194,6 +195,39 @@ public sealed partial class WebBridge
         return sb.ToString();
     }
 
+    /// <summary>Pré-réponses du questionnaire CTR (2 à 3 par question), tirées de l'analyse du clip / rush quand elle existe.</summary>
+    object BriefPresets(JsonNode? a)
+    {
+        var angles = new List<string>(); var texts = new List<string>();
+        var clipId = Str(a, "clipId");
+        var c = clipId.Length > 0 ? _proj.Clips.FirstOrDefault(x => string.Equals(x.Path, clipId, StringComparison.OrdinalIgnoreCase)) : null;
+        if (c != null && c.VehicleName.Length > 0)
+        {
+            angles.Add($"Où trouver la {c.VehicleName}");
+            if (c.Region.Length > 0) angles.Add($"La {c.VehicleName} cachée à {c.Region}");
+            texts.Add("INTROUVABLE");
+        }
+        var rushId = Str(a, "rushId");
+        var r = rushId.Length > 0 ? _auto.Rushes.FirstOrDefault(x => string.Equals(x.Path, rushId, StringComparison.OrdinalIgnoreCase)) : null;
+        if (r != null)
+        {
+            if (r.Goal.Length > 0) angles.Add(r.Goal);
+            foreach (var s in r.Segs.Where(s => s.Key && s.DescFr.Length > 0).Take(2)) angles.Add(s.DescFr.Length > 60 ? s.DescFr[..60] + "…" : s.DescFr);
+        }
+        foreach (var g in new[] { "Le véhicule le plus rare de GTA 6", "Un secret de Leonida", "Mon meilleur moment" }) if (angles.Count < 3) angles.Add(g);
+        foreach (var g in new[] { "ULTRA RARE", "SECRET", "IL EXISTE ?" }) if (texts.Count < 3 && !texts.Contains(g)) texts.Add(g);
+        return new
+        {
+            questions = new object[]
+            {
+                new { id = "angle", label = "Sujet / angle de la vidéo", options = angles.Distinct().Take(3) },
+                new { id = "emotion", label = "Émotion recherchée", options = new[] { "Curiosité", "Choc / surprise", "Fierté / exploit" } },
+                new { id = "scene", label = "Mise en scène", options = new[] { "Gros plan sur le sujet", "Sujet + décor du lieu", "Avant / après" } },
+                new { id = "text", label = "Texte de la miniature (0 à 4 mots, complète le titre)", options = texts.Take(3) },
+            },
+        };
+    }
+
     async Task<object> CtrAsync(JsonNode? a)
     {
         var ai = AiFactory.Create(Settings) ?? throw new BridgeException("AI", "Active l'IA (Réglages → IA) pour le CTR-Optimizer.");
@@ -207,6 +241,9 @@ public sealed partial class WebBridge
         var sb = new StringBuilder();
         sb.AppendLine($"Miniature {(vertical ? "Short / TikTok 9:16" : "YouTube 16:9")} pour une vidéo GTA 6, en {(lang == "en" ? "anglais" : "français")}.");
         if (context.Length > 0) sb.AppendLine("Titre ou sujet donné par le créateur : " + context);
+        var brief = Str(a, "brief");
+        if (brief.Length > 0) sb.AppendLine("CHOIX DU CRÉATEUR (à respecter en priorité) :\n" + brief);
+        if (a?["vehicles"] is JsonArray va && va.Count > 0) sb.AppendLine("Véhicules à montrer ensemble sur la miniature : " + string.Join(", ", va.Select(v => v?.ToString()).Take(5)) + ".");
         if (analysis.Length > 0) sb.AppendLine("ANALYSE RÉELLE DE LA VIDÉO (base-toi dessus, pas sur des idées génériques) :\n" + analysis);
         if (hints.Length > 0) sb.AppendLine("Repères connus du jeu (noms exacts) : " + hints);
         sb.AppendLine("Propose exactement 10 miniatures, une par type, dans cet ordre (champ \"type\") : " + string.Join(", ", CtrTypes.Select(t => $"\"{t.Id}\" ({t.Name})")) + ".");

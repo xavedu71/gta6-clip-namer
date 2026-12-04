@@ -1,0 +1,11 @@
+{
+  "manifest_version": 3,
+  "name": "Leonida Studio — Capture d'assets",
+  "version": "1.0.0",
+  "description": "Récupère l'image en haute qualité et le nom exact d'un véhicule, d'une arme ou d'un item GTA 6. Mode Créateur : publication dans la banque partagée de Leonida Studio.",
+  "permissions": ["contextMenus", "downloads", "storage", "activeTab", "scripting"],
+  "host_permissions": ["<all_urls>", "http://127.0.0.1:47613/*"],
+  "background": { "service_worker": "bg.js", "type": "module" },
+  "action": { "default_popup": "popup.html", "default_title": "Leonida Studio" },
+  "icons": { "128": "icon.png" }
+}

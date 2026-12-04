@@ -1,4 +1,6 @@
 {
   "url": "",
-  "note": "Adresse du relais IA (cloudflare-worker/DEPLOY.md). Lue par toutes les applis installées : la changer ici suffit."
+  "note": "Adresse du relais IA (cloudflare-worker/DEPLOY.md) et banque d'assets Supabase (adresse + clé anon publique, supabase/schema.sql). Lues par toutes les applis installées.",
+  "supabaseUrl": "",
+  "supabaseAnon": ""
 }

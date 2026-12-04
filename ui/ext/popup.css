@@ -1,0 +1,11 @@
+body { width: 320px; font: 13px system-ui, sans-serif; background: #1b0f24; color: #f3eaff; margin: 0; padding: 12px; display: grid; gap: 8px; }
+h1 { font-size: 16px; margin: 0; color: #ff4f9a; }
+.mode { padding: 4px 8px; border-radius: 8px; background: #2c1a3a; width: fit-content; }
+.mode.creator { background: #ff4f9a; color: #fff; }
+label { display: grid; gap: 3px; }
+input, select { background: #2c1a3a; color: #fff; border: 1px solid #4a3060; border-radius: 6px; padding: 6px; }
+button { background: linear-gradient(90deg, #ff4f9a, #ff9a3c); border: 0; color: #fff; border-radius: 8px; padding: 8px; cursor: pointer; font-weight: 600; }
+#prev { max-width: 100%; max-height: 140px; object-fit: contain; border-radius: 6px; }
+.muted { color: #b9a6c9; font-size: 12px; }
+.row { display: flex; gap: 6px; margin-top: 6px; }
+details { border-top: 1px solid #3a2550; padding-top: 6px; }

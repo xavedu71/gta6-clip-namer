@@ -39,6 +39,18 @@ public static class RelayConfig
         return _url;
     }
 
+    /// <summary>Banque d'assets Supabase (adresse + clé « anon » publique, lecture seule) lue dans relay.json ; vide si pas encore configurée.</summary>
+    public static async Task<(string Url, string Anon)> SupabaseAsync(CancellationToken ct)
+    {
+        await UrlAsync(ct);
+        try
+        {
+            var n = File.Exists(CacheFile) ? JsonNode.Parse(File.ReadAllText(CacheFile)) : null;
+            return ((n?["supabaseUrl"]?.ToString() ?? "").Trim().TrimEnd('/'), (n?["supabaseAnon"]?.ToString() ?? "").Trim());
+        }
+        catch { return ("", ""); }
+    }
+
     /// <summary>État du relais (route /status) ; null si injoignable.</summary>
     public static async Task<JsonNode?> StatusAsync(CancellationToken ct)
     {

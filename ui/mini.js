@@ -16,7 +16,7 @@ const M = {
   subScale: 1, stroke: 10, glow: 40, flip: false,
   bg: 'clean', bgBlur: 6, bgBright: 90, bgImg: null, clean: null,
   pos: { youtube: freshPos(), short: freshPos() },
-  sel: null, hit: {}, pricedown: false, busy: false, upscale: 1,
+  sel: null, vehicles: [], hit: {}, pricedown: false, busy: false, upscale: 1,
   mark: 'none', rim: true, bokeh: false, contrast: 1.1, title: '', safe: false,
 };
 const SIZES = { youtube: [1920, 1080], short: [1080, 1920] };
@@ -242,10 +242,28 @@ function edgesCut() {
   const sw = M.src.width, sh = M.src.height, c = M.cut, a = M.cutAt;
   return { l: a.x <= 2, t: a.y <= 2, r: a.x + c.width >= sw - 2, b: a.y + c.height >= sh - 2 };
 }
+/** Lumière de la scène (photo d'origine) : côté le plus clair et sa couleur, pour un rim light cohérent. */
+let lightCache = null;
+function sceneLight() {
+  const src = M.src; if (!src) return { dir: -1, color: '#ffffff' };
+  if (lightCache && lightCache.src === src) return lightCache;
+  const c = cv(32, 18), g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(src, 0, 0, 32, 18);
+  const d = g.getImageData(0, 0, 32, 18).data; let l = 0, r = 0, best = -1, bc = [255, 255, 255];
+  for (let y = 0; y < 18; y++) for (let x = 0; x < 32; x++) {
+    const i = (y * 32 + x) * 4, lum = d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11;
+    if (x < 10) l += lum; else if (x > 21) r += lum;
+    if (lum > best) { best = lum; bc = [d[i], d[i + 1], d[i + 2]]; }
+  }
+  free(c);
+  // couleur de la lumière : la zone la plus claire, éclaircie (jamais grise)
+  const mx = Math.max(...bc, 1), col = '#' + bc.map(v => Math.round(160 + (v / mx) * 95).toString(16).padStart(2, '0')).join('');
+  return (lightCache = { src, dir: r > l * 1.08 ? 1 : -1, color: col });
+}
+
 function subjectFx(img, w, h, t, U, exportScale) {
   const stroke = M.stroke * U * 0.9, glow = M.glow * U, outline = t.outline ? 9 * U : 0;
   const accent = M.c2 || t.glow;
-  const key = [img.__id, Math.round(w), Math.round(h), M.stroke, M.glow, M.flip, accent, t.stroke, t.outline, U.toFixed(3), M.tpl === 'mystere', M.rim].join('|');
+  const key = [img.__id, Math.round(w), Math.round(h), M.stroke, M.glow, M.flip, accent, t.stroke, t.outline, U.toFixed(3), M.tpl === 'mystere', M.rim, M.src && M.src.__id].join('|');
   const hitFx = cache.get('fx|' + key);
   if (hitFx) return (fxCache = hitFx);
   const pad = Math.ceil(stroke + outline + glow * 1.6 + 4);
@@ -285,17 +303,24 @@ function subjectFx(img, w, h, t, U, exportScale) {
   if (e.b) o.fillRect(0, pad + h - 2, W, H); if (e.t) o.fillRect(0, 0, W, pad + 2);
   if (l) o.fillRect(0, 0, pad + 2, H); if (r) o.fillRect(pad + w - 2, 0, W, H);
   o.globalCompositeOperation = 'source-over';
+  // ombre de contact au sol (sujet entier, pas coupé en bas)
+  if (!e.b) {
+    const gy = pad + h - 2, gr = o.createRadialGradient(W / 2, gy, 0, W / 2, gy, w * 0.45);
+    gr.addColorStop(0, 'rgba(0,0,0,.55)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+    o.save(); o.translate(0, gy); o.scale(1, 0.18); o.translate(0, -gy); o.fillStyle = gr; o.fillRect(0, gy - w * 0.45, W, w * 0.9); o.restore();
+  }
   o.save(); o.shadowColor = 'rgba(0,0,0,.55)'; o.shadowBlur = 24 * U; o.shadowOffsetY = 10 * U;
   if (M.tpl === 'mystere') {
     const dark = cv(W, H), d = dark.getContext('2d'); temps.push(dark); d.drawImage(base, 0, 0); d.globalCompositeOperation = 'source-atop'; d.fillStyle = 'rgba(8,0,0,.88)'; d.fillRect(0, 0, W, H);
     o.drawImage(dark, 0, 0);
   } else o.drawImage(base, 0, 0);
   o.restore();
-  // rim-light : liseré de lumière sur le bord haut-gauche du sujet (détache le sujet du fond)
+  // rim-light : liseré de lumière du côté d'où vient la lumière de la scène, de sa couleur (détache le sujet du fond)
   if (M.rim && M.tpl !== 'mystere') {
+    const L = sceneLight(), dir = M.flip ? -L.dir : L.dir;
     const rr = Math.max(3, Math.round(h * 0.012)), rim = cv(W, H), rg = rim.getContext('2d'); temps.push(rim);
-    rg.drawImage(hard, 0, 0); rg.globalCompositeOperation = 'source-in'; rg.fillStyle = shade(/^#/.test(accent) ? accent : '#ffffff', 0.55); rg.fillRect(0, 0, W, H);
-    rg.globalCompositeOperation = 'destination-out'; rg.drawImage(hard, rr, rr * 1.2);
+    rg.drawImage(hard, 0, 0); rg.globalCompositeOperation = 'source-in'; rg.fillStyle = L.color; rg.fillRect(0, 0, W, H);
+    rg.globalCompositeOperation = 'destination-out'; rg.drawImage(hard, -dir * rr, rr * 1.2);
     rg.globalCompositeOperation = 'destination-in'; rg.drawImage(base, 0, 0);
     o.save(); o.globalCompositeOperation = 'screen'; o.filter = `blur(${Math.max(1, rr * 0.35).toFixed(1)}px)`; o.globalAlpha = 0.9; o.drawImage(rim, 0, 0); o.restore();
   }
@@ -835,11 +860,138 @@ function applyCombo(c) {
   M.textBehind = !!c.behind;
   syncInputs(); refresh();
 }
+// ===================================================================== véhicules : menu en cascade par marque (5 max)
+const VMAX = 5;
+// sous-menu posé sur la page : jamais coupé ni décalé par les panneaux en verre
+document.body.append($('#mVehModels'));
+let vpFilter = 'all';
+function vehicleCatalog() {
+  if (vehicleCatalog.list && vehicleCatalog.n === (K.S.vehicles || []).length) return vehicleCatalog.list;
+  const stars = (K.S.vehicles || []).map(v => ({ make: v.make || 'Sans marque', name: v.name, star: true }));
+  // modèle de base = dernier mot commun à plusieurs versions remarquables d'une marque (ex. Progen Emerus)
+  const count = {};
+  stars.forEach(v => { const b = v.name.split(' ').pop(); const k = v.make + '|' + b; count[k] = (count[k] || 0) + 1; });
+  const bases = Object.entries(count).filter(([k, n]) => n >= 2).map(([k]) => { const [make, name] = k.split('|'); return { make, name, star: false }; })
+    .filter(b => !stars.some(s => s.make === b.make && s.name === b.name));
+  const coll = new Intl.Collator('fr', { sensitivity: 'base', numeric: true });
+  vehicleCatalog.n = (K.S.vehicles || []).length;
+  return (vehicleCatalog.list = [...stars, ...bases].sort((a, b) => coll.compare(a.make, b.make) || coll.compare(a.name, b.name)));
+}
+const vkey = v => v.make + ' ' + v.name;
+function vpVisible() {
+  const q = norm($('#mVehSearch').value);
+  return vehicleCatalog().filter(v => (vpFilter === 'all' || (vpFilter === 'star') === v.star) && (!q || norm(vkey(v)).includes(q)));
+}
+function vpRender() {
+  $('#mVehCount').textContent = `${M.vehicles.length}/${VMAX}`;
+  $('#mVehChips').innerHTML = M.vehicles.map(k => `<span class="chip on">${esc(k)} <button data-del="${esc(k)}">✕</button></span>`).join('');
+  const brands = [...new Set(vpVisible().map(v => v.make))];
+  $('#mVehMenu .vp-brands').innerHTML = brands.length ? brands.map(b => `<div class="vp-brand" data-make="${esc(b)}">${esc(b)} <span>›</span></div>`).join('') : '<div class="muted small">Aucun véhicule</div>';
+}
+function vpOpenModels(el) {
+  const make = el.dataset.make, box = $('#mVehModels');
+  $$('#mVehMenu .vp-brand').forEach(b => b.classList.toggle('on', b === el));
+  box.innerHTML = vpVisible().filter(v => v.make === make).map(v => {
+    const k = vkey(v), on = M.vehicles.includes(k), full = !on && M.vehicles.length >= VMAX;
+    return `<label class="vp-model${full ? ' off' : ''}"><input type="checkbox" data-k="${esc(k)}" ${on ? 'checked' : ''} ${full ? 'disabled' : ''}> ${esc(v.name)}${v.star ? ' <span class="vp-star">★ Remarquable</span>' : ''}</label>`;
+  }).join('');
+  box.hidden = false;
+  // sous-menu à droite si la place existe dans la fenêtre, sinon à gauche
+  const r = el.getBoundingClientRect(), w = Math.min(320, innerWidth - 16);
+  box.style.width = w + 'px';
+  const right = r.right + w + 8 <= innerWidth || r.left - w - 8 < 0;
+  box.style.left = (right ? r.right + 4 : r.left - w - 4) + 'px';
+  box.style.top = Math.max(8, Math.min(r.top, innerHeight - Math.min(box.scrollHeight, innerHeight * 0.7) - 8)) + 'px';
+}
+$('#mVehOpen').onclick = () => { const mm = $('#mVehMenu'); mm.hidden = !mm.hidden; $('#mVehModels').hidden = true; vpRender(); };
+$('#mVehSearch').oninput = () => { $('#mVehMenu').hidden = false; $('#mVehModels').hidden = true; vpRender(); };
+$('#mVehMenu').addEventListener('mouseover', e => { const b = e.target.closest('.vp-brand'); if (b && !b.classList.contains('on')) vpOpenModels(b); });
+$('#mVehMenu').addEventListener('click', e => { const b = e.target.closest('.vp-brand'); if (b) vpOpenModels(b); });
+const vpChange = e => {
+  const k = e.target.dataset.k; if (!k) return;
+  if (e.target.checked && M.vehicles.length < VMAX) M.vehicles.push(k); else M.vehicles = M.vehicles.filter(x => x !== k);
+  vpRender(); const on = $('#mVehMenu .vp-brand.on'); if (on) vpOpenModels(on);
+};
+$('#mVehModels').addEventListener('change', vpChange);
+$('#mVehChips').onclick = e => { const k = e.target.dataset?.del; if (k) { M.vehicles = M.vehicles.filter(x => x !== k); vpRender(); } };
+$$('#mVehPick .vp-filter button').forEach(b => (b.onclick = () => { vpFilter = b.dataset.f; $$('#mVehPick .vp-filter button').forEach(x => x.classList.toggle('on', x === b)); vpRender(); const on = $('#mVehMenu .vp-brand.on'); if (on) vpOpenModels(on); }));
+document.addEventListener('pointerdown', e => { if (!e.target.closest('#mVehPick, #mVehModels')) { $('#mVehMenu').hidden = true; $('#mVehModels').hidden = true; } });
+
+// ===================================================================== banque d'assets partagée (lecture publique + cache local)
+const BANK_CAT = { vehicules: 'Véhicules', personnages: 'Personnages', armes: 'Armes', items: 'Items', interface_hud: 'HUD', effets_badges: 'Effets / badges' };
+let bank = { items: [], cat: 'vehicules' };
+async function bankLoad(refresh = false) {
+  $('#mBankMsg').textContent = refresh ? 'Actualisation…' : '';
+  try { const r = await api('bank.list', { refresh }); bank.items = r.items; $('#mBankMsg').textContent = r.error || (r.items.length ? '' : 'Banque vide pour l\'instant.'); }
+  catch (e) { $('#mBankMsg').textContent = e.message; }
+  bankRender();
+}
+function bankRender() {
+  $('#mBankCats').innerHTML = Object.entries(BANK_CAT).map(([k, l]) => `<button class="pill glass-pill xs${k === bank.cat ? ' on' : ''}" data-cat="${k}">${l} <small>${bank.items.filter(i => i.category === k).length}</small></button>`).join('');
+  const q = norm($('#mBankSearch').value);
+  const list = bank.items.filter(i => i.category === bank.cat && (!q || norm(i.name).includes(q))).slice(0, 120);
+  $('#mBankGrid').innerHTML = list.map(i => `<figure data-id="${i.id}" title="${esc(i.name)}">${i.thumb ? `<img loading="lazy" src="${esc(i.thumb)}" alt="">` : ''}<figcaption>${esc(i.name)}</figcaption>
+    <div class="bank-act"><button class="pill primary xs" data-as="sub">Sujet</button><button class="pill glass-pill xs" data-as="bg">Fond</button></div></figure>`).join('');
+}
+$('#mBankCats').onclick = e => { const b = e.target.closest('[data-cat]'); if (b) { bank.cat = b.dataset.cat; bankRender(); } };
+$('#mBankSearch').oninput = () => bankRender();
+$('#mBankRefresh').onclick = () => bankLoad(true);
+$('#mBankGrid').onclick = async e => {
+  const b = e.target.closest('[data-as]'), f = e.target.closest('figure'); if (!b || !f) return;
+  try {
+    const r = await api('bank.file', { id: +f.dataset.id });
+    if (b.dataset.as === 'sub') await open(r.path);
+    else { M.bgImg = await loadImage(r.url); M.bg = 'other'; $('#mBg').value = 'other'; refresh(); }
+  } catch (err) { toast(err.message, 'error'); }
+};
+K.on('bank.published', () => bankLoad(true));
+$('#mExt').onclick = () => {
+  const m = openModal(`<div class="mhead"><h2 class="gta-title">Extension navigateur</h2></div>
+    <p>Elle récupère l'image d'un véhicule, d'une arme ou d'un item <b>en haute qualité</b> avec son <b>nom exact</b>, rangée par catégorie dans Téléchargements/Leonida Studio.</p>
+    <ol class="small"><li>Clique « Télécharger l'extension » puis décompresse le zip.</li>
+    <li>Ouvre la page des extensions : <code>chrome://extensions</code> (Chrome), <code>edge://extensions</code> (Edge), <code>brave://extensions</code> (Brave), <code>opera://extensions</code> (Opera).</li>
+    <li>Active le « Mode développeur », clique « Charger l'extension non empaquetée » et choisis le dossier décompressé.</li>
+    <li>Sur une page : clic sur l'icône Leonida, ou clic droit sur une image → « Leonida Studio : capturer cette image ».</li></ol>
+    <p class="muted small">Mode Standard par défaut : tout reste sur ton PC. Mode Créateur : avec une clé créateur (dans l'extension), l'asset passe par Leonida Studio ouvert sur ce PC et est publié dans la banque partagée.</p>
+    <div class="mfoot"><button class="pill glass-pill" data-close>Fermer</button><button class="pill accent" id="extDl">⬇ Télécharger l'extension</button></div>`, 'ext');
+  $('#extDl', m).onclick = async () => { try { const r = await api('ext.download'); toast('Extension enregistrée : ' + r.path, 'ok'); } catch {} };
+};
+bankLoad();
+
+// Questionnaire express : image + contexte + 🔥, ou 4 questions (2 à 3 pré-réponses + « Autre… »)
 $('#mCtr').onclick = async () => {
-  if (!M.path) { toast('Ouvre d\'abord une image : l\'IA la regarde pour proposer les combos.', 'warn'); return; }
+  if (!M.path) { toast('Ouvre d\'abord une image : l\'IA la regarde pour proposer les miniatures.', 'warn'); return; }
+  let pre; try { pre = await api('mini.brief', analysisIds()); } catch { pre = { questions: [] }; }
+  const m = openModal(`<div class="mhead"><h2 class="gta-title">Brief miniature</h2><p class="muted small">Image + contexte + 🔥 pour aller vite, ou réponds aux questions pour viser juste.</p></div>
+    <div class="brief-ctx row"><input id="bCtx" placeholder="Contexte : de quoi parle la vidéo ?" value="${esc(M.title || '')}"><button class="pill primary" id="bFire">🔥 Feu</button></div>
+    ${pre.questions.map(q => `<div class="brief-q" data-q="${q.id}"><b>${esc(q.label)}</b><div class="row wrap">${q.options.map(o => `<button class="pill glass-pill xs" data-opt="${esc(o)}">${esc(o)}</button>`).join('')}<button class="pill glass-pill xs" data-other>Autre…</button></div>
+      <textarea hidden rows="2" placeholder="Explique exactement : le sujet, l'enjeu, le moment clé ou la mise en scène voulue"></textarea></div>`).join('')}
+    <textarea id="bMore" rows="2" placeholder="Précisions globales (facultatif)"></textarea>
+    <div class="mfoot"><button class="pill glass-pill" data-close>Annuler</button><button class="pill accent" id="bGo">🎯 Générer les 10 miniatures</button></div>`, 'brief');
+  $$('.brief-q', m).forEach(q => q.addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    $$('button', q).forEach(x => x.classList.toggle('on', x === b));
+    const ta = $('textarea', q); ta.hidden = !b.hasAttribute('data-other'); if (!ta.hidden) ta.focus();
+  }));
+  const brief = withAnswers => {
+    const lines = [];
+    if ($('#bCtx', m).value.trim()) lines.push('Contexte : ' + $('#bCtx', m).value.trim());
+    if (withAnswers) $$('.brief-q', m).forEach(q => {
+      const on = $('button.on', q), ta = $('textarea', q);
+      const v = on && on.hasAttribute('data-other') ? ta.value.trim() : on ? on.dataset.opt : '';
+      if (v) lines.push(`${$('b', q).textContent} : ${v}`);
+    });
+    if ($('#bMore', m).value.trim()) lines.push('Précisions : ' + $('#bMore', m).value.trim());
+    return lines.join('\n');
+  };
+  const go = withAnswers => { const b = brief(withAnswers); M.title = M.title || $('#bCtx', m).value.trim(); closeModal(); runCtr(b); };
+  $('#bFire', m).onclick = () => go(false);
+  $('#bGo', m).onclick = () => go(true);
+};
+async function runCtr(brief) {
   const btn = $('#mCtr'); btn.disabled = true; btn.textContent = '🎯 L\'IA réfléchit…';
   try {
-    lastCombos = await api('mini.ctr', { path: M.path, format: M.format, lang: 'fr', context: M.title, ...analysisIds() });
+    lastCombos = await api('mini.ctr', { path: M.path, format: M.format, lang: 'fr', context: M.title, brief, vehicles: M.vehicles, ...analysisIds() });
     const m = openModal(`<div class="mhead"><h2 class="gta-title">CTR-Optimizer</h2><p class="muted small">10 types de miniatures notés de 7 à 10 (lisibilité mobile, contraste, synergie titre, hook) · tirés de l'analyse de la vidéo · accroche de 0 à ${M.format === 'short' ? 3 : 4} mots qui ne répète jamais le titre</p></div>
       <div class="ctr-grid">${lastCombos.map((c, i) => `<div class="ctr-card">
         <span class="ctr-angle">${esc(c.typeName || ANGLE[c.angle] || c.angle)} · <b>${(+c.score || 0).toFixed(1)}/10</b></span>
@@ -864,7 +1016,7 @@ $('#mCtr').onclick = async () => {
     $('#ctrAB', m).onclick = () => { closeModal(); exportAB(lastCombos.slice(0, 3)); };
   } catch {}
   finally { btn.disabled = false; btn.textContent = '🎯 CTR'; }
-};
+}
 /** Clip (Montage véhicules) ou rush (Montage auto) sélectionné : le CTR part de son analyse. */
 function analysisIds() {
   const S = K.S, o = {};

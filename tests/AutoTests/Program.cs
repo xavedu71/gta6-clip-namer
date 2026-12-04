@@ -352,6 +352,19 @@ Check(KeyStore.FormatWarning(AiProvider.Gemini, "AIza Sy12")?.Contains("espaces"
     Check(dpx[(1 * DW + 2) * 4 + 2] > 50, "détourage : anneau du contour reteinté avec la couleur du sujet");
 }
 
+// ============================================================ banque d'assets + lien extension
+{
+    var bl = AssetBank.Parse("[{\"id\":1,\"category\":\"vehicules\",\"name\":\"Progen Emerus\",\"path\":\"vehicules/progen-emerus.png\"},{\"id\":2,\"category\":\"pirate\",\"name\":\"x\",\"path\":\"x.png\"},{\"id\":3,\"category\":\"items\",\"name\":\"y\",\"path\":\"../../evil.png\"}]");
+    Check(bl.Count == 1 && bl[0].Name == "Progen Emerus", "banque : catégorie inconnue et chemin « .. » écartés");
+    ExtensionLink.Start();
+    using var extHttp = new HttpClient();
+    var ping = await extHttp.GetStringAsync($"http://127.0.0.1:{ExtensionLink.Port}/ping");
+    Check(ping.Contains("Leonida Studio"), "extension : l'appli répond sur 127.0.0.1 " + ping);
+    using var bad = new HttpRequestMessage(HttpMethod.Get, $"http://127.0.0.1:{ExtensionLink.Port}/ping"); bad.Headers.Add("Origin", "https://site-malveillant.com");
+    Check((int)(await extHttp.SendAsync(bad)).StatusCode == 403, "extension : une page web ne peut pas parler à l'appli");
+    RelayConfig.Override = "";
+}
+
 // ============================================================ chaîne IA gratuite : OpenRouter :free → Gemini (faux serveur)
 foreach (var (ok, what) in await AiSelfCheck.RunAsync()) Check(ok, what);
 Check(new VideoSettings().AiProvider == AiProvider.Cloud, "IA intégrée choisie par défaut (zéro clé)");

@@ -60,6 +60,7 @@ public sealed partial class WebBridge : IDisposable
         RegisterServices();
         RegisterMini();
         RegisterCatalog();
+        RegisterBank();
         AiFactory.Status += OnAiStatus;
     }
 

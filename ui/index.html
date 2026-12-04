@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: https://*.leonida; media-src 'self' https://*.leonida https:; style-src 'self' 'unsafe-inline'; script-src 'self'; font-src 'self'; connect-src 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: https://*.leonida https://*.supabase.co; media-src 'self' https://*.leonida https:; style-src 'self' 'unsafe-inline'; script-src 'self'; font-src 'self'; connect-src 'self'">
 <title>Leonida Studio</title>
 <link rel="stylesheet" href="styles.css">
 </head>
@@ -341,6 +341,13 @@
               <input type="text" id="mL2" maxlength="40" placeholder="Ligne 2">
               <input type="text" id="mBadge" maxlength="24" placeholder="Badge (ex. GTA 6, NOUVEAU)">
             </div>
+            <div class="vpick" id="mVehPick">
+              <div class="row between"><b>Véhicules de la miniature</b><span class="muted small" id="mVehCount">0/5</span></div>
+              <div class="row"><input id="mVehSearch" placeholder="Rechercher une marque ou un modèle"><button class="pill glass-pill xs" id="mVehOpen">Marques ▾</button></div>
+              <div class="row vp-filter"><button class="pill glass-pill xs on" data-f="all">Tous</button><button class="pill glass-pill xs" data-f="base">Base</button><button class="pill glass-pill xs" data-f="star">★ Remarquables</button></div>
+              <div class="vp-chips" id="mVehChips"></div>
+              <div class="vp-menu" id="mVehMenu" hidden><div class="vp-brands"></div><div class="vp-models" id="mVehModels" hidden></div></div>
+            </div>
             <div class="form mini-form">
               <label>Police</label><select id="mFont" class="glass-select"></select>
               <label>Taille du texte</label><input type="range" id="mTextSize" min="60" max="150" value="100">
@@ -350,6 +357,14 @@
             <div class="mini-font-note glass-inset" id="mFontNote" hidden>
               <span><b>Vraie typo GTA :</b> télécharge la police <i>Pricedown</i> (gratuite), puis installe-la ou choisis son fichier ici.</span>
               <span class="row"><button class="pill glass-pill xs" id="mFontLink">Télécharger Pricedown</button><button class="pill glass-pill xs" id="mFontPick">J'ai le fichier…</button></span>
+            </div>
+            <h3 class="gta-title mini-h">Banque d'assets</h3>
+            <div class="bank" id="mBank">
+              <div class="row between"><span class="row wrap" id="mBankCats"></span><button class="pill glass-pill xs" id="mBankRefresh" title="Actualiser depuis la banque partagée">↻</button></div>
+              <input id="mBankSearch" placeholder="Rechercher un asset">
+              <div class="bank-grid" id="mBankGrid"></div>
+              <div class="muted small" id="mBankMsg"></div>
+              <button class="pill glass-pill xs" id="mExt">🧩 Extension navigateur…</button>
             </div>
             <h3 class="gta-title mini-h">Sujet</h3>
             <div class="form mini-form">

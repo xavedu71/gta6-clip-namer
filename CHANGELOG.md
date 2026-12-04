@@ -1,5 +1,12 @@
 # Nouveautés
 
+## 4.5.0 — Brief CTR, véhicules par marque, banque d'assets, extension navigateur
+- **Brief CTR** : image + contexte + 🔥 pour aller vite, ou 4 questions (sujet, émotion, mise en scène, texte) avec 2 à 3 réponses tirées de l'analyse + « Autre… » pour tout expliquer, plus un champ de précisions.
+- **Véhicules de la miniature** : menu en cascade par marque (A → Z, puis modèle), versions « ★ Remarquable » rangées sous leur marque, filtre Tous / Base / ★, recherche, jusqu'à 5 véhicules (compteur), sous-menu qui s'ouvre à droite ou à gauche selon la place.
+- **Rendu** : rim light du côté et de la couleur de la lumière de la photo, ombre de contact au sol.
+- **Banque d'assets partagée** (MiniaMaker) : véhicules, personnages, armes, items, HUD, effets / badges ; lecture publique, cache local, bouton ↻ ; un clic pour l'utiliser en sujet ou en fond. S'active dès que la banque Supabase est configurée.
+- **Extension navigateur** (Chrome, Edge, Brave, Opera) téléchargeable depuis l'appli : image en haute qualité + nom exact nettoyé + catégorie. Mode Standard (sur ton PC) par défaut ; Mode Créateur avec une clé créateur pour publier dans la banque partagée (via l'appli et le relais, aucune clé de base de données dans l'appli).
+
 ## 4.4.0 — CTR branché sur l'analyse, 10 miniatures notées, détourage au pixel
 - CTR-Optimizer et Production complète : l'IA part de l'analyse du clip (véhicule, région, carte) ou du rush sélectionné (but, fil conducteur, moments clés avec leurs instants, textes du jeu).
 - 10 types de miniatures (mystère, rareté, record, avant/après, duel, danger, lieu, question, secret, réaction), chacun noté de 7 à 10 (lisibilité mobile, contraste, synergie titre, hook), triés du meilleur au moins bon, avec aperçu 16:9 ou 9:16. L'A/B exporte les 3 meilleures.

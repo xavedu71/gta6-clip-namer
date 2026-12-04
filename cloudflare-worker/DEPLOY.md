@@ -47,3 +47,15 @@ Dans Cloudflare → Workers → leonida-ai-relay → Paramètres → Variables :
   gratuite + une clé avec un peu de crédit. Attention : créer plusieurs comptes gratuits pour contourner les limites
   est interdit par les conditions d'OpenRouter et de Google (risque de blocage des clés).
 - Test local du relais : `node cloudflare-worker/test.mjs`.
+
+## Banque d'assets partagée (facultatif)
+
+1. Crée un projet sur https://supabase.com, ouvre **SQL Editor** et colle le contenu de `supabase/schema.sql` (table `bank_assets` en lecture publique + bucket public `assets-bank`).
+2. Dans `relay.json` (racine du dépôt), mets `supabaseUrl` (`https://xxx.supabase.co`) et `supabaseAnon` (clé **anon public** : elle est faite pour être publique, la sécurité vient du RLS).
+3. Secrets du relais, pour le Mode Créateur de l'extension :
+   ```
+   npx wrangler secret put SUPABASE_URL
+   npx wrangler secret put SUPABASE_SERVICE_KEY   # clé service_role : UNIQUEMENT ici, jamais dans l'appli
+   npx wrangler secret put ADMIN_KEYS             # tes clés créateur, séparées par des virgules
+   ```
+4. Dans l'extension (popup → « Clé Admin / Créateur »), colle une de tes clés créateur : l'extension passe en Mode Créateur.

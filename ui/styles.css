@@ -736,3 +736,34 @@ body.intro-on .app { opacity: 0; transform: scale(0.97); }
 .modal.gem-ask { max-width: 540px; }
 .modal.gem-ask input { width: 100%; margin: 8px 0; }
 #fImg:not(.ok), #aFrame:not(.ok) { display: none; }
+
+/* brief CTR */
+.modal.brief { max-width: 720px; }
+.brief-ctx input { flex: 1; }
+.brief-q { margin: 10px 0; display: grid; gap: 6px; }
+.brief-q button.on { background: var(--accent, #ff3d7f); color: #fff; }
+.brief-q textarea, #bMore { width: 100%; }
+/* véhicules en cascade */
+.vpick { position: relative; display: grid; gap: 6px; margin: 8px 0; }
+.vpick input { flex: 1; }
+.vp-filter button.on { background: var(--accent, #ff3d7f); color: #fff; }
+.vp-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.vp-chips button { background: none; border: 0; color: inherit; cursor: pointer; }
+.vp-menu { position: relative; }
+.vp-brands { max-height: 50vh; overflow: auto; border-radius: 10px; background: rgba(20,10,30,.92); }
+.vp-brand { padding: 6px 10px; display: flex; justify-content: space-between; cursor: pointer; }
+.vp-brand.on, .vp-brand:hover { background: rgba(255,255,255,.1); }
+.vp-models { position: fixed; z-index: 60; max-height: 70vh; overflow: auto; padding: 6px; border-radius: 10px; background: rgba(20,10,30,.96); box-shadow: 0 10px 30px rgba(0,0,0,.5); }
+.vp-model { display: block; padding: 4px 6px; cursor: pointer; }
+.vp-model.off { opacity: .45; cursor: not-allowed; }
+.vp-star { color: #ffd23f; font-size: .8em; margin-left: 4px; }
+
+/* banque d'assets */
+.bank { display: grid; gap: 6px; }
+.bank button.on { background: var(--accent, #ff3d7f); color: #fff; }
+.bank-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(86px, 1fr)); gap: 6px; max-height: 260px; overflow: auto; }
+.bank-grid figure { margin: 0; position: relative; border-radius: 8px; overflow: hidden; background: rgba(0,0,0,.3); }
+.bank-grid img { width: 100%; aspect-ratio: 1; object-fit: contain; display: block; }
+.bank-grid figcaption { font-size: 10px; padding: 2px 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bank-act { position: absolute; inset: 0; display: none; flex-direction: column; justify-content: center; gap: 4px; padding: 6px; background: rgba(10,0,20,.7); }
+.bank-grid figure:hover .bank-act { display: flex; }
