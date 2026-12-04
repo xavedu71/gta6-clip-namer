@@ -1,5 +1,10 @@
 # Nouveautés
 
+## 4.4.0 — CTR branché sur l'analyse, 10 miniatures notées, détourage au pixel
+- CTR-Optimizer et Production complète : l'IA part de l'analyse du clip (véhicule, région, carte) ou du rush sélectionné (but, fil conducteur, moments clés avec leurs instants, textes du jeu).
+- 10 types de miniatures (mystère, rareté, record, avant/après, duel, danger, lieu, question, secret, réaction), chacun noté de 7 à 10 (lisibilité mobile, contraste, synergie titre, hook), triés du meilleur au moins bon, avec aperçu 16:9 ou 9:16. L'A/B exporte les 3 meilleures.
+- Détourage : bord resserré au pixel près (frange de l'ancien fond supprimée) et anneau du contour reteinté avec la couleur du sujet.
+
 ## 4.3.9
 - Images fixes des clips et rushs (Montage véhicules, Montage auto, « Ajuster en grand ») : instant borné à la durée du clip, 2e essai si FFmpeg ne sort rien, servies depuis l'appli (plus jamais bloquées). Si une image échoue, l'erreur FFmpeg exacte est notée au journal au lieu d'un écran noir.
 - Une image n'apparaît qu'une fois chargée ; vidéo illisible → image fixe à la place.

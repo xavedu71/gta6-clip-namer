@@ -839,17 +839,18 @@ $('#mCtr').onclick = async () => {
   if (!M.path) { toast('Ouvre d\'abord une image : l\'IA la regarde pour proposer les combos.', 'warn'); return; }
   const btn = $('#mCtr'); btn.disabled = true; btn.textContent = '🎯 L\'IA réfléchit…';
   try {
-    lastCombos = await api('mini.ctr', { path: M.path, format: M.format, lang: 'fr', context: M.title });
-    const m = openModal(`<div class="mhead"><h2 class="gta-title">CTR-Optimizer</h2><p class="muted small">3 angles psychologiques · texte de la miniature (${M.format === 'short' ? '0 à 3' : '0 à 4'} mots) qui ne répète jamais le titre · règle des 3 éléments</p></div>
+    lastCombos = await api('mini.ctr', { path: M.path, format: M.format, lang: 'fr', context: M.title, ...analysisIds() });
+    const m = openModal(`<div class="mhead"><h2 class="gta-title">CTR-Optimizer</h2><p class="muted small">10 types de miniatures notés de 7 à 10 (lisibilité mobile, contraste, synergie titre, hook) · tirés de l'analyse de la vidéo · accroche de 0 à ${M.format === 'short' ? 3 : 4} mots qui ne répète jamais le titre</p></div>
       <div class="ctr-grid">${lastCombos.map((c, i) => `<div class="ctr-card">
-        <span class="ctr-angle">${esc(ANGLE[c.angle] || c.angle)}</span>
+        <span class="ctr-angle">${esc(c.typeName || ANGLE[c.angle] || c.angle)} · <b>${(+c.score || 0).toFixed(1)}/10</b></span>
         <canvas data-i="${i}"></canvas>
         <div class="ctr-title">${esc(c.title)}</div>
         <div class="ctr-text">${esc(c.text || '(sans texte)')}</div>
+        ${c.scores ? `<div class="muted small">Lisibilité ${c.scores.lisibilite} · Contraste ${c.scores.contraste} · Synergie ${c.scores.synergie} · Hook ${c.scores.hook}</div>` : ''}
         <div class="ctr-concept">${esc(c.concept)} · ${esc({ fleche: 'flèche 3D', cercle: 'cercle de focus', badge: 'badge « ' + (c.badge || '') + ' »' }[c.element])} · style ${esc(TPL[c.style] ? TPL[c.style].name : c.style)}</div>
         <div class="row"><button class="pill primary xs" data-apply="${i}">Appliquer</button><button class="pill glass-pill xs" data-copy="${i}">Copier le titre</button></div>
       </div>`).join('')}</div>
-      <div class="mfoot"><button class="pill glass-pill" data-close>Fermer</button><button class="pill accent" id="ctrAB">🅰🅱 Exporter les 3 pour le test A/B</button></div>`, 'wide');
+      <div class="mfoot"><button class="pill glass-pill" data-close>Fermer</button><button class="pill accent" id="ctrAB">🅰🅱 Exporter les 3 meilleures (A/B)</button></div>`, 'wide');
     const saved = snapshot();
     $$('canvas[data-i]', m).forEach(c => {
       const [w, h] = M.format === 'short' ? [270, 480] : [480, 270];
@@ -860,10 +861,17 @@ $('#mCtr').onclick = async () => {
     restore(saved); syncInputs(); draw();
     $$('[data-apply]', m).forEach(b => (b.onclick = () => { applyCombo(lastCombos[+b.dataset.apply]); closeModal(); toast('Combo appliqué', 'mini'); }));
     $$('[data-copy]', m).forEach(b => (b.onclick = () => { navigator.clipboard?.writeText(lastCombos[+b.dataset.copy].title); toast('Titre copié', 'mini'); }));
-    $('#ctrAB', m).onclick = () => { closeModal(); exportAB(lastCombos); };
+    $('#ctrAB', m).onclick = () => { closeModal(); exportAB(lastCombos.slice(0, 3)); };
   } catch {}
   finally { btn.disabled = false; btn.textContent = '🎯 CTR'; }
 };
+/** Clip (Montage véhicules) ou rush (Montage auto) sélectionné : le CTR part de son analyse. */
+function analysisIds() {
+  const S = K.S, o = {};
+  if (S.video?.sel) o.clipId = S.video.sel;
+  if (S.auto?.detail?.id) o.rushId = S.auto.detail.id;
+  return o;
+}
 function applyComboQuiet(c) {
   const words = (c.text || '').split(/\s+/).filter(Boolean), cut = words.length > 2 ? Math.ceil(words.length / 2) : 1;
   M.l1 = words.slice(0, cut).join(' '); M.l2 = words.slice(cut).join(' ');
@@ -1237,19 +1245,19 @@ LS.mini = {
     M.title = title || M.title; M.format = 'youtube'; M.pos = { youtube: freshPos(), short: freshPos() };
     await open(frames[0]);
     let combos = [];
-    try { step('CTR-Optimizer : titres et concepts…', 0.35); combos = await api('mini.ctr', { path: M.path, format: 'youtube', lang: 'fr', context: M.title }); }
+    try { step('CTR-Optimizer : titres et concepts…', 0.35); combos = await api('mini.ctr', { path: M.path, format: 'youtube', lang: 'fr', context: M.title, ...analysisIds() }); }
     catch { combos = []; }   // sans IA : style et variantes automatiques
     if (combos.length) applyComboQuiet(combos[0]);
     syncInputs(); refresh();
     step('Miniatures YouTube (A/B)…', 0.55);
-    await exportAB(combos);
+    await exportAB(combos.slice(0, 3));
     step('Déclinaison 9:16 et miniatures Shorts (A/B)…', 0.8);
     $('#mDecline').click();
     let shortCombos = [];
-    try { if (combos.length) shortCombos = await api('mini.ctr', { path: M.path, format: 'short', lang: 'fr', context: M.title }); } catch {}
+    try { if (combos.length) shortCombos = await api('mini.ctr', { path: M.path, format: 'short', lang: 'fr', context: M.title, ...analysisIds() }); } catch {}
     if (shortCombos.length) applyComboQuiet(shortCombos[0]);
     syncInputs(); refresh();
-    await exportAB(shortCombos);
+    await exportAB(shortCombos.slice(0, 3));
     step('Miniatures prêtes', 1);
     return { dir: M.lastDir, title: combos[0]?.title || M.title };
   },

@@ -135,16 +135,39 @@ public static class MaskOps
     /// tout proche (moyenne pondérée des pixels bien opaques), pour qu'il ne reste pas de liseré de l'ancien fond.
     /// bgra : pixels B, G, R, A (A ignoré).
     /// </summary>
+    /// <summary>
+    /// Bord net au pixel près : les pixels à moitié transparents (frange de l'ancien fond) sont resserrés
+    /// (a ≤ 40 → 0, a ≥ 230 → 255, entre les deux : rampe raide). Le cœur du sujet n'est jamais touché.
+    /// </summary>
+    public static void RefineEdges(byte[] alpha)
+    {
+        for (int i = 0; i < alpha.Length; i++)
+        {
+            int a = alpha[i];
+            if (a == 0 || a == 255) continue;
+            alpha[i] = (byte)Math.Clamp((a - 40) * 255 / 190, 0, 255);
+        }
+    }
+
     public static void Decontaminate(byte[] bgra, byte[] alpha, int w, int h, int radius = 6)
     {
         int n = w * h;
+        // anneau du contour : pixels opaques qui touchent le fond (souvent teintés par l'ancien fond)
+        var ring = new bool[n];
+        for (int y = 1; y < h - 1; y++)
+            for (int x = 1; x < w - 1; x++)
+            {
+                int i = y * w + x;
+                if (alpha[i] < 250) continue;
+                ring[i] = alpha[i - 1] < 128 || alpha[i + 1] < 128 || alpha[i - w] < 128 || alpha[i + w] < 128;
+            }
         var wgt = new float[n];
         var cb = new float[n]; var cg = new float[n]; var cr = new float[n];
         bool any = false;
         for (int i = 0; i < n; i++)
         {
-            if (alpha[i] > 0 && alpha[i] < 250) any = true;
-            if (alpha[i] < 235) continue;
+            if (alpha[i] > 0 && alpha[i] < 250 || ring[i]) any = true;
+            if (alpha[i] < 235 || ring[i]) continue;
             float k = alpha[i] / 255f; k *= k;
             wgt[i] = k; cb[i] = bgra[i * 4] * k; cg[i] = bgra[i * 4 + 1] * k; cr[i] = bgra[i * 4 + 2] * k;
         }
@@ -156,10 +179,9 @@ public static class MaskOps
         for (int i = 0; i < n; i++)
         {
             byte a = alpha[i];
-            if (a == 0 || a >= 250 || wgt[i] < 1e-4f) continue;
-            // plus le pixel est transparent, plus on prend la couleur du sujet voisin
-            float t = 1 - a / 255f;
-            t = Math.Min(1, t * 1.4f);
+            if (a == 0 || (a >= 250 && !ring[i]) || wgt[i] < 1e-4f) continue;
+            // plus le pixel est transparent, plus on prend la couleur du sujet voisin ; anneau opaque : à moitié
+            float t = a >= 250 ? 0.5f : Math.Min(1, (1 - a / 255f) * 1.6f);
             bgra[i * 4] = (byte)Math.Clamp(bgra[i * 4] + (cb[i] / wgt[i] - bgra[i * 4]) * t, 0, 255);
             bgra[i * 4 + 1] = (byte)Math.Clamp(bgra[i * 4 + 1] + (cg[i] / wgt[i] - bgra[i * 4 + 1]) * t, 0, 255);
             bgra[i * 4 + 2] = (byte)Math.Clamp(bgra[i * 4 + 2] + (cr[i] / wgt[i] - bgra[i * 4 + 2]) * t, 0, 255);

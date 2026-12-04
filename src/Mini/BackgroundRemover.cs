@@ -135,6 +135,7 @@ public sealed class BackgroundRemover : IDisposable
         var q = MaskOps.GuidedFilter(MaskOps.Gray(px), core, W, H, Math.Max(2, Math.Min(W, H) / 300), 2e-3f);
         var alpha = MaskOps.ToAlpha(q, 0.25f, 0.75f);
         MaskOps.RemoveIslands(alpha, W, H);
+        MaskOps.RefineEdges(alpha);
         // 4) couleurs de bord nettoyées, puis recadrage sur le sujet
         MaskOps.Decontaminate(px, alpha, W, H, Math.Clamp(Math.Max(W, H) / 400, 2, 8));
         var b = MaskOps.Bounds(alpha, W, H) ?? (0, 0, W, H);

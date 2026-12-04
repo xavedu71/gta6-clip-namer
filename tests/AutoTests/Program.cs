@@ -341,6 +341,17 @@ Check(KeyStore.FormatWarning(AiProvider.Gemini, "AIza Sy12")?.Contains("espaces"
     foreach (var tf in new[] { tmpUser, csv }) try { File.Delete(tf); } catch { }
 }
 
+// ============================================================ détourage : bord net au pixel près
+{
+    var al = new byte[] { 0, 10, 128, 240, 255 };
+    MaskOps.RefineEdges(al);
+    Check(al[0] == 0 && al[1] == 0 && al[2] < 128 && al[3] == 255 && al[4] == 255, "détourage : frange resserrée, cœur intact " + string.Join(",", al));
+    int DW = 6, DH = 3; var dpx = new byte[DW * DH * 4]; var am = new byte[DW * DH];
+    for (int y = 0; y < DH; y++) for (int x = 0; x < DW; x++) { int i = y * DW + x; am[i] = (byte)(x < 3 ? 255 : 0); dpx[i * 4 + 2] = (byte)(x < 2 ? 200 : 0); dpx[i * 4 + 1] = (byte)(x == 2 ? 200 : 0); }
+    MaskOps.Decontaminate(dpx, am, DW, DH, 1);
+    Check(dpx[(1 * DW + 2) * 4 + 2] > 50, "détourage : anneau du contour reteinté avec la couleur du sujet");
+}
+
 // ============================================================ chaîne IA gratuite : OpenRouter :free → Gemini (faux serveur)
 foreach (var (ok, what) in await AiSelfCheck.RunAsync()) Check(ok, what);
 Check(new VideoSettings().AiProvider == AiProvider.Cloud, "IA intégrée choisie par défaut (zéro clé)");

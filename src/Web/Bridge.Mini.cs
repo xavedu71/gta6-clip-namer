@@ -155,12 +155,45 @@ public sealed partial class WebBridge
         });
     }
 
-    static readonly string[] Angles = { "curiosite", "contraste", "choc" };
 
     /// <summary>
     /// CTR-Optimizer : 3 combos « titre + concept visuel » (curiosité / mystère, contraste / avant-après, choc / enjeu fort).
     /// Règle anti-redondance : le texte de la miniature (0 à 4 mots en 16:9, 0 à 3 en 9:16) ne répète jamais le titre.
     /// </summary>
+    /// <summary>10 types de miniatures, du plus sûr au plus audacieux (chacun noté par l'IA de 7 à 10).</summary>
+    static readonly (string Id, string Name, string Angle)[] CtrTypes =
+    {
+        ("mystere", "Mystère / caché", "curiosite"), ("rarete", "Rareté / introuvable", "choc"), ("record", "Record / extrême", "choc"),
+        ("avant_apres", "Avant / après", "contraste"), ("comparaison", "Comparaison / duel", "contraste"), ("danger", "Danger / enjeu", "choc"),
+        ("lieu", "Lieu emblématique", "curiosite"), ("question", "Question / défi", "curiosite"), ("secret", "Secret / easter egg", "curiosite"),
+        ("emotion", "Réaction / émotion", "contraste"),
+    };
+
+    /// <summary>Ce que l'analyse sait de la vidéo : véhicule / région du clip, fil conducteur et moments clés du rush, avec leurs instants.</summary>
+    string AnalysisContext(JsonNode? a)
+    {
+        var sb = new StringBuilder();
+        var clipId = Str(a, "clipId");
+        var c = clipId.Length > 0 ? _proj.Clips.FirstOrDefault(x => string.Equals(x.Path, clipId, StringComparison.OrdinalIgnoreCase)) : null;
+        if (c != null)
+        {
+            sb.AppendLine($"Clip analysé : véhicule « {(c.VehicleName.Length > 0 ? c.VehicleName : "inconnu")} »{(c.Region.Length > 0 ? ", région " + c.Region : "")}, durée {c.Duration:0} s.");
+            if (c.MapStart >= 0) sb.AppendLine($"Carte du jeu de {c.MapStart:0.0} s à {c.MapEnd:0.0} s, véhicule révélé ensuite.");
+            if (c.HintFr.Length > 0 || c.Hint.Length > 0) sb.AppendLine("Indice de lieu : " + (c.HintFr.Length > 0 ? c.HintFr : c.Hint));
+        }
+        var rushId = Str(a, "rushId");
+        var r = rushId.Length > 0 ? _auto.Rushes.FirstOrDefault(x => string.Equals(x.Path, rushId, StringComparison.OrdinalIgnoreCase)) : null;
+        if (r != null)
+        {
+            sb.AppendLine($"Rush analysé ({r.Duration / 60:0.0} min){(r.Goal.Length > 0 ? ", but : " + r.Goal : "")}.");
+            if (r.Story.Length > 0) sb.AppendLine("Fil conducteur : " + r.Story);
+            foreach (var s in r.Segs.Where(s => s.Keep && s.DescFr.Length > 0).OrderByDescending(s => (s.Key ? 2 : 0) + (s.AiInterest ?? s.Score)).Take(8).OrderBy(s => s.Start))
+                sb.AppendLine($"- {s.Start:0} s{(s.Key ? " (moment clé)" : "")} : {s.DescFr}");
+            foreach (var e in r.GameEvents.Where(e => e.Strong).Take(5)) sb.AppendLine($"- {e.T:0} s, texte du jeu : {e.Text}");
+        }
+        return sb.ToString();
+    }
+
     async Task<object> CtrAsync(JsonNode? a)
     {
         var ai = AiFactory.Create(Settings) ?? throw new BridgeException("AI", "Active l'IA (Réglages → IA) pour le CTR-Optimizer.");
@@ -169,44 +202,52 @@ public sealed partial class WebBridge
         int maxWords = vertical ? 3 : 4;
         var lang = Str(a, "lang", "fr");
         var context = Str(a, "context");
+        var analysis = AnalysisContext(a);
         var hints = LeonidaCatalog.Current?.PromptHints(60) ?? "";
         var sb = new StringBuilder();
         sb.AppendLine($"Miniature {(vertical ? "Short / TikTok 9:16" : "YouTube 16:9")} pour une vidéo GTA 6, en {(lang == "en" ? "anglais" : "français")}.");
-        if (context.Length > 0) sb.AppendLine("Sujet de la vidéo (dit par le créateur) : " + context);
+        if (context.Length > 0) sb.AppendLine("Titre ou sujet donné par le créateur : " + context);
+        if (analysis.Length > 0) sb.AppendLine("ANALYSE RÉELLE DE LA VIDÉO (base-toi dessus, pas sur des idées génériques) :\n" + analysis);
         if (hints.Length > 0) sb.AppendLine("Repères connus du jeu (noms exacts) : " + hints);
-        sb.AppendLine("Propose 3 combos, un par angle psychologique :");
-        sb.AppendLine("1. \"curiosite\" : curiosité / mystère (on veut savoir ce qui est caché) ;");
-        sb.AppendLine("2. \"contraste\" : contraste / avant-après / comparaison ;");
-        sb.AppendLine("3. \"choc\" : choc / enjeu fort (record, danger, introuvable).");
-        sb.AppendLine($"Pour chacun : \"title\" = titre de la vidéo YouTube (40 à 70 caractères, honnête par rapport à l'image) ; \"text\" = texte de la miniature de 0 à {maxWords} mots en MAJUSCULES, " +
-                      "qui COMPLÈTE le titre sans JAMAIS le répéter (aucun mot important en commun) ; \"concept\" = idée visuelle en 8 à 16 mots ; " +
+        sb.AppendLine("Propose exactement 10 miniatures, une par type, dans cet ordre (champ \"type\") : " + string.Join(", ", CtrTypes.Select(t => $"\"{t.Id}\" ({t.Name})")) + ".");
+        sb.AppendLine($"Pour chacune : \"title\" = titre de la vidéo YouTube (40 à 70 caractères, honnête par rapport à la vidéo) ; \"text\" = accroche de la miniature de 0 à {maxWords} mots en MAJUSCULES, " +
+                      "qui COMPLÈTE le titre sans JAMAIS le répéter (aucun mot important en commun) ; \"concept\" = idée visuelle en 8 à 16 mots, tirée de l'analyse ; " +
                       "\"element\" = l'unique élément d'attention : \"fleche\", \"cercle\" ou \"badge\" ; \"badge\" = 1 à 2 mots si element = badge ; " +
-                      "\"style\" = un style parmi neon, ocean, wanted, loading, clean, mystere ; \"behind\" = true si le texte passe derrière le sujet.");
+                      "\"style\" = neon, ocean, wanted, loading, clean ou mystere ; \"behind\" = true si le texte passe derrière le sujet ; " +
+                      "\"scores\" = notes sur 10 de \"lisibilite\" (lisible en 1 s sur mobile), \"contraste\", \"synergie\" (titre + miniature sans répétition), \"hook\" ; " +
+                      "\"score\" = note globale sur 10 entre 7.0 et 10.0, sévère et honnête. Le texte ne va jamais en bas à droite (minuteur YouTube).");
         sb.AppendLine("Règle des 3 éléments : sujet principal + 1 élément d'attention + texte. Rien d'autre.");
-        sb.AppendLine("JSON : {\"combos\":[{\"angle\":\"curiosite\",\"title\":\"…\",\"text\":\"…\",\"concept\":\"…\",\"element\":\"fleche\",\"badge\":\"\",\"style\":\"mystere\",\"behind\":false}, …]}");
+        sb.AppendLine("JSON : {\"combos\":[{\"type\":\"mystere\",\"title\":\"…\",\"text\":\"…\",\"concept\":\"…\",\"element\":\"fleche\",\"badge\":\"\",\"style\":\"mystere\",\"behind\":false,\"scores\":{\"lisibilite\":9,\"contraste\":8,\"synergie\":9,\"hook\":8},\"score\":8.6}, …]}");
         JsonNode node;
         try { node = AiFactory.ParseJson(await ai.AskAsync("Tu es un expert des miniatures YouTube gaming à fort taux de clic (CTR), honnête avec le spectateur.", sb.ToString(), new[] { RenameService.JpegForAi(path, 1024) }, true, CancellationToken.None)); }
         catch (AiException ex) { throw new BridgeException("AI", ex.Message); }
-        var combos = new List<object>();
+        var combos = new List<(double Score, object Combo)>();
+        var seen = new HashSet<string>();
         int k = 0;
         foreach (var c in node["combos"] as JsonArray ?? new JsonArray())
         {
+            var type = c?["type"]?.ToString() ?? "";
+            var t = CtrTypes.FirstOrDefault(x => x.Id == type);
+            if (t.Id == null || !seen.Add(t.Id)) { t = CtrTypes.FirstOrDefault(x => !seen.Contains(x.Id)); if (t.Id == null) break; seen.Add(t.Id); }
             var title = c?["title"]?.ToString()?.Trim() ?? "";
             var text = CtrRules.ThumbText(c?["text"]?.ToString() ?? "", title, maxWords);
-            var angle = c?["angle"]?.ToString() ?? Angles[Math.Min(k, 2)];
             var el = c?["element"]?.ToString() ?? "badge";
             var style = c?["style"]?.ToString() ?? "neon";
-            combos.Add(new
+            double Sc(JsonNode? n) => double.TryParse(n?.ToString(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var v) ? v : 7.5;
+            var sc = c?["scores"];
+            double score = Math.Round(Math.Clamp(Sc(c?["score"]), 7, 10), 1);
+            combos.Add((score, new
             {
-                angle = Angles.Contains(angle) ? angle : Angles[Math.Min(k, 2)], title, text, concept = c?["concept"]?.ToString() ?? "",
+                type = t.Id, typeName = t.Name, angle = t.Angle, score, title, text, concept = c?["concept"]?.ToString() ?? "",
+                scores = new { lisibilite = Math.Clamp(Sc(sc?["lisibilite"]), 0, 10), contraste = Math.Clamp(Sc(sc?["contraste"]), 0, 10), synergie = Math.Clamp(Sc(sc?["synergie"]), 0, 10), hook = Math.Clamp(Sc(sc?["hook"]), 0, 10) },
                 element = el is "fleche" or "cercle" or "badge" ? el : "badge", badge = (c?["badge"]?.ToString() ?? "").ToUpperInvariant(),
                 style = style is "neon" or "ocean" or "wanted" or "loading" or "clean" or "mystere" ? style : "neon",
                 behind = c?["behind"]?.ToString() is "true" or "True",
-            });
-            if (++k == 3) break;
+            }));
+            if (++k == 10) break;
         }
-        if (combos.Count == 0) throw new BridgeException("AI", "L'IA n'a pas proposé de combo, réessaie.");
-        return combos;
+        if (combos.Count == 0) throw new BridgeException("AI", "L'IA n'a pas proposé de miniature, réessaie.");
+        return combos.OrderByDescending(x => x.Score).Select(x => x.Combo).ToList();
     }
 
     /// <summary>Style de miniature décrit par une phrase libre ou copié d'une miniature de référence (couleurs, effets, ambiance).</summary>
