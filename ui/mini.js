@@ -862,6 +862,7 @@ function applyCombo(c) {
 }
 // ===================================================================== véhicules : menu en cascade par marque (5 max)
 const VMAX = 5;
+const norm = s => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 // sous-menu posé sur la page : jamais coupé ni décalé par les panneaux en verre
 document.body.append($('#mVehModels'));
 let vpFilter = 'all';
