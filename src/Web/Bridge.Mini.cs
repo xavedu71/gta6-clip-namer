@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using System.Diagnostics;
 using System.Text;
 using System.Text.Json.Nodes;
@@ -28,6 +29,18 @@ public sealed partial class WebBridge
         if (!File.Exists(dst)) File.Copy(file, dst, true);
         return "work/" + name;
     }
+    static string MyFonts => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "GtaClipNamer", "fonts");
+
+    /// <summary>Pricedown sur ce PC : choisie dans l'appli, installée pour tous ou « pour moi seul » (dossier Fonts de l'utilisateur, que le navigateur ne voit pas).</summary>
+    static string? PricedownFile()
+    {
+        var dirs = new[] { MyFonts, Environment.GetFolderPath(Environment.SpecialFolder.Fonts),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Microsoft", "Windows", "Fonts") };
+        foreach (var d in dirs.Where(Directory.Exists))
+            foreach (var f in Directory.EnumerateFiles(d))
+                if (Path.GetFileName(f).Contains("pricedown", StringComparison.OrdinalIgnoreCase) && Regex.IsMatch(Path.GetExtension(f), @"^\.(otf|ttf)$", RegexOptions.IgnoreCase)) return f;
+        return null;
+    }
     static string MiniCache => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "GtaClipNamer", "cache", "mini");
 
     string ThumbsRoot => string.IsNullOrWhiteSpace(Settings.ThumbDir)
@@ -38,6 +51,16 @@ public sealed partial class WebBridge
     {
         // erreurs de l'interface écrites dans le journal (diagnostic sans avoir l'écran sous les yeux)
         On("ui.log", a => { RenameService.Journal("UI : " + Str(a, "text")); return null; });
+        On("mini.font", _ => PricedownFile() is string f ? new { url = WorkUrl(f) } : new { url = (string?)null });
+        On("mini.fontPick", a =>
+        {
+            var src = Str(a, "path");
+            if (!File.Exists(src) || !Regex.IsMatch(Path.GetExtension(src), @"^\.(otf|ttf)$", RegexOptions.IgnoreCase)) throw new BridgeException("FONT", "Choisis le fichier de la police (.otf ou .ttf).");
+            Directory.CreateDirectory(MyFonts);
+            var dst = Path.Combine(MyFonts, "pricedown" + Path.GetExtension(src).ToLowerInvariant());
+            File.Copy(src, dst, true);
+            return new { url = WorkUrl(dst) };
+        });
         On("mini.status", _ => new { model = BackgroundRemover.ModelInstalled, dir = ThumbsRoot });
         OnAsync("mini.install", async _ =>
         {

@@ -1,5 +1,8 @@
 # Nouveautés
 
+## 4.3.8
+- MiniaMaker : Pricedown est détectée même installée « pour moi seul » (dossier Polices de l'utilisateur). Nouveau bouton « J'ai le fichier… » pour l'utiliser sans l'installer.
+
 ## 4.3.7
 - MiniaMaker : la flèche (ou le cercle) se sélectionne seule — clic dessus ou « ✥ Modifier » — et se déplace librement (elle ne suit plus le sujet), taille, rotation à 360°, « ⇄ Retourner » et couleur à part. « Recentrer » la remet en place automatique.
 

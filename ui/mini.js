@@ -85,10 +85,11 @@ function layout(format, hasSubject) {
 const FONT_STACK = f => `"${f}", "Anton", "Bebas Neue", Impact, sans-serif`;
 async function detectFonts() {
   const opts = [];
-  try {
-    const ff = new FontFace('Pricedown GTA', 'local("Pricedown Bl"), local("Pricedown Black"), local("Pricedown"), local("PricedownBl-Regular")');
-    await ff.load(); document.fonts.add(ff); M.pricedown = true; opts.push(['Pricedown GTA', 'Pricedown (typo GTA)']);
-  } catch { M.pricedown = false; }
+  M.pricedown = false;
+  // fichier trouvé par l'appli (installée « pour moi seul » incluse), sinon nom de police installée
+  let src = 'local("Pricedown Bl"), local("Pricedown Black"), local("Pricedown"), local("PricedownBl-Regular")';
+  try { const r = await api('mini.font'); if (r.url) src = `url("${r.url}"), ` + src; } catch {}
+  try { const ff = new FontFace('Pricedown GTA', src); await ff.load(); document.fonts.add(ff); M.pricedown = true; opts.push(['Pricedown GTA', 'Pricedown (typo GTA)']); } catch {}
   try { await document.fonts.load('100px "Anton"'); } catch {}
   opts.push(['Anton', 'Anton (style affiche)'], ['Bebas Neue', 'Bebas Neue (fin)']);
   $('#mFont').innerHTML = opts.map(([v, l]) => `<option value="${esc(v)}">${esc(l)}</option>`).join('');
@@ -768,6 +769,10 @@ $$('#mFormat button').forEach(b => (b.onclick = () => {
   M.format = b.dataset.v; $$('#mFormat button').forEach(x => x.classList.toggle('on', x === b));
   persist(); fxCache = { key: '' }; refresh();
 }));
+$('#mFontPick').onclick = async () => {
+  const [p] = await api('dialog.files', { kind: 'font', multi: false, title: 'Choisis le fichier Pricedown (.otf / .ttf)' }); if (!p) return;
+  try { await api('mini.fontPick', { path: p }); await detectFonts(); M.font = 'Pricedown GTA'; $('#mFont').value = M.font; draw(); } catch (e) { K.toast?.(e.message, 'error'); }
+};
 $('#mFontLink').onclick = () => quiet(api('app.open', { path: 'https://typodermicfonts.com/pricedown/' }));
 function syncInputs() {
   $('#mL1').value = M.l1; $('#mL2').value = M.l2; $('#mBadge').value = M.badge;

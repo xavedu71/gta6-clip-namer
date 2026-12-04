@@ -225,6 +225,7 @@ public sealed partial class WebBridge : IDisposable
                     "image" => "Images|*.png;*.jpg;*.jpeg;*.webp|Tous les fichiers|*.*",
                     "audio" => "Musiques|*.mp3;*.wav;*.flac;*.ogg;*.opus;*.m4a;*.aac;*.aiff|Tous les fichiers|*.*",
                     "csv" => "Tableaux CSV|*.csv|Tous les fichiers|*.*",
+                    "font" => "Polices|*.otf;*.ttf|Tous les fichiers|*.*",
                     _ => "Clips et captures|*.mp4;*.webm;*.mkv;*.mov;*.jpg;*.jpeg;*.png;*.webp|Tous les fichiers|*.*",
                 },
             };
