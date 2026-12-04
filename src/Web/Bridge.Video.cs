@@ -51,14 +51,14 @@ public sealed partial class WebBridge
             var ff = await FF();
             var times = new[] { Math.Max(0, c.MapStart - 1.0), Math.Min(c.MapEnd - 0.5, c.MapStart + Math.Min(3, (c.MapEnd - c.MapStart) / 2)), c.VehicleShotTime };
             var urls = new string?[3];
-            for (int i = 0; i < 3; i++) urls[i] = MediaUrl(await FrameAsync(ff, c.Path, times[i], 960));
+            for (int i = 0; i < 3; i++) urls[i] = FrameUrl(await FrameAsync(ff, c.Path, times[i], 960, c.Duration));
             return new { arrival = urls[0], map = urls[1], reveal = urls[2], times };
         });
         OnAsync("video.frameAt", async a =>
         {
             var c = Clip(a);
             var ff = await FF();
-            return new { url = MediaUrl(await FrameAsync(ff, c.Path, Num(a, "t"), (int)Num(a, "width", 1280))) };
+            return new { url = FrameUrl(await FrameAsync(ff, c.Path, Num(a, "t"), (int)Num(a, "width", 1280), c.Duration)) };
         });
         OnAsync("video.analyze", async a =>
         {
@@ -164,13 +164,33 @@ public sealed partial class WebBridge
         if (string.IsNullOrWhiteSpace(c.Region) && c.VehicleName.Length > 0 && _proj.VehicleRegions.TryGetValue(c.VehicleName, out var r)) c.Region = r;
     }
 
-    static async Task<string?> FrameAsync(Ffmpeg ff, string path, double t, int width)
+    /// <summary>
+    /// Image fixe d'un clip (cache %LocalAppData%\GtaClipNamer\cache\frames). Instant borné à la durée connue ;
+    /// si FFmpeg ne sort rien (fin de fichier, HEVC / HDR PS5…), 2e essai plus tôt, puis l'erreur exacte va au journal.
+    /// </summary>
+    static async Task<string?> FrameAsync(Ffmpeg ff, string path, double t, int width, double duration = 0)
     {
         Directory.CreateDirectory(FramesDir);
+        if (duration > 0.3) t = Math.Min(t, duration - 0.25);
+        t = Math.Max(0, t);
         var f = Path.Combine(FramesDir, $"{(uint)path.GetHashCode():x8}_{t:0.0}_{width}.jpg".Replace(',', '.'));
-        if (!File.Exists(f)) await ff.RunAsync(FfmpegCommands.ExtractFrame(path, t, f, width), null, 0, CancellationToken.None);
-        return File.Exists(f) ? f : null;
+        if (File.Exists(f) && new FileInfo(f).Length > 0) return f;
+        string log = "";
+        foreach (var at in new[] { t, Math.Max(0, t - 1) })
+        {
+            try { File.Delete(f); } catch { }
+            var r = await ff.RunAsync(FfmpegCommands.ExtractFrame(path, at, f, width), null, 0, CancellationToken.None);
+            if (File.Exists(f) && new FileInfo(f).Length > 0) return f;
+            log = r.Log;
+        }
+        try { File.Delete(f); } catch { }
+        var tail = string.Join(" | ", log.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).TakeLast(4));
+        RenameService.Journal($"Image fixe impossible : {Path.GetFileName(path)} à {t:0.0} s — FFmpeg : {tail}");
+        return null;
     }
+
+    /// <summary>Image fixe copiée dans ui/work : même origine que l'interface, donc jamais bloquée par WebView2.</summary>
+    static string? FrameUrl(string? file) => file == null ? null : WorkUrl(file);
 
     async Task VideoAnalyzeAsync(Ffmpeg ff, List<VideoClip> todo)
     {

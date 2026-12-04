@@ -1,5 +1,10 @@
 # Nouveautés
 
+## 4.3.9
+- Images fixes des clips et rushs (Montage véhicules, Montage auto, « Ajuster en grand ») : instant borné à la durée du clip, 2e essai si FFmpeg ne sort rien, servies depuis l'appli (plus jamais bloquées). Si une image échoue, l'erreur FFmpeg exacte est notée au journal au lieu d'un écran noir.
+- Une image n'apparaît qu'une fois chargée ; vidéo illisible → image fixe à la place.
+- Montage véhicules : panneau de droite vidé quand aucun clip n'est sélectionné, état « analysé » mis à jour dès la fin de l'analyse.
+
 ## 4.3.8
 - MiniaMaker : Pricedown est détectée même installée « pour moi seul » (dossier Polices de l'utilisateur). Nouveau bouton « J'ai le fichier… » pour l'utiliser sans l'installer.
 

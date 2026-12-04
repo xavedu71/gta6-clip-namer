@@ -51,7 +51,7 @@ public sealed partial class WebBridge
         {
             var r = GetRush(a);
             var ff = await FF();
-            return new { url = MediaUrl(await FrameAsync(ff, r.Path, Num(a, "t"), 960)) };
+            return new { url = FrameUrl(await FrameAsync(ff, r.Path, Num(a, "t"), 960, r.Duration)) };
         });
         OnAsync("auto.analyze", async a =>
         {

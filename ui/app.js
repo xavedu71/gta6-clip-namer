@@ -424,6 +424,7 @@ on('video.item', c => {
   S.video.clips[i] = c;
   const tr = $(`#vGrid tr[data-id="${CSS.escape(c.id)}"]`);
   if (tr) tr.outerHTML = rowVideo(c);
+  if (c.id === S.video.sel) selectVideo(c.id);   // état « analysé » et images à jour tout de suite
 });
 $('#vGrid tbody').addEventListener('click', e => {
   const tr = e.target.closest('tr'); if (!tr) return;
@@ -432,7 +433,18 @@ $('#vGrid tbody').addEventListener('click', e => {
   selectVideo(id);
 });
 $('#vAll').onchange = e => { S.video.checked = new Set(e.target.checked ? S.video.clips.map(c => c.id) : []); renderVideo(); };
-function clearVideoDetail() { $('#vTitle').textContent = 'Sélectionne un clip'; $('#vSeg').textContent = ''; ['#vArrival', '#vMap', '#vReveal'].forEach(s => ($(s).style.backgroundImage = '')); $('#vPin').style.display = $('#vCrop').style.display = 'none'; }
+// image fixe : visible seulement une fois chargée ; échec → masquée et notée au journal
+function setFrame(img, url) {
+  if (!url) { img.classList.remove('ok'); uiLog('image fixe absente (' + img.id + ')'); return; }
+  img.onload = () => img.classList.add('ok');
+  img.onerror = () => { img.classList.remove('ok'); uiLog('image fixe illisible : ' + url); };
+  img.src = url;
+}
+function clearVideoDetail() {
+  S.video.detail = null;
+  ['#vClipRegion', '#vStart', '#vEnd', '#vHint', '#vHintFr'].forEach(s => ($(s).value = ''));
+  vSearch.set('');
+  $('#vTitle').textContent = 'Sélectionne un clip'; $('#vSeg').textContent = ''; ['#vArrival', '#vMap', '#vReveal'].forEach(s => ($(s).style.backgroundImage = '')); $('#vPin').style.display = $('#vCrop').style.display = 'none'; }
 async function selectVideo(id) {
   S.video.sel = id;
   $$('#vGrid tbody tr').forEach(r => r.classList.toggle('sel', r.dataset.id === id));
@@ -510,7 +522,7 @@ async function openFraming(mode = 'map') {
   const v = $('#fVideo', m), img = $('#fImg', m), seek = $('#fSeek', m), dur = d.clip.duration || 60;
   seek.max = dur;
   let t = 0;
-  const frameAt = debounce(async time => { try { const r = await send('video.frameAt', { id: d.clip.id, t: time, width: 1280 }); if (r.url) img.src = r.url; } catch {} }, 120);
+  const frameAt = debounce(async time => { try { const r = await send('video.frameAt', { id: d.clip.id, t: time, width: 1280 }); setFrame(img, r.url); } catch {} }, 120);
   if (d.playable && d.video) {
     v.src = d.video;
     // vidéo illisible ici (codec absent) : images extraites par ffmpeg à la place
@@ -636,7 +648,7 @@ function seekRush(t) {
   const d = S.auto.detail; if (!d) return;
   const v = $('#aVideo');
   if (!v.hidden && v.src) { try { v.currentTime = t; } catch {} }
-  if (v.hidden || v.paused) quiet(send('auto.frame', { id: d.id, t }).then(r => { if (r.url) $('#aFrame').src = r.url; }));
+  if (v.hidden || v.paused) quiet(send('auto.frame', { id: d.id, t }).then(r => setFrame($('#aFrame'), r.url)));
   $('#aTimeline .tl-head').style.left = `calc(6px + (100% - 12px) * ${t / (d.duration || 1)})`;
 }
 function selectSeg(i) {
@@ -657,6 +669,7 @@ $('#aTimeline').addEventListener('dblclick', e => { const seg = e.target.closest
 $('#aVideo').addEventListener('timeupdate', e => { const d = S.auto.detail; if (d) $('#aTimeline .tl-head').style.left = `calc(6px + (100% - 12px) * ${e.target.currentTime / (d.duration || 1)})`; });
 $('#aVideo').addEventListener('click', e => (e.target.paused ? e.target.play() : e.target.pause()));
 $('#aFrame').addEventListener('click', () => $('#aVideo').play());
+$('#aVideo').addEventListener('error', e => { if (!e.target.getAttribute('src')) return; uiLog('vidéo illisible dans WebView2 : ' + (e.target.error?.code || '?')); e.target.hidden = true; seekRush(0); });
 $('#aVideo').addEventListener('play', () => ($('#aFrame').style.visibility = 'hidden'));
 $('#aVideo').addEventListener('pause', e => { $('#aFrame').style.visibility = ''; seekRush(e.target.currentTime); });
 $('#aSegs tbody').addEventListener('click', e => {
